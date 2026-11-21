@@ -910,7 +910,7 @@ public class OverScroller {
         private void startAfterEdge(int start, int min, int max,
                 int velocity) {
             if (start > min && start < max) {
-                Log.e("OverScroller",
+                Log.e(OverScroller.class.getName(),
                         "startAfterEdge called from a valid position");
                 mFinished = true;
                 return;

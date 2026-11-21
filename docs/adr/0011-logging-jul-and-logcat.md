@@ -2,6 +2,8 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-05
+- **Updated**: 2026-11-21 (guest `android.util.Log` tags are respected;
+  Tartine's internal logs pass a package-qualified class tag)
 
 ## Context
 
@@ -49,10 +51,13 @@ diagnostics without mixing them into the result text.
 surface (`v/d/i/w/e/wtf`, `println`, `isLoggable`, `getStackTraceString`).
 Priorities map VERBOSE→FINEST, DEBUG→FINE, INFO→INFO, WARN→WARNING, and
 ERROR/ASSERT→SEVERE. `isLoggable` checks the effective JUL level, so guest
-calls obey the same `log.level` configuration as host diagnostics.
-`StackWalker` resolves the calling class, which becomes the JUL logger name
-and logcat-style prefix; the supplied tag is only a fallback when no caller
-frame is found. There is no native liblog path.
+calls obey the same `log.level` configuration as host diagnostics. The
+supplied tag is the JUL logger name and logcat-style prefix, matching the
+Android API. Tartine's own `android.util.Log` call sites pass the declaring
+class name (`Class.getName()`) as the tag, so internal output keeps its
+package-qualified header; direct JUL diagnostics already use that logger
+name. A null or empty tag falls back to `android.util.Log` because JUL
+requires a name. There is no native liblog path.
 
 ## Consequences
 
@@ -61,12 +66,10 @@ frame is found. There is no native liblog path.
 - `refs apks/app-debug.apk > build/refs.txt` and similar pipelines capture
   only results; WARN/ERROR no longer hides them. Diagnostics remain available
   on stderr.
-- Guest `Log.d`/`Log.i`/... output uses the host level and the calling class as
-  the prefix rather than Android's tag-based native logcat format. Apps that
-  pass an explicit tag get the class prefix instead; the tag fallback only
-  applies when caller lookup fails.
-- Caller-class resolution costs one `StackWalker` walk per guest log call.
-  This is acceptable for diagnostics; a cache can be added if hot paths ever
-  need it.
+- Guest `Log.d`/`Log.i`/... output uses the host level and the supplied tag as
+  the prefix, matching Android's tag-based API. Internal Tartine logs remain
+  package-qualified by passing their declaring class as the tag.
+- No caller stack walk is needed, so guest log calls keep the same cost as a
+  JUL logger lookup.
 - Per-tag logcat properties (`log.tag.*`) and native logcat integration stay
   out of scope; the host configuration is the single level control.

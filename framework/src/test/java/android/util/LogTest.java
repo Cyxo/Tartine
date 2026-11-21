@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Desktop logcat mapping: priorities become JUL levels, the configured level
- * filters lower priorities, and the logger name is the class that called
- * {@code Log} (not the supplied tag), giving logcat's class prefix.
+ * filters lower priorities, and the caller-supplied tag is the logger name
+ * and console prefix.
  */
 class LogTest {
     private final Logger root = Logger.getLogger("");
@@ -81,12 +81,11 @@ class LogTest {
     }
 
     @Test
-    void callerClassIsTheLoggerNameNotTheTag() {
+    void tagIsTheLoggerName() {
         root.setLevel(Level.INFO);
-        AppCode.info("from the app");
+        Log.i("app-tag", "from the app");
 
-        assertEquals(AppCode.class.getName(),
-                records.get(0).getLoggerName());
+        assertEquals("app-tag", records.get(0).getLoggerName());
     }
 
     @Test
@@ -132,17 +131,12 @@ class LogTest {
     }
 
     @Test
-    void nullTagDoesNotBreakCallerResolution() {
+    void nullOrEmptyTagUsesTheLogClassFallback() {
         root.setLevel(Level.INFO);
-        assertEquals(2, Log.i(null, "ok"));
-        assertEquals(LogTest.class.getName(),
-                records.get(0).getLoggerName());
-    }
+        assertEquals(8, Log.i(null, "null tag"));
+        assertEquals(9, Log.i("", "empty tag"));
 
-    /** Non-test frame so the caller lookup has an app class to find. */
-    private static final class AppCode {
-        static void info(String message) {
-            Log.i("app-tag", message);
-        }
+        assertEquals(List.of("android.util.Log", "android.util.Log"),
+                records.stream().map(LogRecord::getLoggerName).toList());
     }
 }

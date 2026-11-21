@@ -13,10 +13,11 @@ import java.util.logging.Logger;
  * <p>The device writes to liblog (logcat); the desktop routes every call to
  * {@link java.util.logging} instead, so logcat calls respect the host
  * {@code log.level} and land in the same console output as the runtime's own
- * logs. The logger name is the class that called {@code Log} (found through a
- * {@link StackWalker}), not {@code android.util.Log}, which gives logcat's
- * usual class prefix. A call is dropped when its mapped JUL level is below the
- * configured root level, exactly like a tag with a lower logcat priority.
+ * logs. The supplied tag is the JUL logger name and therefore the console
+ * prefix. Tartine's own call sites pass the declaring class name as the tag,
+ * preserving package-qualified internal log headers. A call is dropped when
+ * its mapped JUL level is below the configured root level, exactly like a tag
+ * with a lower logcat priority.
  */
 public final class Log {
 
@@ -27,8 +28,8 @@ public final class Log {
     public static final int ERROR = 6;
     public static final int ASSERT = 7;
 
-    /** Caller lookup: skip our own frames, keep the app class. */
-    private static final StackWalker CALLERS = StackWalker.getInstance();
+    /** JUL cannot name a logger with null/empty, and logcat tags may be so. */
+    private static final String DEFAULT_TAG = "android.util.Log";
 
     /** AOSP has a package-private constructor; never instantiated. */
     Log() {
@@ -119,23 +120,10 @@ public final class Log {
         return trace.toString();
     }
 
-    /** Caller-class logger (logcat's class prefix), tag as a fallback. */
+    /** The caller-supplied tag is the logger name and console prefix. */
     private static Logger logger(String tag) {
-        String caller = CALLERS.walk(frames -> frames
-                .filter(frame -> !isLogFrame(frame.getClassName()))
-                .map(StackWalker.StackFrame::getClassName)
-                .findFirst()
-                .orElse(null));
-        if (caller != null) {
-            return Logger.getLogger(caller);
-        }
-        return Logger.getLogger(tag != null ? tag : "android.util.Log");
-    }
-
-    /** True for {@code android.util.Log} and its nested classes only. */
-    private static boolean isLogFrame(String className) {
-        return className.equals("android.util.Log")
-                || className.startsWith("android.util.Log$");
+        return Logger.getLogger(tag == null || tag.isEmpty()
+                ? DEFAULT_TAG : tag);
     }
 
     /** Logcat priority to JUL level; unknown priorities are INFO. */

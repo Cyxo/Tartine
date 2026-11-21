@@ -8,9 +8,8 @@ import java.util.logging.LogRecord;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the one-line logcat-style console format: priority letter, logger name
- * (the caller class for {@code android.util.Log}), message, and an appended
- * throwable stack trace.
+ * Pins the one-line logcat-style console format: priority letter, tag or
+ * internal class name, message, and an appended throwable stack trace.
  */
 class LogFormatTest {
 

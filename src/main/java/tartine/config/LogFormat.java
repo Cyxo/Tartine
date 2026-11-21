@@ -7,8 +7,8 @@ import java.util.logging.LogRecord;
 
 /**
  * One-line logcat-style formatter: {@code P/logger: message} where {@code P}
- * is the priority letter (V/D/I/W/E) and the logger name is the class that
- * logged (for {@code android.util.Log}, the calling app class). Throwables are
+ * is the priority letter (V/D/I/W/E) and the logger name is the guest-supplied
+ * tag (Tartine's internal logs use their declaring class name). Throwables are
  * appended as stack traces.
  */
 final class LogFormat extends Formatter {

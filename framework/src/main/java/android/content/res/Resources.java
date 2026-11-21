@@ -216,7 +216,8 @@ import tartine.fw.ThemeMode;
                 // Framework assets are not bundled (bitmap rendering is a
                 // documented boundary); AndroidX tolerates a null drawable
                 // from a referenced system icon, so skip it visibly.
-                android.util.Log.w("Tartine", "framework drawable unavailable"
+                android.util.Log.w(Resources.class.getName(),
+                        "framework drawable unavailable"
                         + " (bitmap boundary): 0x"
                         + Integer.toHexString(arg0));
                 return null;

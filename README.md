@@ -224,7 +224,8 @@ display.refresh_hz = 60
 # TRACE, DEBUG, INFO, WARN, ERROR or OFF. Default INFO. The command
 # line --log-level / -l takes precedence over this key (highest
 # priority first). Guest android.util.Log calls map onto the same
-# levels; the console prefixes each line with its caller class.
+# levels; the console prefixes each line with its supplied tag
+# (Tartine's internal logs use their declaring class name).
 # Diagnostics go to stderr; command results stay on stdout.
 # log.level = INFO
 
