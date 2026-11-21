@@ -442,15 +442,27 @@ final class SandboxPolicy {
     }
 
     private static String javaDenial(String name) {
-        if (name.equals("java.net.Proxy") || name.equals("java.net.ProxySelector")
-                || name.equals("java.net.SocketAddress")) {
-            // Reference-only proxy metadata: OkHttpClient stores these in
-            // fields and asks ProxySelector for the host default while it is
-            // constructed. Neither type opens a socket.
-            return null;
+        if (name.equals("java.net.URLClassLoader")) {
+            return "class loading is not available: " + name;
+        }
+        if (name.startsWith("java.net.http.")
+                || name.startsWith("java.net.spi.")
+                || name.equals("java.net.DatagramSocket")
+                || name.equals("java.net.MulticastSocket")
+                || name.equals("java.net.ServerSocket")
+                || name.equals("java.net.SocketImpl")
+                || name.equals("java.net.SocketImplFactory")
+                || name.equals("java.net.UnixDomainSocketAddress")) {
+            // These surfaces need their own Android-compatible behavior and
+            // permission chokepoints; do not expose a host-only bypass while
+            // the supported HTTP/DNS/stream-socket path is mediated below.
+            return NETWORK_REASON + ": " + name;
         }
         if (name.startsWith("java.net.")) {
-            return NETWORK_REASON + ": " + name;
+            // Android's URL, DNS, address, and stream-socket API is available.
+            // Operations that can perform I/O are rewritten to GuestNetwork;
+            // networkMemberDenial keeps missed calls and handles fail-closed.
+            return null;
         }
         if (name.startsWith("java.nio.file.")) {
             return "host paths are not available: " + name;
@@ -537,6 +549,10 @@ final class SandboxPolicy {
     }
 
     private static String javaxDenial(String name) {
+        if (name.equals("javax.net.ssl.SSLServerSocket")
+                || name.equals("javax.net.ssl.SSLServerSocketFactory")) {
+            return NETWORK_REASON + ": " + name;
+        }
         if (name.startsWith("javax.crypto.")
                 || name.startsWith("javax.security.cert.")
                 // X509Certificate.getSubjectX500Principal (Android API).
@@ -547,8 +563,8 @@ final class SandboxPolicy {
                 // Android's socket/TLS API (HostnameVerifier, SocketFactory,
                 // SSLSocketFactory, X509TrustManager, SSLContext, ...).
                 // OkHttp references these in fields and builds its default
-                // trust manager while a client is constructed; a guest call
-                // that returns a socket is still refused by return type.
+                // trust manager while a client is constructed; network I/O
+                // calls are rewritten to GuestNetwork for the INTERNET check.
                 || name.startsWith("javax.net.")) {
             return null;
         }
@@ -692,6 +708,10 @@ final class SandboxPolicy {
                     || desc.startsWith("(Ljava/nio/file/Path;"))) {
             return "file-backed Formatter construction is not available";
         }
+        String networkDenial = networkMemberDenial(owner, name, desc);
+        if (networkDenial != null) {
+            return networkDenial;
+        }
         if (owner.equals("java/lang/System")) {
             if (SYSTEM_DENIED.contains(name)) {
                 return "System." + name + " is not available";
@@ -732,6 +752,195 @@ final class SandboxPolicy {
             return returnDenial;
         }
         return null;
+    }
+
+    /** Whether a socket constructor is rewritten to its guest subclass. */
+    static boolean networkCtorSupported(String owner, String desc) {
+        if (owner.equals("java/net/Socket")) {
+            return oneOf(desc,
+                    "()V",
+                    "(Ljava/net/Proxy;)V",
+                    "(Ljava/lang/String;I)V",
+                    "(Ljava/net/InetAddress;I)V",
+                    "(Ljava/lang/String;ILjava/net/InetAddress;I)V",
+                    "(Ljava/net/InetAddress;ILjava/net/InetAddress;I)V",
+                    "(Ljava/lang/String;IZ)V",
+                    "(Ljava/net/InetAddress;IZ)V");
+        }
+        if (owner.equals("java/net/InetSocketAddress")) {
+            return oneOf(desc,
+                    "(I)V",
+                    "(Ljava/net/InetAddress;I)V",
+                    "(Ljava/lang/String;I)V");
+        }
+        return false;
+    }
+
+    /**
+     * Returns the GuestNetwork receiver type for a mediated call, or null
+     * when the call is ordinary metadata/configuration. Static DNS methods
+     * also return their owner; {@link SandboxPass} retains their descriptor
+     * instead of adding a receiver.
+     */
+    static String networkFacadeReceiver(String owner, String name,
+            String desc) {
+        switch (owner) {
+            case "java/net/InetAddress":
+                if (name.equals("getByName")
+                        && desc.equals("(Ljava/lang/String;)Ljava/net/InetAddress;")
+                        || name.equals("getAllByName")
+                        && desc.equals("(Ljava/lang/String;)[Ljava/net/InetAddress;")
+                        || name.equals("getLocalHost")
+                        && desc.equals("()Ljava/net/InetAddress;")
+                        || name.equals("getHostName")
+                        && desc.equals("()Ljava/lang/String;")
+                        || name.equals("getCanonicalHostName")
+                        && desc.equals("()Ljava/lang/String;")
+                        || name.equals("isReachable") && oneOf(desc,
+                            "(I)Z", "(Ljava/net/NetworkInterface;II)Z")) {
+                    return owner;
+                }
+                return null;
+            case "java/net/InetSocketAddress":
+                return name.equals("getHostName")
+                        && desc.equals("()Ljava/lang/String;") ? owner : null;
+            case "java/net/Socket":
+            case "javax/net/ssl/SSLSocket":
+                if (name.equals("connect") && oneOf(desc,
+                        "(Ljava/net/SocketAddress;)V",
+                        "(Ljava/net/SocketAddress;I)V")
+                        || name.equals("bind")
+                        && desc.equals("(Ljava/net/SocketAddress;)V")
+                        || name.equals("getInputStream")
+                        && desc.equals("()Ljava/io/InputStream;")
+                        || name.equals("getOutputStream")
+                        && desc.equals("()Ljava/io/OutputStream;")
+                        || name.equals("sendUrgentData") && desc.equals("(I)V")
+                        || (name.equals("shutdownInput")
+                            || name.equals("shutdownOutput"))
+                        && desc.equals("()V")) {
+                    return "java/net/Socket";
+                }
+                if (owner.equals("javax/net/ssl/SSLSocket")
+                        && (name.equals("startHandshake") && desc.equals("()V")
+                            || name.equals("getSession")
+                                && desc.equals("()Ljavax/net/ssl/SSLSession;"))) {
+                    return owner;
+                }
+                return null;
+            case "javax/net/SocketFactory":
+            case "javax/net/ssl/SSLSocketFactory":
+                if (name.equals("createSocket") && oneOf(desc,
+                        "(Ljava/lang/String;I)Ljava/net/Socket;",
+                        "(Ljava/lang/String;ILjava/net/InetAddress;I)"
+                            + "Ljava/net/Socket;",
+                        "(Ljava/net/InetAddress;I)Ljava/net/Socket;",
+                        "(Ljava/net/InetAddress;ILjava/net/InetAddress;I)"
+                            + "Ljava/net/Socket;")) {
+                    return "javax/net/SocketFactory";
+                }
+                if (owner.equals("javax/net/ssl/SSLSocketFactory")
+                        && name.equals("createSocket") && oneOf(desc,
+                            "(Ljava/net/Socket;Ljava/lang/String;IZ)"
+                                + "Ljava/net/Socket;",
+                            "(Ljava/net/Socket;Ljava/io/InputStream;Z)"
+                                + "Ljava/net/Socket;")) {
+                    return owner;
+                }
+                return null;
+            case "java/net/URL":
+                if (name.equals("openConnection") && oneOf(desc,
+                        "()Ljava/net/URLConnection;",
+                        "(Ljava/net/Proxy;)Ljava/net/URLConnection;")
+                        || name.equals("openStream")
+                        && desc.equals("()Ljava/io/InputStream;")
+                        || name.equals("getContent") && oneOf(desc,
+                        "()Ljava/lang/Object;",
+                        "([Ljava/lang/Class;)Ljava/lang/Object;")) {
+                    return owner;
+                }
+                return null;
+            case "java/net/URLConnection":
+            case "java/net/HttpURLConnection":
+            case "javax/net/ssl/HttpsURLConnection":
+                if (urlConnectionRead(name, desc)) {
+                    return "java/net/URLConnection";
+                }
+                if (!owner.equals("java/net/URLConnection")
+                        && (name.equals("getResponseCode") && desc.equals("()I")
+                            || name.equals("getResponseMessage")
+                                && desc.equals("()Ljava/lang/String;")
+                            || name.equals("getErrorStream")
+                                && desc.equals("()Ljava/io/InputStream;"))) {
+                    return "java/net/HttpURLConnection";
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private static boolean urlConnectionRead(String name, String desc) {
+        return name.equals("connect") && desc.equals("()V")
+                || name.equals("getInputStream")
+                    && desc.equals("()Ljava/io/InputStream;")
+                || name.equals("getOutputStream")
+                    && desc.equals("()Ljava/io/OutputStream;")
+                || name.equals("getContent") && oneOf(desc,
+                    "()Ljava/lang/Object;",
+                    "([Ljava/lang/Class;)Ljava/lang/Object;")
+                || name.equals("getContentLength") && desc.equals("()I")
+                || name.equals("getContentLengthLong") && desc.equals("()J")
+                || (name.equals("getContentType")
+                        || name.equals("getContentEncoding"))
+                    && desc.equals("()Ljava/lang/String;")
+                || (name.equals("getExpiration") || name.equals("getDate")
+                        || name.equals("getLastModified")) && desc.equals("()J")
+                || name.equals("getHeaderField") && oneOf(desc,
+                    "(Ljava/lang/String;)Ljava/lang/String;",
+                    "(I)Ljava/lang/String;")
+                || name.equals("getHeaderFields")
+                    && desc.equals("()Ljava/util/Map;")
+                || name.equals("getHeaderFieldKey")
+                    && desc.equals("(I)Ljava/lang/String;")
+                || name.equals("getHeaderFieldInt")
+                    && desc.equals("(Ljava/lang/String;I)I")
+                || (name.equals("getHeaderFieldLong")
+                        || name.equals("getHeaderFieldDate"))
+                    && desc.equals("(Ljava/lang/String;J)J");
+    }
+
+    private static String networkMemberDenial(String owner, String name,
+            String desc) {
+        if ((owner.equals("java/net/Socket")
+                    || owner.equals("java/net/InetSocketAddress")
+                    || owner.equals("javax/net/ssl/SSLSocket"))
+                && name.equals("<init>")) {
+            return NETWORK_REASON + ": unrewritten " + owner.replace('/', '.')
+                    + " constructor";
+        }
+        if (networkFacadeReceiver(owner, name, desc) != null) {
+            return NETWORK_REASON + ": unrewritten " + owner.replace('/', '.')
+                    + "." + name;
+        }
+        if (owner.equals("java/net/Socket") && name.equals("setSocketImplFactory")
+                || owner.equals("java/net/URL")
+                    && name.equals("setURLStreamHandlerFactory")
+                || owner.equals("java/net/URLConnection")
+                    && name.equals("setContentHandlerFactory")) {
+            return "host network configuration is not available: "
+                    + owner.replace('/', '.') + "." + name;
+        }
+        return null;
+    }
+
+    private static boolean oneOf(String actual, String... expected) {
+        for (String candidate : expected) {
+            if (actual.equals(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String fieldDenial(String owner, String name, String desc,

@@ -12,6 +12,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.lang.reflect.Method;
+import java.net.Socket;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,7 @@ class SandboxLoaderTest {
                 loader.loadGuestClass("java.io.FileInputStream"));
         assertSame(FileOutputStream.class,
                 loader.loadGuestClass("java.io.FileOutputStream"));
+        assertSame(Socket.class, loader.loadGuestClass("java.net.Socket"));
         assertSame(String.class, loader.loadClass("java.lang.String"));
         assertSame(Method.class, loader.loadClass("java.lang.reflect.Method"));
         assertSame(Paint.class, loader.loadClass("android.graphics.Paint"));
@@ -58,7 +60,7 @@ class SandboxLoaderTest {
     @Test
     void deniedHostClassesFailClosedWithName() {
         String[] names = {
-            "java.net.Socket",
+            "java.net.DatagramSocket",
             "java.nio.file.Path",
             "java.nio.channels.FileChannel",
             "java.lang.Runtime",

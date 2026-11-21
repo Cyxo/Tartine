@@ -198,6 +198,17 @@ public final class PermissionManager {
     }
 
     /**
+     * Whether guest code may perform a network operation. {@code INTERNET}
+     * is a normal permission, so this check never prompts: declaring it in
+     * the manifest grants it at install time, while omitting it denies the
+     * operation. Unconfigured framework-only runs retain the allow behavior.
+     */
+    public static boolean networkAllowed() {
+        return check("android.permission.INTERNET")
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
      * Whether a guest path may be accessed under the shared-storage model.
      * App-private paths and unmapped/other mounts answer true; the Vfs
      * bridge owns the path mapping. A denied shared path is a guest-visible

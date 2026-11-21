@@ -3949,11 +3949,10 @@ public final class FixtureDex {
         demos.put("mergedAgetDemo", mergedAgetDemo);
 
         // netDemo(): OkHttp's URL-canonicalization shape - a guest method
-        // that references java.net.InetAddress. The sandbox denies the
-        // network capability, and the degradation surfaces as IOException
-        // (a device without network fails these calls with IOException
-        // subclasses, so apps' existing handlers keep working), not the
-        // UnsupportedOperationException other gaps throw.
+        // that references java.net.InetAddress. The translator routes the
+        // lookup through GuestNetwork, which checks the manifest's INTERNET
+        // grant at run time and reports denial as IOException so existing
+        // application handlers keep working.
         MutableMethodImplementation netImpl = new MutableMethodImplementation(2);
         netImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 0,
                 builder.internStringReference("localhost")));

@@ -26,6 +26,9 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial("java/net/Proxy"));
         assertNull(SandboxPolicy.classDenial("java/net/ProxySelector"));
         assertNull(SandboxPolicy.classDenial("java/net/SocketAddress"));
+        assertNull(SandboxPolicy.classDenial("java/net/Socket"));
+        assertNull(SandboxPolicy.classDenial("java/net/InetAddress"));
+        assertNull(SandboxPolicy.classDenial("java/net/URL"));
         assertNull(SandboxPolicy.classDenial("java/nio/channels/Channel"));
         assertNull(SandboxPolicy.classDenial("java/nio/channels/ReadableByteChannel"));
         assertNull(SandboxPolicy.classDenial("java/nio/channels/ByteChannel"));
@@ -38,9 +41,12 @@ class SandboxPolicyTest {
 
     @Test
     void hostDenies() {
-        assertNotNull(SandboxPolicy.classDenial("java/net/Socket"));
-        assertNotNull(SandboxPolicy.classDenial("java/net/InetAddress"));
-        assertNotNull(SandboxPolicy.classDenial("java/net/URL"));
+        assertNotNull(SandboxPolicy.classDenial("java/net/DatagramSocket"));
+        assertNotNull(SandboxPolicy.classDenial("java/net/ServerSocket"));
+        assertNotNull(SandboxPolicy.classDenial("java/net/http/HttpClient"));
+        assertNotNull(SandboxPolicy.classDenial("java/net/URLClassLoader"));
+        assertNotNull(SandboxPolicy.classDenial(
+                "javax/net/ssl/SSLServerSocket"));
         assertNull(SandboxPolicy.classDenial("java/io/FileInputStream"));
         assertNull(SandboxPolicy.classDenial("java/io/FileOutputStream"));
         assertNull(SandboxPolicy.classDenial("java/io/FileReader"));
@@ -88,7 +94,9 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.memberDenial("com/example/App", "run", "()V",
                 true, isGuest));
         assertNull(SandboxPolicy.typeDenial("[Lcom/example/App;", isGuest));
-        assertNotNull(SandboxPolicy.typeDenial("[Ljava/net/Socket;", isGuest));
+        assertNull(SandboxPolicy.typeDenial("[Ljava/net/Socket;", isGuest));
+        assertNotNull(SandboxPolicy.typeDenial("[Ljava/net/DatagramSocket;",
+                isGuest));
     }
 
     @Test
@@ -188,6 +196,31 @@ class SandboxPolicyTest {
                 "()Ljava/lang/Thread;", true));
         assertNull(SandboxPolicy.memberDenial("java/lang/Thread", "sleep",
                 "(J)V", true));
+    }
+
+    @Test
+    void networkOperationsFailClosedWithoutFacadeRewrite() {
+        assertNotNull(SandboxPolicy.memberDenial("java/net/InetAddress",
+                "getByName", "(Ljava/lang/String;)Ljava/net/InetAddress;", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/net/Socket", "connect",
+                "(Ljava/net/SocketAddress;)V", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/net/Socket", "<init>",
+                "(Ljava/lang/String;I)V", true));
+        assertNotNull(SandboxPolicy.memberDenial("javax/net/ssl/SSLSocketFactory",
+                "createSocket", "(Ljava/net/Socket;Ljava/lang/String;IZ)"
+                        + "Ljava/net/Socket;", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/net/URL", "openStream",
+                "()Ljava/io/InputStream;", true));
+        assertNotNull(SandboxPolicy.handleDenial("java/net/InetAddress",
+                "getByName", "(Ljava/lang/String;)Ljava/net/InetAddress;"));
+        assertNull(SandboxPolicy.memberDenial("javax/net/SocketFactory",
+                "createSocket", "()Ljava/net/Socket;", true));
+        assertNull(SandboxPolicy.memberDenial("java/net/Socket", "setSoTimeout",
+                "(I)V", true));
+        assertTrue(SandboxPolicy.networkCtorSupported("java/net/Socket",
+                "(Ljava/net/Proxy;)V"));
+        assertFalse(SandboxPolicy.networkCtorSupported("java/net/Socket",
+                "(Ljava/net/SocketImpl;)V"));
     }
 
     @Test

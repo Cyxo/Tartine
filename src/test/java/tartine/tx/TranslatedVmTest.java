@@ -21,8 +21,10 @@ import java.io.IOException;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tartine.dex.Dex;
 import tartine.dex.DexSet;
 import tartine.dex.FixtureDex;
+import tartine.fw.PermissionManager;
 import tartine.gfx.GfxBackend;
 import tartine.gfx.skija.SkijaBackend;
 import tartine.guest.SandboxDenied;
@@ -77,6 +80,7 @@ final class TranslatedVmTest {
         // real Tartine home.
         home = System.getProperty("tartine.home");
         System.setProperty("tartine.home", temp.toString());
+        PermissionManager.reset();
         Vfs.resetCard();
         Path dexFile = temp.resolve("fixture.dex");
         FixtureDex.writeHello(dexFile);
@@ -86,6 +90,7 @@ final class TranslatedVmTest {
 
     @AfterEach
     void restoreHome() {
+        PermissionManager.reset();
         if (home == null) {
             System.clearProperty("tartine.home");
         } else {
@@ -301,15 +306,20 @@ final class TranslatedVmTest {
     }
 
     @Test
-    void networkDenialSurfacesAsIoException() throws Exception {
-        // A device without network fails these calls with IOException
-        // subclasses, so the gap stub throws IOException (declared in the
-        // throws clause for the verifier) and apps' existing handlers keep
-        // working - the demo is OkHttp's URL-canonicalization shape.
+    void networkChecksTheInternetGrant() throws Exception {
+        // The translated DNS call reaches the real guest facade. Omitting
+        // INTERNET fails before lookup with the IOException shape Android
+        // apps already handle; declaring the normal permission grants it at
+        // install time and localhost resolves without an external network.
+        PermissionManager.configure("test.Hello", List.of(), 36, null);
         IOException denied = assertThrows(IOException.class,
                 () -> call("netDemo"));
-        assertTrue(denied.getMessage().contains(
-                "network access is not available"), denied.getMessage());
+        assertTrue(denied.getMessage().contains("android.permission.INTERNET"),
+                denied.getMessage());
+
+        PermissionManager.configure("test.Hello",
+                List.of("android.permission.INTERNET"), 36, null);
+        assertTrue(call("netDemo") instanceof InetAddress);
     }
 
     @Test

@@ -33,6 +33,11 @@ final class SandboxPass extends ClassVisitor {
             "java/io/PrintStream", "tartine/guest/GuestPrintStream",
             "java/io/PrintWriter", "tartine/guest/GuestPrintWriter");
 
+    /** Network constructors whose super call needs an up-front permission. */
+    private static final Map<String, String> NETWORK_OWNERS = Map.of(
+            "java/net/Socket", "tartine/guest/GuestSocket",
+            "java/net/InetSocketAddress", "tartine/guest/GuestInetSocketAddress");
+
     private final Predicate<String> isGuest;
     /** Internal name of the class being visited, for caller injection. */
     private String className;
@@ -128,6 +133,12 @@ final class SandboxPass extends ClassVisitor {
                     super.visitTypeInsn(opcode, FILE_STREAM_OWNERS.get(type));
                     return;
                 }
+                if (opcode == Opcodes.NEW && NETWORK_OWNERS.containsKey(type)) {
+                    // Connected constructors check INTERNET in a super
+                    // argument, before the JDK can perform DNS or connect.
+                    super.visitTypeInsn(opcode, NETWORK_OWNERS.get(type));
+                    return;
+                }
                 if (type.equals("java/lang/Runtime")) {
                     if (opcode == Opcodes.NEW) {
                         throw denied("Runtime: host runtime access is not"
@@ -186,6 +197,28 @@ final class SandboxPass extends ClassVisitor {
                     delegate.visitMethodInsn(Opcodes.INVOKESPECIAL,
                             FILE_STREAM_OWNERS.get(owner), name, descriptor,
                             false);
+                    return;
+                }
+                if (name.equals("<init>") && NETWORK_OWNERS.containsKey(owner)) {
+                    if (!SandboxPolicy.networkCtorSupported(owner, descriptor)) {
+                        throw denied(SandboxPolicy.NETWORK_REASON
+                                + ": unsupported " + owner.replace('/', '.')
+                                + " constructor " + descriptor);
+                    }
+                    delegate.visitMethodInsn(Opcodes.INVOKESPECIAL,
+                            NETWORK_OWNERS.get(owner), name, descriptor, false);
+                    return;
+                }
+                String networkReceiver = SandboxPolicy.networkFacadeReceiver(
+                        owner, name, descriptor);
+                if (networkReceiver != null) {
+                    String rewritten = descriptor;
+                    if (opcode != Opcodes.INVOKESTATIC) {
+                        rewritten = "(L" + networkReceiver + ";"
+                                + descriptor.substring(1);
+                    }
+                    staticCall(delegate, "tartine/guest/GuestNetwork", name,
+                            rewritten);
                     return;
                 }
                 if (owner.equals("java/io/File")) {

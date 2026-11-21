@@ -2,6 +2,8 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-09
+- **Updated**: 2026-11-21 (network operations joined the cooperative permission
+  chokepoints; the trust model is unchanged)
 
 ## Context
 
@@ -32,13 +34,15 @@ the system.
   only apps they would run as a normal desktop program.
 - The guest sandbox (ADR-0009) is a linkage and accident boundary, not a
   security boundary. It prevents translated code from silently reaching host
-  internals, routes file access through the virtual filesystem, and turns
+  internals, routes file access through the virtual filesystem, mediates
+  cooperative network operations with the app's `INTERNET` grant, and turns
   unsupported host capabilities into named gaps. It is not designed to, and
   does not, contain hostile code.
 - The Android-style permission layer is **consent, not enforcement**. Permission
-  prompts exist for fidelity and user expectations; they tell the user what an
-  app is asking for, but they do not stop code that bypasses the framework
-  APIs. A hostile app is not constrained by answering "deny".
+  prompts and normal-permission checks exist for fidelity and user
+  expectations; they tell the user what an app is asking for, but they do not
+  stop code that bypasses the framework, Vfs or network facades. A hostile app
+  is not constrained by answering "deny".
 - The JVM verifier remains the memory-safety net for translation defects
   (malformed frames, type confusion introduced by the translator), not a
   containment mechanism for app code.

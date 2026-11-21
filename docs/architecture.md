@@ -97,10 +97,12 @@ GitLab `android_translation_layer/android_translation_layer`
   and applies `SandboxPolicy` to every guest-reachable lookup, while plain
   JVM linkage may resolve a denied host type that appears only in a
   translated signature (for example `ClassLoader` in a framework method).
-  `SandboxPass` rewrites `java.io.File` through the `Vfs` bridge and turns
-  other denied host surfaces (network, processes, raw streams, NIO
-  paths/channels, reflection operations, host internals) into the method's
-  named gap. See "Sandbox" below for the facade allowlist.
+  `SandboxPass` rewrites `java.io.File` through the `Vfs` bridge, routes DNS,
+  socket/TLS and HTTP(S) operations through the `INTERNET`-checking
+  `GuestNetwork` facade, and turns other denied host surfaces (unsupported
+  network families, processes, raw streams, NIO paths/channels, reflection
+  operations, host internals) into the method's named gap. See "Sandbox"
+  below for the facade allowlist.
 
 ## Framework in Java (2026-10 audit adoption, user-approved)
 
@@ -170,7 +172,8 @@ GitLab `android_translation_layer/android_translation_layer`
   `SandboxPass` checks class metadata and every instruction at translation
   time; a denial becomes the method's named gap. `java.io.File` remains the
   sole guest path type; the file-backed `java.io` stream/writer constructors
-  are rerouted through the same Vfs bridge, while NIO paths/channels, network,
+  are rerouted through the same Vfs bridge. Supported network operations are
+  permission-mediated; NIO paths/channels, unsupported network families,
   processes, reflection internals, and host internals stay denied.
 - `tartine.guest.GuestRuntime`: `getRuntime`, `availableProcessors`,
   `totalMemory`, `freeMemory`, `maxMemory`, and a no-op `gc`. `exec`,
@@ -201,6 +204,14 @@ GitLab `android_translation_layer/android_translation_layer`
   `loadInstalled`, `iterator`, `stream`, `findFirst`, `findNext`, and
   `reload`. Discovery always reports no providers and never instantiates
   one.
+- `tartine.guest.GuestNetwork`, `GuestSocket` and `GuestInetSocketAddress`:
+  DNS, stream-socket connect/data calls, socket factories, TLS handshakes and
+  HTTP(S) URL operations check `PermissionManager.networkAllowed()` before
+  host I/O. Connected constructors check in a super-call argument before the
+  JDK can resolve or connect. Metadata/configuration passes through; denial
+  is `SocketException` (an `IOException`), and non-HTTP(S) URL handlers stay
+  denied so they cannot bypass the Vfs. Datagram/server sockets, network NIO
+  channels, `java.net.http` and `URLClassLoader` remain named gaps.
 - `tartine.guest.GuestFileStreams` with its `GuestFileInputStream`,
   `GuestFileOutputStream`, `GuestFileReader`, `GuestFileWriter`,
   `GuestPrintStream`, and `GuestPrintWriter` subclasses: the listed
@@ -217,11 +228,12 @@ GitLab `android_translation_layer/android_translation_layer`
   `Main.txLaunch` configures it before guest code runs; with no app
   configured it answers granted, which keeps framework-only runs and the
   Vfs tests unchanged.
-- Two chokepoints reach it: the framework APIs (`Context.checkSelfPermission`
+- Three chokepoints reach it: the framework APIs (`Context.checkSelfPermission`
   and friends, `Activity.requestPermissions`/`onRequestPermissionsResult`,
-  `PackageManager` permission queries) and the file bridge
-  (`GuestFiles`/`GuestFileStreams`), because file access bypasses the
-  framework into the host JDK.
+  `PackageManager` permission queries), the file bridge
+  (`GuestFiles`/`GuestFileStreams`), and the network facade (`GuestNetwork`
+  plus the guest socket/address constructors), because file and network
+  operations bypass the framework into the host JDK.
 - Rules: normal and declared app-defined permissions grant at install;
   declared dangerous ones prompt (GUI: a Swing dialog; headless: deny
   without recording, so a later GUI run can ask); signature and undeclared
@@ -231,6 +243,11 @@ GitLab `android_translation_layer/android_translation_layer`
   read/write or all-files permission; app-specific external dirs and
   app-private `/data` stay free. Denied reads look nonexistent, denied
   writes are `SecurityException`. The gate is active only when configured.
+- `INTERNET` is normal: declared means install-time granted, undeclared means
+  denied, and the network facade uses non-prompting `check`. Denial is an
+  `IOException` subclass before host I/O. The supported surface is DNS,
+  stream sockets/factories, TLS and HTTP(S) URLs; file/archive URL handlers
+  and unsupported network families do not become unmediated host access.
 
 ## Virtual filesystem (decided 2026-10)
 

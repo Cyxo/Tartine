@@ -3,7 +3,8 @@
 - **Status**: Accepted; trust-model framing superseded by ADR-0012
 - **Date**: 2026-10-31
 - **Updated**: 2026-11-02 (file-backed streams, per-access realpath check);
-  2026-11-19 (framework reflection plus JUL/OkHttp linkage widening)
+  2026-11-19 (framework reflection plus JUL/OkHttp linkage widening);
+  2026-11-21 (runtime `INTERNET` mediation for DNS, sockets, TLS and HTTP(S))
 
 ## Context
 
@@ -53,6 +54,10 @@ documented guest-safe answer:
   and three-argument `Class.forName`. Resources are empty, the parent is
   `null`, and a host loader is refused.
 - `GuestServiceLoader`: always reports no providers.
+- `GuestNetwork`, with `GuestSocket` and `GuestInetSocketAddress`: DNS,
+  stream-socket, socket-factory/TLS and HTTP(S) URL operations check the app's
+  `INTERNET` grant immediately before the host operation. Network metadata
+  and configuration that cannot perform I/O remain ordinary Java.
 - `GuestFileStreams` with `GuestFileInputStream`, `GuestFileOutputStream`,
   `GuestFileReader`, `GuestFileWriter`, `GuestPrintStream`, and
   `GuestPrintWriter`: the file-backed constructors the policy lists are
@@ -110,8 +115,8 @@ mention them.
 OkHttp construction and kotlinx-coroutines' `Dispatchers.Main` lookup drove a
 second group of policy additions. They follow ADR-0012: the boundary exists
 for linkage compatibility and accident prevention, not confidentiality, so a
-type that libraries merely *mention* or *store* is allowed while the
-capability stays denied:
+type that libraries merely *mention* or *store* is allowed while unrelated
+host capabilities stay denied:
 
 - `java.util.logging.Logger`/`Level` (OkHttp's logging platform; JUL is also
   Tartine's diagnostics backend), while `LogManager`/`FileHandler` stay
@@ -120,13 +125,36 @@ capability stays denied:
   metadata OkHttp stores and queries while constructing a client).
 - The `java.nio.channels.Channel`/`ReadableByteChannel`/`ByteChannel`
   interfaces (return-type linkage), while file/socket channels stay denied.
-- `javax.net.*` (TLS/socket-factory signature types; a guest call that
-  returns a socket is still refused by return type) and
+- `javax.net.*` (Android's TLS/socket-factory API; operations that perform
+  network I/O use the runtime gate below) and
   `javax.security.auth.x500.*` (`X509Certificate.getSubjectX500Principal`).
 - `Thread.getStackTrace` (caller logging); `getAllStackTraces` and the
-  loader/thread-control members stay denied. `java.net.InetAddress`, sockets,
-  `URL`, `java.lang.reflect.Proxy`, `ClassLoader`, and `java.lang.invoke`
-  remain denied.
+  loader/thread-control members stay denied. `java.lang.reflect.Proxy`,
+  `ClassLoader`/`URLClassLoader`, and `java.lang.invoke` remain denied.
+
+### 2b. Android's network API with a runtime permission gate
+
+The supported `java.net` DNS/address/stream-socket/HTTP(S) URL types and
+`javax.net` factories/TLS types link normally instead of producing a blanket
+translation-time network denial. `SandboxPass` rewrites operations that can
+resolve a name, connect or exchange data to `GuestNetwork`. It rewrites
+connected `Socket` and resolving `InetSocketAddress` construction to guest
+subclasses whose super-call arguments check permission first, before the JDK
+constructor can perform DNS or connect. Metadata/configuration calls that
+cannot perform I/O pass through unchanged.
+
+`GuestNetwork` calls `PermissionManager.networkAllowed()`, a non-prompting
+`check` of `android.permission.INTERNET`. Because `INTERNET` is normal, a
+manifest declaration grants it at install time; an undeclared permission
+denies the operation with `SocketException`, an `IOException` subclass that
+existing application handlers already catch. Supported URL access is HTTP(S)
+only: file/archive URL handlers cannot bypass the Vfs.
+
+Datagram/multicast/server sockets, socket implementations, Unix-domain
+addresses, `java.net.http`, `java.net.spi` and network NIO channels remain
+named network gaps until their Android behavior and permission chokepoints
+are implemented. Host network configuration hooks and `URLClassLoader` stay
+denied; these are compatibility guards, not a claim of hostile-code isolation.
 
 ### 3. Linkage without exposure
 
@@ -156,19 +184,21 @@ descriptors, guest `java.io.File` subclasses) is checked before define.
    defines always resolves by translation; other names follow decision 3.
 2. **`tartine.tx.SandboxPass`** sits between the method writer and the
    frame-computing `ClassWriter`, so rewrites are what `COMPUTE_FRAMES`
-   verifies. Denied instructions (network, processes, non-file streams,
-   `FileDescriptor`/channels, `java.nio.file`, denied reflection operations,
-   host internals, method handles, dynamic constants, denied return types)
-   raise
-   `SandboxDenied`, which the two-pass translator turns into the method's
-   named `UnsupportedOperationException` gap stub — except network-capability
-   denials, whose stub throws `IOException` (declared in the throws clause)
-   so a guest sees the failure a device without network produces; class-level
-   denials surface as a named `ClassNotFoundException`.
+   verifies. Denied instructions (unsupported network families, processes,
+   non-file streams, `FileDescriptor`/channels, `java.nio.file`, denied
+   reflection operations, host internals, method handles, dynamic constants,
+   denied return types) raise `SandboxDenied`, which the two-pass translator
+   turns into the method's named `UnsupportedOperationException` gap stub —
+   except network-capability denials, whose stub throws `IOException`
+   (declared in the throws clause) so a guest sees the failure a device
+   without network produces; class-level denials surface as a named
+   `ClassNotFoundException`. Supported network I/O does not reach this gap
+   path: its facade performs the runtime `INTERNET` check instead.
 
 ## Consequences
 
-- An APK's file access can only reach `Vfs` mounts; every other host
+- An APK's file access can only reach `Vfs` mounts; supported network I/O is
+  mediated by the runtime permission table, and every other unsupported host
   capability fails loudly at first use with a named gap, preserving the
   project's gap-driven loop. The Compose probe (`mise run gui`) reaches
   `window ready` with no sandbox denial in the trace.

@@ -51,7 +51,7 @@ Here's a list of currently working features:
 - **Compiled resources and XML layout inflation** - `resources.arsc` bags/styles/themes and AXML layouts decode on the host and cross into the framework through `tartine.fw.AppResourceHost` (ADR-0015); `Resources`/`Theme`/`TypedArray` handle value and styled-attribute lookup, `LayoutInflater` builds the view tree (factories, parent-generated `LayoutParams`, `onFinishInflate`), and `Activity` carries the manifest theme via `ContextThemeWrapper`. The layout-probe `android.widget` subset (`LinearLayout`, `FrameLayout`, `ScrollView`, `TextView`/`Button`/`EditText`, `ImageView`, `ProgressBar`, ...) inflates, measures, lays out and draws, so `apks/app-debug-layout-xml.apk` renders end to end (`mise run run`/`gui ... --activity`). *Limitation: widget families outside the probe subset still stop inflation with `RuntimeException("Unable to inflate view: <name>")`; bitmap-backed drawables degrade to a logged `framework drawable unavailable (bitmap boundary)` warning (no `BitmapFactory`/`Canvas.drawBitmap`), and framework state-list colors stay unresolved (androidx inflates its own XML selectors).*
 - **Host display threading + event channel** - one host UI thread owns GLFW/GL and a separate guest looper thread; input/resize/focus/close events publish on the display thread, buffer until registration, replay, and post to the guest `Looper` `MessageQueue`; `postFrame` returns `false` on close. `tartine.HostInput` maps GLFW keys/modifiers/buttons/cursor into `KeyEvent`/`MotionEvent` and delivers them through `ViewRootImpl` into the normal `View` dispatch chain (touch targets, focus, key and hover), including window-focus changes ([ADR-0014](docs/adr/0014-view-attach-lifecycle-input.md)).
 - **Virtual filesystem** - guest paths (`/data/data/<pkg>`, `/sdcard`) map under the Tartine root; default private card with seeded Download/Documents/Pictures/DCIM/Music/Movies; optional shared host mount (`sdcard.mount`, read-only by default, validated for safety); `TARTINE_SDCARD` env fallback.
-- **Permissions and consent** - manifest `<uses-permission>` parsing, `Context.checkSelfPermission`, `Activity.requestPermissions`/`onRequestPermissionsResult`, and `PackageManager` permission queries backed by `tartine.fw.PermissionManager`; dangerous permissions prompt through a desktop dialog in `gui` and decisions persist under `<root>/permissions/<package>.properties`; shared `/sdcard` reads/writes need a granted storage permission at the file bridge. Consent, not enforcement ([ADR-0013](docs/adr/0013-permission-consent.md), [ADR-0012](docs/adr/0012-trust-model.md)).
+- **Permissions and consent** - manifest `<uses-permission>` parsing, `Context.checkSelfPermission`, `Activity.requestPermissions`/`onRequestPermissionsResult`, and `PackageManager` permission queries backed by `tartine.fw.PermissionManager`; dangerous permissions prompt through a desktop dialog in `gui` and decisions persist under `<root>/permissions/<package>.properties`; shared `/sdcard` reads/writes need a granted storage permission at the file bridge, and DNS/socket/TLS/HTTP(S) operations check the normal `INTERNET` permission. Consent, not enforcement ([ADR-0013](docs/adr/0013-permission-consent.md), [ADR-0012](docs/adr/0012-trust-model.md)).
 - **Guest sandbox** - restricted classloader + SDK-free runtime; a ported File bridge and `Class.forName` helper; translation-time gating of blocked members; sandbox policy surfaced as `tartine.tx.SandboxPolicy`. A compatibility/accident boundary, not a security sandbox ([ADR-0012](docs/adr/0012-trust-model.md)).
 - **Host configuration** (`config.properties`): per-color overrides, font families, `theme.mode` (`auto`/`light`/`dark`), sdcard mount + read-only flag, `display.refresh_hz`, `display.debug_frames`; host theme auto-probes the Windows registry, macOS `defaults`, GNOME/KDE.
 
@@ -129,9 +129,9 @@ remain as aliases for `run`/`gui`/`dump`.
 Both accept `--activity <name>` (`-a`) to launch an activity other than the
 manifest launcher; the mise tasks take it as the trailing `[activity]`
 argument. Non-exported probe activities are reached this way when the real
-launcher trips an unrelated wall first (the fixture launcher builds an
-`OkHttpClient` field, denied by the network sandbox, so its
-`DebugConsoleActivity` is the useful target for layout work).
+launcher trips an unrelated wall first; the fixture's
+`DebugConsoleActivity` remains a useful target for isolating layout work from
+its launcher's background OkHttp request.
 
 `refs` is the probe-wall companion: run it when `run`/`gui` stops at a
 `Tartine: not implemented` gap, or before porting a framework family. It
@@ -290,11 +290,16 @@ host path. Every access rechecks the real path, so a symlink or junction
 inside a mount cannot point outside it. `java.nio.file` and `FileDescriptor`
 stay inaccessible.
 
-Translated code runs behind a restricted classloader (ADR-0009). Host
-capabilities outside the file bridge are denied by name: network
-(`java.net.*`), process spawning (`Runtime.exec`/`ProcessBuilder`),
-`FileDescriptor` and non-file stream classes, `java.nio.file`/
-`java.nio.channels`, host internals (ASM, Skija, `tartine.*`), environment
+Translated code runs behind a restricted classloader (ADR-0009). DNS, stream
+sockets, socket factories, TLS and HTTP(S) URL operations pass through
+`GuestNetwork`, which checks the app's `INTERNET` grant before doing host I/O;
+ordinary metadata and configuration operations pass through. Unsupported
+network families (datagram/server sockets, NIO channels and the JDK HTTP
+client) remain named network gaps, and file/archive URL handlers cannot bypass
+the Vfs. Other denied capabilities include process spawning
+(`Runtime.exec`/`ProcessBuilder`), `FileDescriptor` and non-file stream
+classes, `java.nio.file`/`java.nio.channels`, host classloading (including
+`URLClassLoader`), host internals (ASM, Skija, `tartine.*`), environment
 variables, and process control (`Runtime.exit`/`halt`, shutdown hooks,
 `System.exit`, `System.load`). Narrow guest facades cover what libraries
 legitimately probe: read-only `Runtime` memory/CPU queries,
@@ -306,9 +311,10 @@ lookup through a `GuestClassLoader` and gated `Class.forName`, an empty
 Reflection metadata types (`Method`, `Field`, `Constructor`) stay loadable
 because app signatures mention them; host-declared members are filtered
 from plural lookups, answer "not found" from `getMethod`/`getField`, and
-are refused with a named denial at invoke/access. Denied calls surface as
-named `UnsupportedOperationException` gaps at first use, never as silent
-success.
+are refused with a named denial at invoke/access. Translation-time denials
+surface as named `UnsupportedOperationException` gaps at first use (or
+`IOException` for unsupported network capabilities), never as silent success;
+runtime `INTERNET` denials use the `IOException` shape described below.
 
 ### Permissions (ADR-0013)
 
@@ -328,8 +334,13 @@ Shared storage follows the same table: reads under `/sdcard` and
 `WRITE_EXTERNAL_STORAGE` / `MANAGE_EXTERNAL_STORAGE`, and the app's own
 `Android/data|media|obb/<pkg>` directories - like app-private `/data` -
 stay free. A denied read answers nonexistent; a denied write is a
-`SecurityException`. This is consent for fidelity, not a security boundary
-(ADR-0012).
+`SecurityException`.
+
+`INTERNET` is a normal permission: declaring it grants DNS, stream sockets,
+socket factories, TLS and HTTP(S) URL operations at install time, with no
+prompt. Omitting it makes the operation fail with an `IOException` subclass
+before the host performs network I/O. Storage and network mediation are
+consent for fidelity, not a security boundary (ADR-0012).
 
 Planned (decided in ADR-0005, not wired yet): per-folder user maps
 (`/sdcard/Download` -> `~/Downloads`), file-picker grants, whole-home

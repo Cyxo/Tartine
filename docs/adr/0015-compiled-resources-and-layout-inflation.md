@@ -4,7 +4,7 @@
 - **Date**: 2026-11-12
 - **Updated**: 2026-11-18 (widget subset, drawables and rendering landed —
   see the 2026-11-18 note in Decision); 2026-11-19 (launcher boundary note
-  refreshed: only the network call remains)
+  refreshed); 2026-11-21 (launcher networking is permission-gated and works)
 
 ## Context
 
@@ -103,14 +103,13 @@ layout, draw and one presented frame with no uncaught exception.
 **Non-launcher activities can be probed.** `Main` accepts
 `--activity/-a <name>` (and `run`/`gui` take an optional `[activity]`
 argument) to launch an activity other than the manifest launcher. The
-fixture's real launcher now completes field initialization
-(`new OkHttpClient()` passes after the JUL/`javax.net`/proxy-metadata
-linkage widening, ADR-0009); its worker thread then hits the network sandbox
-on the first name lookup (`HostnamesKt.toCanonicalHost` ends in a denied
-`java.net.InetAddress`), and the app catches only `IOException`, so that
-boundary still surfaces as an uncaught background exception.
-`DebugConsoleActivity` exists precisely to be inflatable without the network
-path.
+fixture's real launcher completes field initialization and its OkHttp worker
+executes DNS, sockets and TLS through `GuestNetwork` (ADR-0009). The
+manifest's declared normal `INTERNET` permission is granted at install time;
+an omitted grant fails the operation with `IOException`. The launcher's
+request to `https://httpbin.org/gett` reaches the service and logs its
+expected HTTP 404 response. `DebugConsoleActivity` remains useful for
+isolating layout work from that background request.
 
 ## Consequences
 
@@ -129,6 +128,6 @@ path.
   namespace prefixes (compiled documents carry URIs), no resource text
   events, no configuration selection beyond density/platform, no bitmap
   rendering (framework drawables degrade with a warning), and framework
-  state-list colors unresolved. A guest probe of a non-launcher activity may
-  still hit the network denial first, which is why `--activity` is a flag
-  rather than a manifest behavior.
+  state-list colors unresolved. `--activity` remains a probe flag, not a
+  manifest behavior; it can isolate a non-launcher activity from unrelated
+  launcher work such as the fixture's background request.

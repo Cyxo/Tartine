@@ -58,6 +58,7 @@ class PermissionManagerTest {
         assertEquals(PackageManager.PERMISSION_GRANTED,
                 PermissionManager.ensure(CAMERA));
         assertTrue(PermissionManager.storageAllowed("/sdcard/Download/a", false));
+        assertTrue(PermissionManager.networkAllowed());
     }
 
     @Test
@@ -71,6 +72,7 @@ class PermissionManagerTest {
                 PermissionManager.check("com.example.CUSTOM"));
         assertEquals(PackageManager.PERMISSION_GRANTED,
                 PermissionManager.ensure("com.example.CUSTOM"));
+        assertTrue(PermissionManager.networkAllowed());
     }
 
     @Test
@@ -88,6 +90,7 @@ class PermissionManagerTest {
                 PermissionManager.check("android.permission.SYSTEM_ALERT_WINDOW"));
         assertEquals(PackageManager.PERMISSION_DENIED,
                 PermissionManager.ensure("android.permission.SYSTEM_ALERT_WINDOW"));
+        assertFalse(PermissionManager.networkAllowed());
         assertEquals(0, calls.get());
     }
 

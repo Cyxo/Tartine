@@ -2,6 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-09
+- **Updated**: 2026-11-21 (network operations check `INTERNET` at runtime)
 
 ## Context
 
@@ -23,11 +24,11 @@ when no prompt can be shown so headless runs do not silently grant access.
 
 ## Decision
 
-**One per-app table, two chokepoints.** `tartine.fw.PermissionManager`
+**One per-app table, three chokepoints.** `tartine.fw.PermissionManager`
 (alongside the `DisplayConfig`/`ThemeMode` host-seam singletons) owns the
 app's package name, manifest-declared permissions, target SDK, and the
 user's grant/deny decisions. `Main.txLaunch` configures it before any guest
-code runs, and the guest reaches it through two doors:
+code runs, and the guest reaches it through three doors:
 
 1. **Framework APIs** — `Context.checkSelfPermission`/`checkPermission`/
    `checkCalling*`/`enforce*`, `Activity.requestPermissions`/
@@ -37,6 +38,9 @@ code runs, and the guest reaches it through two doors:
    `getTargetSdkVersion`).
 2. **The Vfs file bridge** — `GuestFiles`/`GuestFileStreams` gate shared
    storage, since file access bypasses the framework into the host JDK.
+3. **The network facade** — `GuestNetwork` and the guest socket/address
+   constructors gate DNS, stream sockets, factories/TLS and HTTP(S) URL
+   operations with `INTERNET`, since these also enter the host JDK directly.
 
 **Decision rules** (`PermissionCatalog` carries the protection table):
 
@@ -70,6 +74,16 @@ table. A denied read looks nonexistent (`null` metadata,
 `SecurityException`, the Java answer for a permission failure. The gate is
 active only when an app has been configured, so framework-only runs and
 existing Vfs tests keep their behavior.
+
+**Networking uses the normal-permission rule directly.** `INTERNET` is granted
+only when declared (or when no app is configured, preserving framework-only
+test behavior); `GuestNetwork` uses `check`, so it never opens a prompt or
+records a decision. A denial raises `SocketException`, an `IOException`
+subclass, before DNS, connect, factory, TLS or URL delegate work starts.
+HTTP(S) URL handlers are supported; file/archive handlers stay unavailable so
+they cannot bypass the Vfs. Datagram/server sockets, network NIO channels and
+the JDK HTTP client remain unsupported network gaps rather than unmediated
+host access.
 
 ## Consequences
 
