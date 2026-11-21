@@ -5,8 +5,9 @@ $ErrorActionPreference = "Stop"
 $root = $env:MISE_PROJECT_ROOT
 if (-not $root) { $root = Split-Path (Split-Path $PSCommandPath) }
 $classes = Join-Path $root "build/classes/java/main"
+$resources = Join-Path $root "build/resources/main"
 $cpFile = Join-Path $root "build/runtime-classpath.txt"
-if (-not (Test-Path $classes) -or -not (Test-Path $cpFile)) {
+if (-not (Test-Path $classes) -or -not (Test-Path $resources) -or -not (Test-Path $cpFile)) {
     throw "Build output missing. Run 'mise run build' first."
 }
 foreach ($entry in Get-Content $cpFile) {
@@ -38,4 +39,4 @@ if ($IsMacOS) { $jvm += "-XstartOnFirstThread" }
 $activity = $env:usage_activity
 $extra = @()
 if ($activity) { $extra = @("--activity", $activity) }
-& java @jvm -cp ($classes + $sep + $jars) tartine.Main gui $target $timeout @extra
+& java @jvm -cp ($classes + $sep + $resources + $sep + $jars) tartine.Main gui $target $timeout @extra

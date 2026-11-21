@@ -44,6 +44,7 @@ import tartine.fw.PermissionManager;
 import tartine.fw.PermissionPrompt;
 import tartine.gfx.GfxBackend;
 import tartine.gfx.skija.SkijaBackend;
+import tartine.graphics.FallbackWindowIcon;
 import tartine.graphics.GuestSurface;
 import tartine.graphics.HostDisplay;
 import tartine.graphics.HostDisplays;
@@ -878,14 +879,27 @@ public final class Main {
 
     /**
      * Resolves the app's launcher icon for the desktop window (a second
-     * read of the APK; resolution never throws — an empty list keeps the
-     * platform default icon).
+     * read of the APK). A missing or unconvertible app icon falls back to
+     * Tartine's bundled icon; if that is unavailable too, an empty list
+     * keeps the OS default.
      */
     private static List<WindowIcon> loadWindowIcons(File apkFile) {
+        List<WindowIcon> icons = List.of();
         try (ApkReader reader = ApkReader.open(apkFile.toPath())) {
-            return AppIcon.load(reader, line -> log.fine(line));
+            icons = AppIcon.load(reader, line -> log.fine(line));
         } catch (IOException error) {
             log.info("icon: cannot reopen apk ("
+                    + error.getMessage() + ")");
+        }
+        if (!icons.isEmpty()) {
+            return icons;
+        }
+        try {
+            List<WindowIcon> fallback = FallbackWindowIcon.load();
+            log.fine("icon: using Tartine fallback");
+            return fallback;
+        } catch (IOException error) {
+            log.info("icon: Tartine fallback unavailable ("
                     + error.getMessage() + ")");
             return List.of();
         }

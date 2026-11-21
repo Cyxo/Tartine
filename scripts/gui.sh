@@ -6,9 +6,10 @@ set -euo pipefail
 
 ROOT="${MISE_PROJECT_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 CLASSES="$ROOT/build/classes/java/main"
+RESOURCES="$ROOT/build/resources/main"
 CP_FILE="$ROOT/build/runtime-classpath.txt"
 
-if [ ! -d "$CLASSES" ] || [ ! -f "$CP_FILE" ]; then
+if [ ! -d "$CLASSES" ] || [ ! -d "$RESOURCES" ] || [ ! -f "$CP_FILE" ]; then
     echo "Build output missing. Run 'mise run build' first." >&2
     exit 1
 fi
@@ -51,4 +52,4 @@ if [ -n "$ACTIVITY" ]; then
 fi
 exec java \
     "${JVM_FLAGS[@]}" \
-    -cp "${CLASSES}${SEP}${JARS}" tartine.Main gui "$TARGET" "$TIMEOUT" "${EXTRA[@]}"
+    -cp "${CLASSES}${SEP}${RESOURCES}${SEP}${JARS}" tartine.Main gui "$TARGET" "$TIMEOUT" "${EXTRA[@]}"

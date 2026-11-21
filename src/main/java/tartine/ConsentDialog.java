@@ -27,8 +27,9 @@ import tartine.graphics.WindowIcon;
 /**
  * Desktop consent dialog behind the {@link PermissionPrompt} seam. Unlike the
  * ownerless {@code JOptionPane} it replaces, the prompt is its own top-level
- * {@link JDialog}: it carries the guest app's icon and raises itself to the
- * front, so the request reads as coming from the app rather than a bare frame.
+ * {@link JDialog}: it carries the resolved window icon and raises itself to
+ * the front, so the request reads as coming from the app rather than a bare
+ * frame.
  *
  * <p>The platform attention request is a single flash ({@code FlashWindow} on
  * Windows), not a repeating one, so a timer repeats it: a short burst on open

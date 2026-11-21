@@ -363,7 +363,10 @@ GitLab `android_translation_layer/android_translation_layer`
 - Window icon landed: `tartine.apk.AppIcon` resolves
   `android:icon`/`roundIcon` through `ResourceTable` and renders 16/32/48
   RGBA buffers; `<adaptive-icon>`/`<vector>` convert to SVG via jsvg;
-  unconverted sources log an `icon:` gap and fall back to the OS default.
+  unconverted or missing sources log an `icon:` gap, then
+  `tartine.graphics.FallbackWindowIcon` loads Tartine's bundled
+  `docs/assets/icon.png` (classpath copy) so the window never falls back to
+  a generic OS icon.
 
 ## Installation, daemon, IPC (design notes)
 
