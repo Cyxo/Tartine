@@ -622,12 +622,27 @@ import java.util.function.IntConsumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->startActivities([Landroid/content/Intent;Landroid/os/Bundle;)V");
     }
 
+    /**
+     * AOSP ContextWrapper.startActivity delegates to the base context. The
+     * shell root wrapper has no base (no ActivityThread attach), so it answers
+     * super — the documented no-op {@code Context.startActivity} — exactly as
+     * the getResources()/getSystemService() shape above.
+     */
     public void startActivity(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->startActivity(Landroid/content/Intent;)V");
+        if (mBase != null) {
+            mBase.startActivity(arg0);
+        } else {
+            super.startActivity(arg0);
+        }
     }
 
+    /** AOSP ContextWrapper.startActivity(Intent, Bundle): same delegation. */
     public void startActivity(Intent arg0, Bundle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->startActivity(Landroid/content/Intent;Landroid/os/Bundle;)V");
+        if (mBase != null) {
+            mBase.startActivity(arg0, arg1);
+        } else {
+            super.startActivity(arg0, arg1);
+        }
     }
 
     public ComponentName startForegroundService(Intent arg0) {

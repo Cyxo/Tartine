@@ -2,6 +2,7 @@ package android.app;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
 import android.view.ActionMode;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -31,7 +32,36 @@ public class Activity extends ContextThemeWrapper implements Window.Callback {
 
     private MenuInflater mMenuInflater;
 
+    /**
+     * AOSP Activity.mUiThread, seeded by attach() on the main thread. The
+     * shell has no attach handshake, so the creating thread (the guest main
+     * looper) stands in; a future off-thread caller is posted to a Handler
+     * bound to that looper instead of running inline.
+     */
+    private final Thread mUiThread = Thread.currentThread();
+
+    private final android.os.Looper mUiLooper = android.os.Looper.myLooper();
+
+    private Handler mHandler;
+
     public Activity() {
+    }
+
+    /**
+     * AOSP Activity.runOnUiThread (Activity.java): run the action on the
+     * activity's UI thread. A caller already on that thread runs the action
+     * inline; otherwise it is posted through a Handler bound to the UI
+     * looper (the desktop Handler delivers on the next drain).
+     */
+    public final void runOnUiThread(Runnable action) {
+        if (Thread.currentThread() != mUiThread) {
+            if (mHandler == null) {
+                mHandler = new Handler(mUiLooper);
+            }
+            mHandler.post(action);
+        } else {
+            action.run();
+        }
     }
 
     /**

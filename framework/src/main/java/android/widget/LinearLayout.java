@@ -195,12 +195,11 @@ public class LinearLayout extends ViewGroup {
                     + lp.leftMargin + lp.rightMargin);
         }
         totalLength += getPaddingTop() + getPaddingBottom();
-        maxWidth += getPaddingLeft() + getPaddingRight();
         final int measuredHeight = resolveSizeAndState(
                 Math.max(totalLength, getSuggestedMinimumHeight()),
                 heightMeasureSpec, 0);
         int remaining = heightSize - totalLength;
-        if (totalWeight > 0.0f && remaining > 0) {
+        if (totalWeight > 0.0f && remaining != 0) {
             if (mWeightSum > 0.0f) {
                 totalWeight = mWeightSum;
             }
@@ -214,10 +213,22 @@ public class LinearLayout extends ViewGroup {
                     continue;
                 }
                 final int share = (int) (remaining * lp.weight / totalWeight);
-                remeasureHeight(child, widthMeasureSpec, lp,
-                        child.getMeasuredHeight() + share);
+                // AOSP measureVertical: an exactly sized parent assigns the
+                // whole share to a deferred 0dp child. Its previous measured
+                // height is stale from the last traversal and must not be
+                // added again on every measure pass.
+                final int childHeight = lp.height == 0 && lp.weight > 0
+                        && heightMode == MeasureSpec.MODE_EXACTLY
+                        ? share : child.getMeasuredHeight() + share;
+                remeasureHeight(child, widthMeasureSpec, lp, childHeight);
+                // AOSP measureVertical: the weight pass can change a child's
+                // width too (a weighted child whose width was deferred is
+                // only measured now), so maxWidth is collected after it.
+                maxWidth = Math.max(maxWidth, child.getMeasuredWidth()
+                        + lp.leftMargin + lp.rightMargin);
             }
         }
+        maxWidth += getPaddingLeft() + getPaddingRight();
         setMeasuredDimension(
                 resolveSizeAndState(
                         Math.max(maxWidth, getSuggestedMinimumWidth()),
@@ -271,16 +282,8 @@ public class LinearLayout extends ViewGroup {
             }
         }
         totalLength += getPaddingLeft() + getPaddingRight();
-        maxHeight += getPaddingTop() + getPaddingBottom();
-        if (baselineAligned) {
-            maxHeight = Math.max(maxHeight, maxAscent + maxDescent
-                    + getPaddingTop() + getPaddingBottom());
-        }
-        final int measuredWidth = resolveSizeAndState(
-                Math.max(totalLength, getSuggestedMinimumWidth()),
-                widthMeasureSpec, 0);
         int remaining = widthSize - totalLength;
-        if (totalWeight > 0.0f && remaining > 0) {
+        if (totalWeight > 0.0f && remaining != 0) {
             if (mWeightSum > 0.0f) {
                 totalWeight = mWeightSum;
             }
@@ -294,11 +297,36 @@ public class LinearLayout extends ViewGroup {
                     continue;
                 }
                 final int share = (int) (remaining * lp.weight / totalWeight);
-                remeasureWidth(child, heightMeasureSpec, lp,
-                        child.getMeasuredWidth() + share);
+                final boolean useExcessSpace = lp.width == 0 && lp.weight > 0;
+                final int oldWidth = child.getMeasuredWidth();
+                remeasureWidth(child, heightMeasureSpec, lp, oldWidth + share);
+                // AOSP measureHorizontal: children deferred to the weight
+                // pass only get their real height here, so the parent's
+                // cross-axis size and baseline are collected after it.
+                if (!(useExcessSpace && widthMode == MeasureSpec.MODE_EXACTLY)) {
+                    totalLength += child.getMeasuredWidth() - oldWidth;
+                }
+                final int childHeight = child.getMeasuredHeight()
+                        + lp.topMargin + lp.bottomMargin;
+                maxHeight = Math.max(maxHeight, childHeight);
+                if (baselineAligned) {
+                    final int baseline = child.getBaseline();
+                    if (baseline >= 0) {
+                        maxAscent = Math.max(maxAscent, baseline + lp.topMargin);
+                        maxDescent = Math.max(maxDescent, childHeight - baseline);
+                    }
+                }
             }
         }
-        setMeasuredDimension(measuredWidth,
+        maxHeight += getPaddingTop() + getPaddingBottom();
+        if (baselineAligned) {
+            maxHeight = Math.max(maxHeight, maxAscent + maxDescent
+                    + getPaddingTop() + getPaddingBottom());
+        }
+        setMeasuredDimension(
+                resolveSizeAndState(
+                        Math.max(totalLength, getSuggestedMinimumWidth()),
+                        widthMeasureSpec, 0),
                 resolveSizeAndState(
                         Math.max(maxHeight, getSuggestedMinimumHeight()),
                         heightMeasureSpec, 0));

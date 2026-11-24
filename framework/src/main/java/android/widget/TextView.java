@@ -34,8 +34,8 @@ import java.util.List;
  * (the shell has no {@code Editable}/{@code SpannableStringBuilder} yet), so
  * {@link BufferType#EDITABLE} behaves like {@link BufferType#NORMAL};
  * transformation methods, movement methods and editor actions are not
- * ported; compound drawables reserve padding but only bitmap/vector drawables
- * decide their own rasterisation.
+ * ported; compound drawables use their caller-supplied bounds and decide
+ * their own rasterisation.
  */
 public class TextView extends View {
 
@@ -91,6 +91,7 @@ public class TextView extends View {
     private Typeface mTypeface;
     private int mGravity = Gravity.TOP | Gravity.START;
     private int mMaxLines = Integer.MAX_VALUE;
+    private int mMaxWidth = Integer.MAX_VALUE;
     private TextUtils.TruncateAt mEllipsize;
     private boolean mIncludeFontPadding = true;
     private boolean mAllCaps;
@@ -101,7 +102,17 @@ public class TextView extends View {
     private float mLineSpacingMultiplier = 1.0f;
     private float mLetterSpacing;
     private int mCompoundDrawablePadding;
-    private Drawable[] mCompoundDrawables = new Drawable[4];
+    private final Drawable[] mCompoundDrawables = new Drawable[4];
+    /** AOSP Drawables caches each compound's caller-supplied bounds size. */
+    private final int[] mCompoundDrawableWidths = new int[4];
+    private final int[] mCompoundDrawableHeights = new int[4];
+
+    /**
+     * AOSP TextView.mCursorDrawable. The shell paints no cursor, so the
+     * drawable is stored only: Material's TextInputLayout tints it when the
+     * app supplies one, and a {@code null} answer skips that step.
+     */
+    private Drawable mCursorDrawable;
     private TextPaint mTextPaint;
     private Layout mLayout;
     private int mLayoutWidth = -1;
@@ -141,7 +152,7 @@ public class TextView extends View {
      */
     public TextView(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
-        super(context, attrs, defStyleAttr);
+        super(context, attrs, defStyleAttr, defStyleRes);
         mTypeface = Typeface.DEFAULT;
         float density = context.getResources().getDisplayMetrics().scaledDensity;
         mTextSize = 15.0f * (density > 0.0f ? density : 1.0f);
@@ -328,7 +339,24 @@ public class TextView extends View {
     protected void drawableStateChanged() {
         super.drawableStateChanged();
         updateTextColors();
+        int[] state = getDrawableState();
+        for (Drawable drawable : mCompoundDrawables) {
+            if (drawable != null && drawable.isStateful()
+                    && drawable.setState(state)) {
+                invalidateDrawable(drawable);
+            }
+        }
         invalidate();
+    }
+
+    @Override
+    protected boolean verifyDrawable(Drawable drawable) {
+        for (Drawable compound : mCompoundDrawables) {
+            if (compound == drawable) {
+                return true;
+            }
+        }
+        return super.verifyDrawable(drawable);
     }
 
     /** The shared text paint, created on first use. */
@@ -523,6 +551,25 @@ public class TextView extends View {
         invalidate();
     }
 
+    /**
+     * AOSP TextView.setTextCursorDrawable(Drawable): stores the cursor
+     * drawable (no cursor raster exists yet, so nothing redraws).
+     */
+    public void setTextCursorDrawable(Drawable textCursorDrawable) {
+        mCursorDrawable = textCursorDrawable;
+    }
+
+    /** AOSP TextView.setTextCursorDrawable(int): resolves the resource. */
+    public void setTextCursorDrawable(int textCursorDrawable) {
+        setTextCursorDrawable(textCursorDrawable != 0
+                ? getContext().getDrawable(textCursorDrawable) : null);
+    }
+
+    /** AOSP TextView.getTextCursorDrawable, or {@code null} when unset. */
+    public Drawable getTextCursorDrawable() {
+        return mCursorDrawable;
+    }
+
     public void setHintTextColor(int color) {
         mHintTextColor = ColorStateList.valueOf(color);
         updateTextColors();
@@ -620,6 +667,18 @@ public class TextView extends View {
 
     public void setLines(int lines) {
         setMaxLines(lines);
+    }
+
+    /** AOSP TextView.setMaxWidth: constrain desired width in pixels. */
+    public void setMaxWidth(int maxWidth) {
+        mMaxWidth = maxWidth;
+        requestLayout();
+        invalidate();
+    }
+
+    /** Returns the pixel maximum, or {@link Integer#MAX_VALUE} when unset. */
+    public int getMaxWidth() {
+        return mMaxWidth;
     }
 
     public int getLineCount() {
@@ -757,14 +816,45 @@ public class TextView extends View {
 
     public void setCompoundDrawables(Drawable left, Drawable top,
             Drawable right, Drawable bottom) {
-        mCompoundDrawables = new Drawable[] {left, top, right, bottom};
+        Drawable[] drawables = {left, top, right, bottom};
+        for (int i = 0; i < drawables.length; i++) {
+            Drawable previous = mCompoundDrawables[i];
+            if (previous != null && previous != drawables[i]) {
+                previous.setCallback(null);
+            }
+            Drawable drawable = drawables[i];
+            mCompoundDrawables[i] = drawable;
+            if (drawable == null) {
+                mCompoundDrawableWidths[i] = 0;
+                mCompoundDrawableHeights[i] = 0;
+                continue;
+            }
+            drawable.setCallback(this);
+            drawable.setLayoutDirection(getLayoutDirection());
+            if (drawable.isStateful()) {
+                drawable.setState(getDrawableState());
+            }
+            mCompoundDrawableWidths[i] = drawable.getBounds().width();
+            mCompoundDrawableHeights[i] = drawable.getBounds().height();
+        }
         requestLayout();
         invalidate();
     }
 
     public void setCompoundDrawablesWithIntrinsicBounds(Drawable left,
             Drawable top, Drawable right, Drawable bottom) {
+        setIntrinsicBounds(left);
+        setIntrinsicBounds(top);
+        setIntrinsicBounds(right);
+        setIntrinsicBounds(bottom);
         setCompoundDrawables(left, top, right, bottom);
+    }
+
+    private static void setIntrinsicBounds(Drawable drawable) {
+        if (drawable != null) {
+            drawable.setBounds(0, 0, drawable.getIntrinsicWidth(),
+                    drawable.getIntrinsicHeight());
+        }
     }
 
     public void setCompoundDrawablesWithIntrinsicBounds(int left, int top,
@@ -783,6 +873,10 @@ public class TextView extends View {
 
     public void setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable start,
             Drawable top, Drawable end, Drawable bottom) {
+        setIntrinsicBounds(start);
+        setIntrinsicBounds(top);
+        setIntrinsicBounds(end);
+        setIntrinsicBounds(bottom);
         setCompoundDrawablesRelative(start, top, end, bottom);
     }
 
@@ -805,19 +899,19 @@ public class TextView extends View {
     }
 
     public int getCompoundPaddingLeft() {
-        return getPaddingLeft() + compoundWidth(mCompoundDrawables[0]);
+        return getPaddingLeft() + compoundWidth(0);
     }
 
     public int getCompoundPaddingRight() {
-        return getPaddingRight() + compoundWidth(mCompoundDrawables[2]);
+        return getPaddingRight() + compoundWidth(2);
     }
 
     public int getCompoundPaddingTop() {
-        return getPaddingTop() + compoundHeight(mCompoundDrawables[1]);
+        return getPaddingTop() + compoundHeight(1);
     }
 
     public int getCompoundPaddingBottom() {
-        return getPaddingBottom() + compoundHeight(mCompoundDrawables[3]);
+        return getPaddingBottom() + compoundHeight(3);
     }
 
     public int getCompoundPaddingStart() {
@@ -828,19 +922,13 @@ public class TextView extends View {
         return getCompoundPaddingRight();
     }
 
-    private int compoundWidth(Drawable drawable) {
-        if (drawable == null) {
-            return 0;
-        }
-        int width = drawable.getIntrinsicWidth();
+    private int compoundWidth(int slot) {
+        int width = mCompoundDrawableWidths[slot];
         return width > 0 ? width + mCompoundDrawablePadding : 0;
     }
 
-    private int compoundHeight(Drawable drawable) {
-        if (drawable == null) {
-            return 0;
-        }
-        int height = drawable.getIntrinsicHeight();
+    private int compoundHeight(int slot) {
+        int height = mCompoundDrawableHeights[slot];
         return height > 0 ? height + mCompoundDrawablePadding : 0;
     }
 
@@ -950,6 +1038,9 @@ public class TextView extends View {
 
         int available = widthMode == MeasureSpec.MODE_UNSPECIFIED
                 ? Integer.MAX_VALUE - horizontalPadding : widthSize;
+        if (widthMode != MeasureSpec.MODE_EXACTLY) {
+            available = Math.min(available, mMaxWidth);
+        }
         int layoutWidth = Math.max(1, available - horizontalPadding);
         rebuildLayout(layoutWidth);
         int desiredWidth = horizontalPadding;
@@ -969,6 +1060,7 @@ public class TextView extends View {
             }
         }
         desiredWidth = Math.max(desiredWidth, getSuggestedMinimumWidth());
+        desiredWidth = Math.min(desiredWidth, mMaxWidth);
         final int measuredWidth = resolveSizeAndState(desiredWidth,
                 widthMeasureSpec, 0);
         int desiredHeight = mLayout.getHeight() + verticalPadding;
@@ -986,6 +1078,7 @@ public class TextView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        drawCompoundDrawables(canvas);
         if (mLayout == null) {
             return;
         }
@@ -1003,6 +1096,48 @@ public class TextView extends View {
         canvas.translate(getCompoundPaddingLeft(), getExtendedPaddingTop());
         mLayout.draw(canvas);
         canvas.restoreToCount(save);
+    }
+
+    /** AOSP TextView.onDraw's four compound slots, in their local bounds. */
+    private void drawCompoundDrawables(Canvas canvas) {
+        int left = getScrollX() + getPaddingLeft();
+        int right = getScrollX() + getWidth() - getPaddingRight();
+        int top = getScrollY() + getCompoundPaddingTop();
+        int bottom = getScrollY() + getHeight() - getCompoundPaddingBottom();
+        int horizontalSpace = right - left;
+        int verticalSpace = bottom - top;
+        for (int slot = 0; slot < mCompoundDrawables.length; slot++) {
+            Drawable drawable = mCompoundDrawables[slot];
+            if (drawable == null) {
+                continue;
+            }
+            int width = mCompoundDrawableWidths[slot];
+            int height = mCompoundDrawableHeights[slot];
+            int x;
+            int y;
+            switch (slot) {
+                case 0:
+                    x = left;
+                    y = top + (verticalSpace - height) / 2;
+                    break;
+                case 1:
+                    x = left + (horizontalSpace - width) / 2;
+                    y = getScrollY() + getPaddingTop();
+                    break;
+                case 2:
+                    x = right - width;
+                    y = top + (verticalSpace - height) / 2;
+                    break;
+                default:
+                    x = left + (horizontalSpace - width) / 2;
+                    y = getScrollY() + getHeight() - getPaddingBottom() - height;
+                    break;
+            }
+            int save = canvas.save();
+            canvas.translate(x, y);
+            drawable.draw(canvas);
+            canvas.restoreToCount(save);
+        }
     }
 
     /** Draws hint text with the hint color without touching the stored text. */

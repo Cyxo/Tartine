@@ -138,9 +138,18 @@ public final class ViewRootImpl implements ViewParent {
                 || (mView != null && mView.isLayoutRequested());
     }
 
-    /** True when a layout pass is pending (render-loop seam). */
+    /**
+     * AOSP ViewRootImpl.isLayoutRequested: reports only this root's own
+     * pending-traversal flag. It must NOT fold in the decor view's flag:
+     * {@link View#requestLayout()} climbs the parent chain only while
+     * {@code !mParent.isLayoutRequested()}, and the decor view sets its own
+     * flag immediately before that test. Folding it in therefore made every
+     * descendant layout request stop at the decor view, so this root never
+     * scheduled the traversal that would re-lay out the tree.
+     */
+    @Override
     public boolean isLayoutRequested() {
-        return mLayoutRequested || (mView != null && mView.isLayoutRequested());
+        return mLayoutRequested;
     }
 
     /** AOSP ViewRootImpl.requestLayout: schedule a traversal. */

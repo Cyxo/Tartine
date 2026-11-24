@@ -6,15 +6,21 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
+import android.view.Gravity;
 
 /**
- * AOSP {@code android.widget.CompoundButton}: a two-state button with a check
- * indicator and a change listener.
+ * AOSP {@code android.widget.CompoundButton}: a two-state button that draws the
+ * {@code android:button} indicator supplied by the app/style and its own text.
  *
- * <p>The shell has no bitmap/path indicator pipeline yet, so a checked/
- * unchecked box (or radio disc) is drawn directly in {@link #onDraw}; an
- * application-supplied button drawable is kept and drawn as well when it can
- * produce pixels.
+ * <p>{@link #onDraw} follows AOSP exactly: only {@code mButtonDrawable} is
+ * rendered, positioned by vertical gravity and mirrored under RTL. The platform
+ * drawables {@code btn_check_material}/{@code btn_radio_material} are not
+ * loadable by the shell, so {@link CheckBox} and {@link RadioButton} install a
+ * drawn stand-in when no {@code android:button} drawable resolves - but only
+ * for the platform classes and their AppCompat replacements (see
+ * {@link #tartineDrawsFallbackIndicator()}). A guest subclass such as
+ * Material's {@code Chip} (an {@code AppCompatCheckBox}) renders its own
+ * checked state and therefore draws nothing here, exactly as on a device.
  */
 public class CompoundButton extends Button implements Checkable {
 
@@ -25,6 +31,7 @@ public class CompoundButton extends Button implements Checkable {
     }
 
     private static final int[] CHECKED_STATE_SET = {0x010100A0};
+    private static final int ATTR_CHECKED = 0x01010106;
     private static final int ATTR_BUTTON = 0x01010107;
     private static final int ATTR_BUTTON_TINT = 0x0101046F;
     private static final int ATTR_COLOR_PRIMARY = 0x01010433;
@@ -53,15 +60,22 @@ public class CompoundButton extends Button implements Checkable {
     public CompoundButton(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
+        boolean checked;
         android.content.res.TypedArray a = context.obtainStyledAttributes(
-                attrs, new int[] {ATTR_BUTTON, ATTR_BUTTON_TINT}, defStyleAttr,
-                defStyleRes);
+                attrs, new int[] {ATTR_BUTTON, ATTR_BUTTON_TINT, ATTR_CHECKED},
+                defStyleAttr, defStyleRes);
         try {
-            mButtonDrawable = a.getDrawable(0);
+            setButtonDrawable(a.getDrawable(0));
             mButtonTintList = a.getColorStateList(1);
+            checked = a.getBoolean(2, false);
         } finally {
             a.recycle();
         }
+        // AOSP CompoundButton reads android:checked after the drawables and
+        // applies it through the virtual setChecked: a guest subclass that
+        // overrides setChecked (Material's Chip defers the value until its
+        // ChipDrawable exists) must see the call, exactly as on a device.
+        setChecked(checked);
         android.content.res.TypedArray accent = context.obtainStyledAttributes(
                 new int[] {ATTR_COLOR_CONTROL_ACTIVATED, ATTR_COLOR_PRIMARY});
         try {
@@ -105,14 +119,48 @@ public class CompoundButton extends Button implements Checkable {
         setChecked(!mChecked);
     }
 
+    /**
+     * AOSP {@code CompoundButton#performClick}: a click toggles the checked
+     * state before the click listener runs. AOSP also plays the click sound
+     * effect when no listener consumed the event; the shell stages sound
+     * effects out (see {@code View#playSoundEffect}).
+     */
+    @Override
+    public boolean performClick() {
+        toggle();
+        return super.performClick();
+    }
+
     /** Sets the checked-state listener. */
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
         mOnCheckedChangeListener = listener;
     }
 
-    /** Sets the optional button indicator drawable. */
+    /**
+     * Sets the optional button indicator drawable (AOSP
+     * {@code CompoundButton#setButtonDrawable}): the previous drawable loses its
+     * callback, the new one is bound to this view and its current state/layout
+     * direction, and the view re-lays out around the new intrinsic width.
+     */
     public void setButtonDrawable(Drawable drawable) {
+        if (mButtonDrawable == drawable) {
+            return;
+        }
+        if (mButtonDrawable != null) {
+            mButtonDrawable.setCallback(null);
+        }
         mButtonDrawable = drawable;
+        if (drawable != null) {
+            drawable.setCallback(this);
+            if (drawable.isStateful()) {
+                drawable.setState(getDrawableState());
+            }
+            drawable.setLayoutDirection(getLayoutDirection());
+            if (drawable.isAutoMirrored()) {
+                drawable.setAutoMirrored(true);
+            }
+        }
+        requestLayout();
         invalidate();
     }
 
@@ -157,23 +205,79 @@ public class CompoundButton extends Button implements Checkable {
     }
 
     @Override
-    protected void onDraw(Canvas canvas) {
-        drawIndicator(canvas);
-        if (mButtonDrawable != null) {
-            int top = getPaddingTop();
-            int bottom = getHeight() - getPaddingBottom();
-            int size = Math.min(bottom - top, indicatorSize());
-            int left = getPaddingLeft();
-            mButtonDrawable.setBounds(left, top + (bottom - top - size) / 2,
-                    left + size, top + (bottom - top - size) / 2 + size);
-            mButtonDrawable.draw(canvas);
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        final Drawable buttonDrawable = mButtonDrawable;
+        if (buttonDrawable != null && buttonDrawable.isStateful()
+                && buttonDrawable.setState(getDrawableState())) {
+            invalidateDrawable(buttonDrawable);
         }
-        super.onDraw(canvas);
     }
 
-    private void drawIndicator(Canvas canvas) {
-        int size = indicatorSize();
-        int left = getPaddingLeft();
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+
+        final Drawable buttonDrawable = mButtonDrawable;
+        if (buttonDrawable == null) {
+            return;
+        }
+        final int verticalGravity = getGravity() & Gravity.VERTICAL_GRAVITY_MASK;
+        final int drawableHeight = buttonDrawable.getIntrinsicHeight();
+        final int drawableWidth = buttonDrawable.getIntrinsicWidth();
+
+        final int top;
+        switch (verticalGravity) {
+            case Gravity.BOTTOM:
+                top = getHeight() - drawableHeight;
+                break;
+            case Gravity.CENTER_VERTICAL:
+                top = (getHeight() - drawableHeight) / 2;
+                break;
+            default:
+                top = 0;
+        }
+        final int bottom = top + drawableHeight;
+        final int left = isLayoutRtl() ? getWidth() - drawableWidth : 0;
+        final int right = isLayoutRtl() ? getWidth() : drawableWidth;
+
+        buttonDrawable.setBounds(left, top, right, bottom);
+        buttonDrawable.draw(canvas);
+    }
+
+    @Override
+    public int getCompoundPaddingLeft() {
+        int padding = super.getCompoundPaddingLeft();
+        if (!isLayoutRtl()) {
+            final Drawable buttonDrawable = mButtonDrawable;
+            if (buttonDrawable != null) {
+                padding += buttonDrawable.getIntrinsicWidth();
+            }
+        }
+        return padding;
+    }
+
+    @Override
+    public int getCompoundPaddingRight() {
+        int padding = super.getCompoundPaddingRight();
+        if (isLayoutRtl()) {
+            final Drawable buttonDrawable = mButtonDrawable;
+            if (buttonDrawable != null) {
+                padding += buttonDrawable.getIntrinsicWidth();
+            }
+        }
+        return padding;
+    }
+
+    /**
+     * Draws the shell's stand-in check box / radio disc. Only
+     * {@link CheckBox} and {@link RadioButton} call this, and only when no
+     * {@code android:button} drawable resolved; the drawing is not part of
+     * AOSP's {@code CompoundButton}.
+     */
+    void drawFallbackIndicator(Canvas canvas) {
+        int size = fallbackIndicatorSize();
+        int left = 0;
         int contentHeight = getHeight() - getPaddingTop() - getPaddingBottom();
         int top = getPaddingTop() + Math.max(0, (contentHeight - size) / 2);
         int radius = (int) (size / 5.0f);
@@ -202,15 +306,34 @@ public class CompoundButton extends Button implements Checkable {
         }
     }
 
-    private int indicatorSize() {
+    /** The horizontal space the fallback indicator occupies. */
+    int fallbackIndicatorSize() {
         float density = getResources().getDisplayMetrics().density;
         return (int) (20.0f * (density > 0.0f ? density : 1.0f));
     }
 
-    @Override
-    public int getCompoundPaddingLeft() {
-        return super.getCompoundPaddingLeft() + indicatorSize()
-                + (int) (4.0f * getResources().getDisplayMetrics().density);
+    /**
+     * Whether the shell's stand-in indicator applies to this instance: the
+     * platform {@link CheckBox}/{@link RadioButton} and their AppCompat
+     * replacements, whose indicator would come from the platform's
+     * {@code android:button} default ({@code btn_check_material}/
+     * {@code btn_radio_material}, unloadable by the shell). A guest subclass
+     * such as Material's {@code Chip} - an {@code AppCompatCheckBox} - manages
+     * its own checked rendering through its background, so it must not inherit
+     * the substitute.
+     */
+    boolean tartineDrawsFallbackIndicator() {
+        Class<?> type = getClass();
+        if (type == CheckBox.class || type == RadioButton.class) {
+            return true;
+        }
+        String name = type.getName();
+        return "androidx.appcompat.widget.AppCompatCheckBox".equals(name)
+                || "androidx.appcompat.widget.AppCompatRadioButton".equals(name);
+    }
+
+    private boolean isLayoutRtl() {
+        return getLayoutDirection() == LAYOUT_DIRECTION_RTL;
     }
 
     @Override

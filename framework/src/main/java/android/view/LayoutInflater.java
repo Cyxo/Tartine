@@ -29,6 +29,8 @@ public class LayoutInflater {
     };
 
     private final Context mContext;
+    /** AOSP mConstructorArgs[0]: the themed context for the current tag. */
+    private Context mConstructorContext;
     private LayoutInflater.Factory mFactory;
     private LayoutInflater.Factory2 mFactory2;
     private LayoutInflater.Filter mFilter;
@@ -269,19 +271,28 @@ public class LayoutInflater {
                 viewName = "android.view.View";
             }
         }
-        if (mFactory2 != null) {
-            View view = mFactory2.onCreateView(parent, viewName, mContext, attrs);
-            if (view != null) {
-                return view;
+        // AOSP createViewFromTag: descendants inherit their parent's themed
+        // context (TextInputLayout installs its edit-text overlay this way).
+        Context context = parent == null ? mContext : parent.getContext();
+        Context previous = mConstructorContext;
+        mConstructorContext = context;
+        try {
+            if (mFactory2 != null) {
+                View view = mFactory2.onCreateView(parent, viewName, context, attrs);
+                if (view != null) {
+                    return view;
+                }
             }
-        }
-        if (mFactory != null) {
-            View view = mFactory.onCreateView(viewName, mContext, attrs);
-            if (view != null) {
-                return view;
+            if (mFactory != null) {
+                View view = mFactory.onCreateView(viewName, context, attrs);
+                if (view != null) {
+                    return view;
+                }
             }
+            return onCreateView(parent, viewName, attrs);
+        } finally {
+            mConstructorContext = previous;
         }
-        return onCreateView(parent, viewName, attrs);
     }
 
     public final View createView(String name, String prefix, AttributeSet attrs) {
@@ -355,7 +366,8 @@ public class LayoutInflater {
         try {
             Constructor<?> ctor = clazz.getConstructor(
                     Context.class, AttributeSet.class);
-            return (View) ctor.newInstance(mContext, attrs);
+            Context context = mConstructorContext == null ? mContext : mConstructorContext;
+            return (View) ctor.newInstance(context, attrs);
         } catch (NoSuchMethodException e) {
             return null;
         } catch (InstantiationException | IllegalAccessException e) {

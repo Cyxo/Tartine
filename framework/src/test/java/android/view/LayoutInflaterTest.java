@@ -79,6 +79,19 @@ class LayoutInflaterTest {
     }
 
     @Test
+    void childrenUseTheParentViewsThemeContext() {
+        host.putDocument(LAYOUT, leaf());
+        Context base = new Context();
+        Context themed = new ContextThemeWrapper(base, 0);
+        FakeContainer root = new FakeContainer(themed, null);
+
+        View inflated = new LayoutInflater(base).inflate(LAYOUT, root, true);
+
+        assertSame(root, inflated);
+        assertSame(themed, root.getChildAt(0).getContext());
+    }
+
+    @Test
     void factory2GetsFirstRefusal() {
         host.putDocument(LAYOUT, leaf());
         LayoutInflater inflater = new LayoutInflater(new Context());

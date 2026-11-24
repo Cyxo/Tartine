@@ -6,8 +6,8 @@ import java.util.ArrayList;
 
     public static final long DURATION_INFINITE = -1L;
 
+    /** AOSP Animator(): an empty base constructor. */
     public Animator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;-><init>()V");
     }
 
     public void addListener(Animator.AnimatorListener arg0) {
@@ -115,16 +115,18 @@ import java.util.ArrayList;
 
         public abstract void onAnimationEnd(Animator arg0);
 
+        /** AOSP: the reverse-aware overload forwards to the classic one. */
         public default void onAnimationEnd(Animator arg0, boolean arg1) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator$AnimatorListener;->onAnimationEnd(Landroid/animation/Animator;Z)V");
+            onAnimationEnd(arg0);
         }
 
         public abstract void onAnimationRepeat(Animator arg0);
 
         public abstract void onAnimationStart(Animator arg0);
 
+        /** AOSP: the reverse-aware overload forwards to the classic one. */
         public default void onAnimationStart(Animator arg0, boolean arg1) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator$AnimatorListener;->onAnimationStart(Landroid/animation/Animator;Z)V");
+            onAnimationStart(arg0);
         }
         }
         public static interface AnimatorPauseListener {

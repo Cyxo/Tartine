@@ -110,33 +110,51 @@ import java.util.function.Consumer;
     }
 
     // Ported from aosp-mirror/platform_frameworks_base core/java/android/view/ViewGroup.java:
-    // addView null-checks are IllegalArgumentException and live in the addView
-    // overloads (addViewInLayout itself performs none; a null child would trip
-    // NPEs deeper in attachViewToParent on device).
+    // every overload funnels through the virtual addView(View, int,
+    // LayoutParams), so a subclass override (Material's TextInputLayout
+    // reparents an EditText into its box) sees inflater and app adds alike.
+    // addView null-checks are IllegalArgumentException and live in the
+    // addView overloads (addViewInLayout itself performs none; a null child
+    // would trip NPEs deeper in attachViewToParent on device).
     public void addView(View arg0) {
-        if (arg0 == null) {
-            throw new IllegalArgumentException("Cannot add a null child view to a ViewGroup");
-        }
-        addViewInLayout(arg0, -1, null, false);
-    }
-
-    public void addView(View arg0, ViewGroup.LayoutParams arg1) {
-        if (arg0 == null) {
-            throw new IllegalArgumentException("Cannot add a null child view to a ViewGroup");
-        }
-        addViewInLayout(arg0, -1, arg1, false);
+        addView(arg0, -1);
     }
 
     public void addView(View arg0, int arg1) {
-        addViewInLayout(arg0, arg1, null, false);
+        if (arg0 == null) {
+            throw new IllegalArgumentException("Cannot add a null child view to a ViewGroup");
+        }
+        ViewGroup.LayoutParams params = arg0.getLayoutParams();
+        if (params == null) {
+            params = generateDefaultLayoutParams();
+            if (params == null) {
+                throw new IllegalArgumentException(
+                        "generateDefaultLayoutParams() cannot return null");
+            }
+        }
+        addView(arg0, arg1, params);
+    }
+
+    public void addView(View arg0, ViewGroup.LayoutParams arg1) {
+        addView(arg0, -1, arg1);
     }
 
     public void addView(View arg0, int arg1, ViewGroup.LayoutParams arg2) {
+        if (arg0 == null) {
+            throw new IllegalArgumentException("Cannot add a null child view to a ViewGroup");
+        }
         addViewInLayout(arg0, arg1, arg2, false);
     }
 
     public void addView(View arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->addView(Landroid/view/View;II)V");
+        ViewGroup.LayoutParams params = generateDefaultLayoutParams();
+        if (params == null) {
+            throw new IllegalArgumentException(
+                    "generateDefaultLayoutParams() cannot return null");
+        }
+        params.width = arg1;
+        params.height = arg2;
+        addView(arg0, -1, params);
     }
 
     /**
@@ -163,6 +181,9 @@ import java.util.function.Consumer;
 
     /** AOSP FOCUS_*_DESCENDANTS bits, staged as a plain field. */
     private int mDescendantFocusability = FOCUS_BEFORE_DESCENDANTS;
+
+    /** AOSP ViewGroup.mNestedScrollAxes: axes accepted from a nested child. */
+    private int mNestedScrollAxes;
 
     /**
      * Attach child during an inflight layout pass. Composition attaches the
@@ -263,12 +284,44 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->attachLayoutAnimationParameters(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;II)V");
     }
 
-    protected void attachViewToParent(View arg0, int arg1, ViewGroup.LayoutParams arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->attachViewToParent(Landroid/view/View;ILandroid/view/ViewGroup$LayoutParams;)V");
+    /**
+     * AOSP ViewGroup.attachViewToParent: put back a previously detached child
+     * without the addView bookkeeping. AOSP also clears PFLAG_FORCE_LAYOUT
+     * because the LayoutManager measures and lays the child out explicitly;
+     * the shell simply re-measures on the next pass instead, which yields the
+     * same frame.
+     */
+    protected void attachViewToParent(View child, int index,
+            ViewGroup.LayoutParams params) {
+        child.setLayoutParams(params);
+        List<View> children = mChildren;
+        if (index < 0 || index >= children.size()) {
+            children.add(child);
+        } else {
+            children.add(index, child);
+        }
+        child.mParent = this;
+        if (mAttached != 0) {
+            child.mAttached = 1;
+        }
+        if (mAttachInfo != null) {
+            child.dispatchAttachedToWindow(mAttachInfo,
+                    mAttachInfo.mWindowVisibility);
+        }
     }
 
     public void bringChildToFront(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->bringChildToFront(Landroid/view/View;)V");
+        // AOSP ViewGroup.bringChildToFront: re-append the child after a
+        // remove, refresh parenthood and order, then relayout/redraw.
+        final int index = indexOfChild(arg0);
+        if (index >= 0) {
+            final List<View> children = mChildren;
+            children.remove(index);
+            children.add(arg0);
+            arg0.mParent = this;
+            requestLayout();
+            invalidate();
+        }
     }
 
     protected boolean canAnimate() {
@@ -285,8 +338,28 @@ import java.util.function.Consumer;
         refreshDrawableState();
     }
 
-    public void childHasTransientStateChanged(View arg0, boolean arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->childHasTransientStateChanged(Landroid/view/View;Z)V");
+    /**
+     * AOSP ViewGroup.childHasTransientStateChanged: track the transient child
+     * count and propagate only the aggregate transitions upwards.
+     */
+    @Override
+    public void childHasTransientStateChanged(View child,
+            boolean childHasTransientState) {
+        boolean oldHasTransientState = hasTransientState();
+        if (childHasTransientState) {
+            mChildTransientStateCount++;
+        } else {
+            mChildTransientStateCount--;
+        }
+        boolean newHasTransientState = hasTransientState();
+        if (newHasTransientState != oldHasTransientState && mParent != null) {
+            try {
+                mParent.childHasTransientStateChanged(this, newHasTransientState);
+            } catch (AbstractMethodError e) {
+                android.util.Log.e("ViewGroup", mParent.getClass().getSimpleName()
+                        + " does not fully implement ViewParent", e);
+            }
+        }
     }
 
     protected void cleanupLayoutState(View arg0) {
@@ -313,20 +386,55 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->debug(I)V");
     }
 
+    /** AOSP ViewGroup.detachAllViewsFromParent. */
     protected void detachAllViewsFromParent() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->detachAllViewsFromParent()V");
+        List<View> children = mChildren;
+        for (int i = children.size() - 1; i >= 0; i--) {
+            View child = children.remove(i);
+            child.mParent = null;
+        }
     }
 
-    protected void detachViewFromParent(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->detachViewFromParent(Landroid/view/View;)V");
+    /** AOSP ViewGroup.detachViewFromParent(View). */
+    protected void detachViewFromParent(View child) {
+        removeFromArray(indexOfChild(child));
     }
 
-    protected void detachViewFromParent(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->detachViewFromParent(I)V");
+    /** AOSP ViewGroup.detachViewFromParent(int). */
+    protected void detachViewFromParent(int index) {
+        removeFromArray(index);
     }
 
-    protected void detachViewsFromParent(int arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->detachViewsFromParent(II)V");
+    /** AOSP ViewGroup.detachViewsFromParent(int, int). */
+    protected void detachViewsFromParent(int start, int count) {
+        removeFromArray(start, count);
+    }
+
+    /**
+     * AOSP ViewGroup.removeFromArray(int): drop one child slot and clear its
+     * parent. Detaching is not removal — AOSP deliberately does not dispatch
+     * detached-from-window here, because a detached child (RecyclerView's
+     * scrap) stays attached to the window and may be re-attached through
+     * {@link #attachViewToParent}.
+     */
+    private void removeFromArray(int index) {
+        List<View> children = mChildren;
+        if (index < 0 || index >= children.size()) {
+            throw new IndexOutOfBoundsException();
+        }
+        View child = children.remove(index);
+        child.mParent = null;
+    }
+
+    /** AOSP ViewGroup.removeFromArray(int, int): clamped range removal. */
+    private void removeFromArray(int start, int count) {
+        List<View> children = mChildren;
+        int from = Math.max(0, start);
+        int end = Math.min(children.size(), from + count);
+        for (int i = end - 1; i >= from; i--) {
+            View child = children.remove(i);
+            child.mParent = null;
+        }
     }
 
     public WindowInsets dispatchApplyWindowInsets(WindowInsets arg0) {
@@ -363,8 +471,13 @@ import java.util.function.Consumer;
 
     // AOSP ViewGroup.java:282: FLAG_CLIP_CHILDREN = 0x1.
     static final int FLAG_CLIP_CHILDREN = 0x1;
+
+    // AOSP ViewGroup.java:298: FLAG_DISALLOW_INTERCEPT = 0x80000.
+    private static final int FLAG_DISALLOW_INTERCEPT = 0x80000;
     // AOSP ViewGroup.java:286: FLAG_CLIP_TO_PADDING = 0x2.
     static final int FLAG_CLIP_TO_PADDING = 0x2;
+    // AOSP ViewGroup.java:426: FLAG_TOUCHSCREEN_BLOCKS_FOCUS = 0x4000000.
+    static final int FLAG_TOUCHSCREEN_BLOCKS_FOCUS = 0x4000000;
 
     /** Lazy initViewGroup() default for the flags the draw chain reads
      *  (AOSP ViewGroup.java:726-727). */
@@ -602,9 +715,23 @@ import java.util.function.Consumer;
         boolean intercepted = false;
         if (action == MotionEvent.ACTION_DOWN) {
             mFirstTouchTarget = null;
+            // AOSP resetTouchState on DOWN: a new gesture always starts with
+            // interception re-enabled.
+            mGroupFlags &= ~FLAG_DISALLOW_INTERCEPT;
+        }
+        // AOSP: FLAG_DISALLOW_INTERCEPT silences interception for the rest of
+        // the gesture once a scrolling child has claimed it.
+        final boolean disallowIntercept =
+                (mGroupFlags & FLAG_DISALLOW_INTERCEPT) != 0;
+        if (action == MotionEvent.ACTION_DOWN) {
             intercepted = onInterceptTouchEvent(arg0);
         } else if (mFirstTouchTarget != null) {
-            intercepted = onInterceptTouchEvent(arg0);
+            intercepted = !disallowIntercept && onInterceptTouchEvent(arg0);
+        } else {
+            // AOSP: no touch target and not an initial down means this group
+            // keeps the gesture (it intercepted, or no child handled DOWN).
+            // Children are not re-hit-tested in the middle of a gesture.
+            intercepted = true;
         }
         if (!intercepted) {
             if (action == MotionEvent.ACTION_DOWN) {
@@ -618,13 +745,6 @@ import java.util.function.Consumer;
                 }
             } else if (mFirstTouchTarget != null) {
                 handled = dispatchTransformedTouchEvent(arg0, mFirstTouchTarget);
-            } else if (action == MotionEvent.ACTION_MOVE
-                    || action == MotionEvent.ACTION_UP) {
-                View target = findTouchTarget((int) arg0.getX(),
-                        (int) arg0.getY());
-                if (target != null) {
-                    handled = dispatchTransformedTouchEvent(arg0, target);
-                }
             }
         }
         if (intercepted && mFirstTouchTarget != null) {
@@ -637,6 +757,9 @@ import java.util.function.Consumer;
         if (action == MotionEvent.ACTION_UP
                 || action == MotionEvent.ACTION_CANCEL) {
             mFirstTouchTarget = null;
+            // AOSP resetTouchState: the gesture is over, so a child's
+            // disallow-intercept request expires with it.
+            mGroupFlags &= ~FLAG_DISALLOW_INTERCEPT;
         }
         if (!handled) {
             handled = super.dispatchTouchEvent(arg0);
@@ -965,7 +1088,7 @@ import java.util.function.Consumer;
     }
 
     public int getNestedScrollAxes() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->getNestedScrollAxes()I");
+        return mNestedScrollAxes;
     }
 
     public ViewGroupOverlay getOverlay() {
@@ -977,18 +1100,99 @@ import java.util.function.Consumer;
     }
 
     public boolean getTouchscreenBlocksFocus() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->getTouchscreenBlocksFocus()Z");
+        return (mGroupFlags & FLAG_TOUCHSCREEN_BLOCKS_FOCUS) != 0;
+    }
+
+    /**
+     * AOSP {@code ViewGroup#setTouchscreenBlocksFocus} staging reduction: the
+     * flag is stored, but the refocus leg that runs when the group already has
+     * focus (deepest focused child / focusSearch / keyboard-navigation cluster)
+     * awaits the focus-search model.
+     */
+    public void setTouchscreenBlocksFocus(boolean touchscreenBlocksFocus) {
+        if (touchscreenBlocksFocus) {
+            mGroupFlags |= FLAG_TOUCHSCREEN_BLOCKS_FOCUS;
+        } else {
+            mGroupFlags &= ~FLAG_TOUCHSCREEN_BLOCKS_FOCUS;
+        }
+    }
+
+    /**
+     * AOSP {@code ViewGroup#shouldBlockFocusForTouchscreen} staging reduction:
+     * returns the group flag. AOSP further requires a touchscreen feature and
+     * exempts keyboard-navigation clusters; the host has no PackageManager and
+     * the shell models no navigation clusters, so those legs are omitted (the
+     * default flag is false, so nothing blocks).
+     */
+    boolean shouldBlockFocusForTouchscreen() {
+        return getTouchscreenBlocksFocus();
     }
 
     public boolean hasFocus() {
-        // AOSP ViewGroup inherits View.hasFocus() — no override on device.
-        // The shell has no focus subsystem, so always false (matches the
-        // interpreter's hasFocus builtin returning 0).
+        // AOSP ViewGroup.hasFocus: this group counts as focused while its
+        // own focus bit is set or a descendant holds focus (Material's
+        // TextInputLayout keys its focused outline off this). The shell
+        // tracks focus per view instead of a cached focused child, so the
+        // descendant answer walks the children.
+        if (super.hasFocus()) {
+            return true;
+        }
+        final List<View> children = mChildren;
+        for (int i = 0; i < children.size(); i++) {
+            if (children.get(i).hasFocus()) {
+                return true;
+            }
+        }
         return false;
     }
 
+    @Override
+    boolean hasFocusable(boolean allowAutoFocus, boolean dispatchExplicit) {
+        // AOSP ViewGroup.java:1274-1296: unlike View, this leg does not check
+        // enabled or ancestor touchscreen focus blocking, but it also counts a
+        // focusable descendant when descendant focusability allows.
+        if (getVisibility() != VISIBLE) {
+            return false;
+        }
+
+        // Only use the effective focusable value when allowed.
+        if ((allowAutoFocus || getFocusable() != FOCUSABLE_AUTO)
+                && isFocusable()) {
+            return true;
+        }
+
+        final int descendantFocusability = getDescendantFocusability();
+        if (descendantFocusability != FOCUS_BLOCK_DESCENDANTS) {
+            return hasFocusableChild(dispatchExplicit);
+        }
+
+        return false;
+    }
+
+    /**
+     * AOSP {@code ViewGroup#hasFocusableChild}: true when any child is
+     * focusable (dispatching to {@code hasExplicitFocusable} when the caller
+     * asked for the explicit flavor).
+     */
+    boolean hasFocusableChild(boolean dispatchExplicit) {
+        final List<View> children = mChildren;
+        for (int i = 0; i < children.size(); i++) {
+            final View child = children.get(i);
+            if ((dispatchExplicit && child.hasExplicitFocusable())
+                    || (!dispatchExplicit && child.hasFocusable())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** AOSP ViewGroup.mChildTransientStateCount. */
+    private int mChildTransientStateCount;
+
+    /** AOSP ViewGroup.hasTransientState: own state or any transient child. */
+    @Override
     public boolean hasTransientState() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->hasTransientState()Z");
+        return mChildTransientStateCount > 0 || super.hasTransientState();
     }
 
     public int indexOfChild(View arg0) {
@@ -1148,28 +1352,53 @@ import java.util.function.Consumer;
         // that do not lay out children are legal no-ops.
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onNestedFling): re-dispatch the
+     * fling up the tree by default.
+     */
     public boolean onNestedFling(View arg0, float arg1, float arg2, boolean arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onNestedFling(Landroid/view/View;FFZ)Z");
+        return dispatchNestedFling(arg1, arg2, arg3);
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onNestedPreFling): re-dispatch the
+     * pre-fling up the tree by default.
+     */
     public boolean onNestedPreFling(View arg0, float arg1, float arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onNestedPreFling(Landroid/view/View;FF)Z");
+        return dispatchNestedPreFling(arg1, arg2);
     }
 
     public boolean onNestedPrePerformAccessibilityAction(View arg0, int arg1, Bundle arg2) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onNestedPrePerformAccessibilityAction(Landroid/view/View;ILandroid/os/Bundle;)Z");
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onNestedPreScroll): re-dispatch the
+     * pre-scroll up the tree by default.
+     */
     public void onNestedPreScroll(View arg0, int arg1, int arg2, int[] arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onNestedPreScroll(Landroid/view/View;II[I)V");
+        dispatchNestedPreScroll(arg1, arg2, arg3, null);
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onNestedScroll): re-dispatch the
+     * scroll up the tree by default.
+     */
     public void onNestedScroll(View arg0, int arg1, int arg2, int arg3, int arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onNestedScroll(Landroid/view/View;IIII)V");
+        dispatchNestedScroll(arg1, arg2, arg3, arg4, null);
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onNestedScrollAccepted): record
+     * the accepted axes.
+     */
     public void onNestedScrollAccepted(View arg0, View arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onNestedScrollAccepted(Landroid/view/View;Landroid/view/View;I)V");
+        mNestedScrollAxes = arg2;
     }
 
     protected boolean onRequestFocusInDescendants(int arg0, Rect arg1) {
@@ -1184,20 +1413,32 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onResolvePointerIcon(Landroid/view/MotionEvent;I)Landroid/view/PointerIcon;");
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onStartNestedScroll): a plain
+     * ViewGroup does not cooperate with nested scrolling by default.
+     */
     public boolean onStartNestedScroll(View arg0, View arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onStartNestedScroll(Landroid/view/View;Landroid/view/View;I)Z");
+        return false;
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/ViewGroup.java (onStopNestedScroll): halt any
+     * recursive nested scrolling in progress and clear the axes.
+     */
     public void onStopNestedScroll(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onStopNestedScroll(Landroid/view/View;)V");
+        // Stop any recursive nested scrolling.
+        stopNestedScroll();
+        mNestedScrollAxes = 0;
     }
 
-    public void onViewAdded(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onViewAdded(Landroid/view/View;)V");
+    /** AOSP ViewGroup.onViewAdded: an empty hook for subclasses. */
+    public void onViewAdded(View child) {
     }
 
-    public void onViewRemoved(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->onViewRemoved(Landroid/view/View;)V");
+    /** AOSP ViewGroup.onViewRemoved: an empty hook for subclasses. */
+    public void onViewRemoved(View child) {
     }
 
     public void propagateRequestedFrameRate(float arg0, boolean arg1) {
@@ -1225,8 +1466,23 @@ import java.util.function.Consumer;
         mChildren.clear();
     }
 
-    protected void removeDetachedView(View arg0, boolean arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->removeDetachedView(Landroid/view/View;Z)V");
+    /**
+     * AOSP ViewGroup.removeDetachedView: finally remove a detached child.
+     * Unlike detachViewFromParent this takes the child off the window, so the
+     * attach info and frame go away and the removal hook fires. The LayoutTransition
+     * and PFLAG_DRAWN legs are unmodelled machinery here.
+     */
+    protected void removeDetachedView(View child, boolean animate) {
+        child.mParent = null;
+        child.mAttachInfo = null;
+        child.mLeft = 0;
+        child.mTop = 0;
+        child.mRight = 0;
+        child.mBottom = 0;
+        child.mRenderNode.setLeftTopRightBottom(0, 0, 0, 0);
+        child.mAttached = 0;
+        child.dispatchDetachedFromWindow();
+        onViewRemoved(child);
     }
 
     public void removeView(View arg0) {
@@ -1269,8 +1525,26 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->requestChildRectangleOnScreen(Landroid/view/View;Landroid/graphics/Rect;Z)Z");
     }
 
-    public void requestDisallowInterceptTouchEvent(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->requestDisallowInterceptTouchEvent(Z)V");
+    /**
+     * AOSP ViewGroup.requestDisallowInterceptTouchEvent: remember the child's
+     * request in the group flags, then pass it up to our own parent. The flag
+     * suppresses onInterceptTouchEvent for the rest of the gesture and is
+     * cleared with the touch state on UP/CANCEL.
+     */
+    @Override
+    public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+        if (disallowIntercept
+                == ((mGroupFlags & FLAG_DISALLOW_INTERCEPT) != 0)) {
+            return;
+        }
+        if (disallowIntercept) {
+            mGroupFlags |= FLAG_DISALLOW_INTERCEPT;
+        } else {
+            mGroupFlags &= ~FLAG_DISALLOW_INTERCEPT;
+        }
+        if (mParent != null) {
+            mParent.requestDisallowInterceptTouchEvent(disallowIntercept);
+        }
     }
 
     public boolean requestFocus(int arg0, Rect arg1) {
@@ -1412,10 +1686,6 @@ import java.util.function.Consumer;
 
     protected void setStaticTransformationsEnabled(boolean arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->setStaticTransformationsEnabled(Z)V");
-    }
-
-    public void setTouchscreenBlocksFocus(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->setTouchscreenBlocksFocus(Z)V");
     }
 
     public void setTransitionGroup(boolean arg0) {

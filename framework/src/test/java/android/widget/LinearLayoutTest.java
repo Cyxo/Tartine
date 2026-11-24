@@ -1,0 +1,207 @@
+package android.widget;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import android.content.Context;
+import android.view.View;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Weighted-child measurement: AOSP defers {@code width=0}/{@code height=0}
+ * weighted children to the excess-space pass, so the parent's cross-axis size
+ * (and its own wrap-content main-axis size) is only known after that pass.
+ */
+class LinearLayoutTest {
+
+    /** A leaf with an intrinsic size, like a button's styled minimum. */
+    private static final class FixedView extends View {
+        private final int desiredWidth;
+        private final int desiredHeight;
+
+        FixedView(int width, int height) {
+            super(null);
+            this.desiredWidth = width;
+            this.desiredHeight = height;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            setMeasuredDimension(
+                    desiredSize(desiredWidth, widthMeasureSpec),
+                    desiredSize(desiredHeight, heightMeasureSpec));
+        }
+
+        private static int desiredSize(int desired, int spec) {
+            int mode = MeasureSpec.getMode(spec);
+            int size = MeasureSpec.getSize(spec);
+            if (mode == MeasureSpec.MODE_EXACTLY) {
+                return size;
+            }
+            return mode == MeasureSpec.MODE_AT_MOST
+                    ? Math.min(desired, size) : desired;
+        }
+    }
+
+    private static LinearLayout horizontal() {
+        LinearLayout layout = new LinearLayout(new Context());
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        return layout;
+    }
+
+    private static LinearLayout vertical() {
+        LinearLayout layout = new LinearLayout(new Context());
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private static void addWeighted(LinearLayout parent, View child,
+            int width, int height, float weight) {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(width, height, weight);
+        parent.addView(child, params);
+    }
+
+    private static int exactly(int size) {
+        return View.MeasureSpec.makeMeasureSpec(size,
+                View.MeasureSpec.MODE_EXACTLY);
+    }
+
+    private static int atMost(int size) {
+        return View.MeasureSpec.makeMeasureSpec(size,
+                View.MeasureSpec.MODE_AT_MOST);
+    }
+
+    @Test
+    void horizontalWeightsStillGiveTheParentTheirHeight() {
+        LinearLayout layout = horizontal();
+        layout.setPadding(10, 6, 10, 6);
+        FixedView first = new FixedView(40, 50);
+        FixedView second = new FixedView(40, 70);
+        addWeighted(layout, first, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addWeighted(layout, second, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        layout.measure(exactly(300), atMost(1000));
+
+        assertEquals(300, layout.getMeasuredWidth());
+        assertEquals(82, layout.getMeasuredHeight(),
+                "tallest weighted child + vertical padding");
+        assertEquals(140, first.getMeasuredWidth(),
+                "children split the width left after parent padding");
+        assertEquals(140, second.getMeasuredWidth());
+        assertEquals(50, first.getMeasuredHeight());
+        assertEquals(70, second.getMeasuredHeight());
+    }
+
+    @Test
+    void horizontalWeightsSplitTheRemainingWidth() {
+        LinearLayout layout = horizontal();
+        FixedView first = new FixedView(10, 20);
+        FixedView second = new FixedView(10, 20);
+        addWeighted(layout, first, 0, 20, 1f);
+        addWeighted(layout, second, 0, 20, 2f);
+
+        layout.measure(exactly(300), exactly(100));
+
+        assertEquals(100, first.getMeasuredWidth());
+        assertEquals(200, second.getMeasuredWidth());
+        assertEquals(100, layout.getMeasuredHeight());
+    }
+
+    @Test
+    void verticalWeightsStillGiveTheParentTheirWidth() {
+        LinearLayout layout = vertical();
+        layout.setPadding(4, 0, 4, 0);
+        FixedView first = new FixedView(40, 10);
+        FixedView second = new FixedView(80, 10);
+        addWeighted(layout, first, LinearLayout.LayoutParams.WRAP_CONTENT,
+                0, 1f);
+        addWeighted(layout, second, LinearLayout.LayoutParams.WRAP_CONTENT,
+                0, 1f);
+
+        layout.measure(atMost(1000), exactly(300));
+
+        assertEquals(88, layout.getMeasuredWidth(),
+                "widest weighted child + horizontal padding");
+        assertEquals(300, layout.getMeasuredHeight());
+        assertEquals(150, first.getMeasuredHeight());
+        assertEquals(150, second.getMeasuredHeight());
+    }
+
+    @Test
+    void verticalWeightsSplitTheRemainingHeight() {
+        LinearLayout layout = vertical();
+        FixedView first = new FixedView(10, 10);
+        FixedView second = new FixedView(10, 10);
+        addWeighted(layout, first, 10, 0, 1f);
+        addWeighted(layout, second, 10, 0, 3f);
+
+        layout.measure(exactly(100), exactly(400));
+
+        assertEquals(100, first.getMeasuredHeight());
+        assertEquals(300, second.getMeasuredHeight());
+        assertEquals(100, layout.getMeasuredWidth());
+    }
+
+    @Test
+    void weightedRowKeepsUnweightedSiblingsVisible() {
+        // activity_debug_console.xml: a 0dp-weighted list above a fixed
+        // button bar. The bar must keep its own height and sit below the
+        // list, not be squeezed to its padding.
+        LinearLayout layout = vertical();
+        FixedView list = new FixedView(10, 10);
+        FixedView bar = new FixedView(10, 60);
+        addWeighted(layout, list, LinearLayout.LayoutParams.MATCH_PARENT,
+                0, 1f);
+        addWeighted(layout, bar, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0f);
+
+        layout.measure(exactly(480), exactly(960));
+        layout.layout(0, 0, 480, 960);
+
+        assertEquals(60, bar.getMeasuredHeight());
+        assertEquals(900, list.getMeasuredHeight());
+        assertEquals(900, bar.getTop());
+        assertEquals(960, bar.getBottom());
+    }
+
+    @Test
+    void repeatedMeasureDoesNotGrowZeroHeightWeightedChildren() {
+        LinearLayout layout = vertical();
+        FixedView list = new FixedView(10, 10);
+        FixedView bar = new FixedView(10, 60);
+        addWeighted(layout, list, LinearLayout.LayoutParams.MATCH_PARENT,
+                0, 1f);
+        addWeighted(layout, bar, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0f);
+
+        for (int pass = 0; pass < 2; pass++) {
+            layout.measure(exactly(480), exactly(960));
+            layout.layout(0, 0, 480, 960);
+
+            assertEquals(900, list.getMeasuredHeight(),
+                    "a deferred child's previous height is not new content");
+            assertEquals(900, bar.getTop());
+            assertEquals(960, bar.getBottom());
+        }
+    }
+
+    @Test
+    void weightedChildrenDoNotOverflowTheirParentAfterLayout() {
+        LinearLayout layout = horizontal();
+        layout.setPadding(10, 6, 10, 6);
+        FixedView button = new FixedView(40, 50);
+        addWeighted(layout, button, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        layout.measure(exactly(300), atMost(1000));
+        layout.layout(0, 0, layout.getMeasuredWidth(),
+                layout.getMeasuredHeight());
+
+        assertEquals(62, layout.getMeasuredHeight());
+        assertEquals(6, button.getTop());
+        assertEquals(56, button.getBottom());
+        assertEquals(layout.getHeight() - 6, button.getBottom());
+    }
+}

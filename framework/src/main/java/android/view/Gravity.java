@@ -36,6 +36,7 @@ public class Gravity {
 
     public static final int START = 0x00800003;
     public static final int END = 0x00800005;
+    public static final int RELATIVE_HORIZONTAL_GRAVITY_MASK = START | END;
 
     public Gravity() {
     }
@@ -65,24 +66,88 @@ public class Gravity {
         apply(gravity, w, h, container, outRect, layoutDirection, 0, 0);
     }
 
+    /**
+     * AOSP {@code Gravity#apply}: places a {@code w}x{@code h} object in
+     * {@code container}. The raw {@code AXIS_PULL_BEFORE}/{@code
+     * AXIS_PULL_AFTER} bits select the axis placement: neither centres,
+     * one pulls to that edge, both (the {@code FILL} pairing) stretches the
+     * object across the container.
+     */
     public static void apply(int gravity, int w, int h, Rect container,
             Rect outRect, int layoutDirection, int xAdj, int yAdj) {
         int absGravity = getAbsoluteGravity(gravity, layoutDirection);
-        int left = container.left + xAdj;
-        int top = container.top + yAdj;
-        int hor = absGravity & HORIZONTAL_GRAVITY_MASK;
-        int ver = absGravity & VERTICAL_GRAVITY_MASK;
-        if ((hor & RIGHT) == RIGHT) {
-            left = container.right - w + xAdj;
-        } else if (hor == CENTER_HORIZONTAL) {
-            left = container.left + (container.width() - w) / 2 + xAdj;
+        boolean clipH = (absGravity & (AXIS_CLIP << AXIS_X_SHIFT))
+                == (AXIS_CLIP << AXIS_X_SHIFT);
+        boolean clipV = (absGravity & (AXIS_CLIP << AXIS_Y_SHIFT))
+                == (AXIS_CLIP << AXIS_Y_SHIFT);
+        switch (absGravity
+                & ((AXIS_PULL_BEFORE | AXIS_PULL_AFTER) << AXIS_X_SHIFT)) {
+            case AXIS_PULL_BEFORE << AXIS_X_SHIFT:
+                outRect.left = container.left + xAdj;
+                outRect.right = outRect.left + w;
+                if (clipH && outRect.right > container.right) {
+                    outRect.right = container.right;
+                }
+                break;
+            case AXIS_PULL_AFTER << AXIS_X_SHIFT:
+                outRect.right = container.right - xAdj;
+                outRect.left = outRect.right - w;
+                if (clipH && outRect.left < container.left) {
+                    outRect.left = container.left;
+                }
+                break;
+            case AXIS_PULL_BEFORE << AXIS_X_SHIFT | AXIS_PULL_AFTER << AXIS_X_SHIFT:
+                outRect.left = container.left + xAdj;
+                outRect.right = container.right + xAdj;
+                break;
+            default:
+                outRect.left = container.left
+                        + ((container.right - container.left - w) / 2) + xAdj;
+                outRect.right = outRect.left + w;
+                if (clipH) {
+                    if (outRect.left < container.left) {
+                        outRect.left = container.left;
+                    }
+                    if (outRect.right > container.right) {
+                        outRect.right = container.right;
+                    }
+                }
+                break;
         }
-        if ((ver & BOTTOM) == BOTTOM) {
-            top = container.bottom - h + yAdj;
-        } else if (ver == CENTER_VERTICAL) {
-            top = container.top + (container.height() - h) / 2 + yAdj;
+        switch (absGravity
+                & ((AXIS_PULL_BEFORE | AXIS_PULL_AFTER) << AXIS_Y_SHIFT)) {
+            case AXIS_PULL_BEFORE << AXIS_Y_SHIFT:
+                outRect.top = container.top + yAdj;
+                outRect.bottom = outRect.top + h;
+                if (clipV && outRect.bottom > container.bottom) {
+                    outRect.bottom = container.bottom;
+                }
+                break;
+            case AXIS_PULL_AFTER << AXIS_Y_SHIFT:
+                outRect.bottom = container.bottom - yAdj;
+                outRect.top = outRect.bottom - h;
+                if (clipV && outRect.top < container.top) {
+                    outRect.top = container.top;
+                }
+                break;
+            case AXIS_PULL_BEFORE << AXIS_Y_SHIFT | AXIS_PULL_AFTER << AXIS_Y_SHIFT:
+                outRect.top = container.top + yAdj;
+                outRect.bottom = container.bottom + yAdj;
+                break;
+            default:
+                outRect.top = container.top
+                        + ((container.bottom - container.top - h) / 2) + yAdj;
+                outRect.bottom = outRect.top + h;
+                if (clipV) {
+                    if (outRect.top < container.top) {
+                        outRect.top = container.top;
+                    }
+                    if (outRect.bottom > container.bottom) {
+                        outRect.bottom = container.bottom;
+                    }
+                }
+                break;
         }
-        outRect.set(left, top, left + w, top + h);
     }
 
     /** AOSP Gravity.applyDisplay: clamps a placed rect inside the display. */

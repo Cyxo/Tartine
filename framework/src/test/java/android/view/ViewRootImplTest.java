@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.graphics.Canvas;
 import android.os.Looper;
 import android.view.animation.AnimationUtils;
+import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
@@ -173,6 +175,39 @@ class ViewRootImplTest {
         assertTrue(child.lastFocus);
         assertTrue(observerFocus[0]);
         assertTrue(root.hasWindowFocus());
+    }
+
+    @Test
+    void globalLayoutRequestIsNotBlockedByMeasureTimeRequest() {
+        final ViewRootImpl root = new ViewRootImpl(null);
+        DecorView decor = new DecorView(null);
+        FrameLayout input = new FrameLayout(null);
+        RecordingView child = new RecordingView();
+        input.addView(child, new FrameLayout.LayoutParams(100, 100));
+        FrameLayout parent = new FrameLayout(null) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec,
+                    int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                // The child has already measured, so its request stops at this
+                // still-pending parent and must survive until layout clears it.
+                child.requestLayout();
+            }
+        };
+        parent.addView(input, new FrameLayout.LayoutParams(100, 100));
+        decor.addView(parent, new FrameLayout.LayoutParams(100, 100));
+        root.setView(decor);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            assertFalse(input.isLayoutRequested(),
+                    "layout must consume the measure-time force-layout flag");
+            child.requestLayout();
+        });
+
+        root.performTraversals(new Canvas(), 100, 100);
+
+        assertTrue(root.isLayoutRequested(),
+                "the global-layout request must reach the window root");
+        assertTrue(root.tartineNeedsTraversal());
     }
 
     @Test

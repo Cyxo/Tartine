@@ -855,12 +855,28 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->startActivities([Landroid/content/Intent;Landroid/os/Bundle;)V");
     }
 
+    /**
+     * AOSP {@code Context#startActivity}: hands the intent to the
+     * ActivityManager to resolve and launch. The desktop shell runs a single
+     * activity with no ActivityManager, so there is no target to resolve; the
+     * call is a documented no-op and the intent action is logged (a guest's
+     * own navigation cannot be honoured here).
+     */
     public void startActivity(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->startActivity(Landroid/content/Intent;)V");
+        logIgnoredActivityLaunch(arg0);
     }
 
+    /** AOSP {@code Context#startActivity(Intent, Bundle)}: same desktop no-op. */
     public void startActivity(Intent arg0, Bundle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->startActivity(Landroid/content/Intent;Landroid/os/Bundle;)V");
+        logIgnoredActivityLaunch(arg0);
+    }
+
+    private static void logIgnoredActivityLaunch(Intent intent) {
+        if (intent != null) {
+            android.util.Log.i("tartine.Context",
+                    "startActivity ignored (no ActivityManager): "
+                    + intent.getAction());
+        }
     }
 
     public ComponentName startForegroundService(Intent arg0) {

@@ -58,8 +58,11 @@ public class ImageView extends View {
 
     public ImageView(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
-        super(context, attrs, defStyleAttr);
-        if (attrs == null) {
+        super(context, attrs, defStyleAttr, defStyleRes);
+        // A null attribute set still resolves the def-style defaults, which
+        // is how Toolbar's programmatic navigation button gets its
+        // scaleType=center.
+        if (attrs == null && defStyleAttr == 0 && defStyleRes == 0) {
             return;
         }
         android.content.res.TypedArray a = context.obtainStyledAttributes(

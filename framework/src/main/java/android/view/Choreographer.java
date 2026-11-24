@@ -47,7 +47,12 @@ public class Choreographer {
         if (arg0 == null) {
             throw new IllegalArgumentException("callback must not be null");
         }
-        mFrameCallbacks.add(arg0);
+        // Guarded like pumpFrameCallbacks: an animator started on the looper
+        // thread can be cancelled from a guest worker (RecyclerView's async
+        // diff dispatch), so the list is not confined to one thread.
+        synchronized (mFrameCallbacks) {
+            mFrameCallbacks.add(arg0);
+        }
     }
 
     public void postVsyncCallback(Choreographer.VsyncCallback arg0) {
@@ -59,7 +64,9 @@ public class Choreographer {
         if (arg0 == null) {
             throw new IllegalArgumentException("callback must not be null");
         }
-        mFrameCallbacks.remove(arg0);
+        synchronized (mFrameCallbacks) {
+            mFrameCallbacks.remove(arg0);
+        }
     }
 
     public void removeVsyncCallback(Choreographer.VsyncCallback arg0) {

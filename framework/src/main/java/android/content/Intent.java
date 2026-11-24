@@ -361,6 +361,16 @@ import org.xmlpull.v1.XmlPullParser;
     public static final int URI_ANDROID_APP_SCHEME = 2;
     public static final int URI_INTENT_SCHEME = 1;
 
+    // AOSP frameworks-base core/java/android/content/Intent.java state. The
+    // shell keeps only the fields its ported methods read or write; the
+    // skeleton carries no private state, so this is the class's whole state.
+    private String mAction;
+    private Uri mData;
+    private String mType;
+    private int mFlags;
+    private Bundle mExtras;
+    private ClipData mClipData;
+
     public Intent() {
         // AOSP frameworks-base core/java/android/content/Intent.java:7906-7908
         // Intent(): empty body. Nothing else to initialize on the shell.
@@ -374,8 +384,9 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;-><init>(Landroid/content/Intent;)V");
     }
 
+    /** AOSP Intent(String action): {@code setAction(action)}. */
     public Intent(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;-><init>(Ljava/lang/String;)V");
+        setAction(arg0);
     }
 
     public Intent(String arg0, Uri arg1) {
@@ -390,8 +401,10 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->addCategory(Ljava/lang/String;)Landroid/content/Intent;");
     }
 
+    /** AOSP Intent.addFlags: OR the flags into mFlags. */
     public Intent addFlags(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;");
+        mFlags |= arg0;
+        return this;
     }
 
     public Object clone() {
@@ -403,11 +416,47 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public static Intent createChooser(Intent arg0, CharSequence arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+        return createChooser(arg0, arg1, null);
     }
 
-    public static Intent createChooser(Intent arg0, CharSequence arg1, IntentSender arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;Landroid/content/IntentSender;)Landroid/content/Intent;");
+    /**
+     * AOSP {@code Intent#createChooser}: builds an {@code ACTION_CHOOSER}
+     * intent wrapping the target, carrying the optional title and chosen-
+     * component sender, and migrating the target's URI-permission flags and
+     * clip data. The migration leg needs {@code setClipData} (a gap) only when
+     * the target actually requests URI permissions.
+     */
+    public static Intent createChooser(Intent arg0, CharSequence arg1,
+            IntentSender arg2) {
+        Intent intent = new Intent(ACTION_CHOOSER);
+        intent.putExtra(EXTRA_INTENT, arg0);
+        if (arg1 != null) {
+            intent.putExtra(EXTRA_TITLE, arg1);
+        }
+        if (arg2 != null) {
+            intent.putExtra(EXTRA_CHOSEN_COMPONENT_INTENT_SENDER, arg2);
+        }
+
+        // Migrate any clip data and URI-permission flags from the target.
+        int permFlags = arg0.getFlags()
+                & (FLAG_GRANT_READ_URI_PERMISSION
+                | FLAG_GRANT_WRITE_URI_PERMISSION
+                | FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                | FLAG_GRANT_PREFIX_URI_PERMISSION);
+        if (permFlags != 0) {
+            ClipData targetClipData = arg0.getClipData();
+            if (targetClipData == null && arg0.getData() != null) {
+                ClipData.Item item = new ClipData.Item(arg0.getData());
+                String[] mimeTypes = arg0.getType() != null
+                        ? new String[] {arg0.getType()} : new String[] {};
+                targetClipData = new ClipData(null, mimeTypes, item);
+            }
+            if (targetClipData != null) {
+                intent.setClipData(targetClipData);
+                intent.addFlags(permFlags);
+            }
+        }
+        return intent;
     }
 
     public int describeContents() {
@@ -426,8 +475,9 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->filterHashCode()I");
     }
 
+    /** AOSP Intent.getAction: the action string, or null. */
     public String getAction() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getAction()Ljava/lang/String;");
+        return mAction;
     }
 
     public boolean[] getBooleanArrayExtra(String arg0) {
@@ -474,16 +524,18 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getCharSequenceExtra(Ljava/lang/String;)Ljava/lang/CharSequence;");
     }
 
+    /** AOSP Intent.getClipData: the clip data, or null. */
     public ClipData getClipData() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getClipData()Landroid/content/ClipData;");
+        return mClipData;
     }
 
     public ComponentName getComponent() {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getComponent()Landroid/content/ComponentName;");
     }
 
+    /** AOSP Intent.getData: the data URI, or null. */
     public Uri getData() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getData()Landroid/net/Uri;");
+        return mData;
     }
 
     public String getDataString() {
@@ -498,17 +550,14 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getDoubleExtra(Ljava/lang/String;D)D");
     }
 
+    /** AOSP Intent.getExtras: a defensive copy of mExtras, or null. */
     public Bundle getExtras() {
-        // AOSP frameworks-base core/java/android/content/Intent.java
-        // getExtras: (mExtras != null) ? new Bundle(mExtras) : null. The
-        // shell Intent keeps no extras state (handless launch intent),
-        // so the walk-through answers null (matches the interpreter's
-        // empty-Intent builtin).
-        return null;
+        return (mExtras != null) ? new Bundle(mExtras) : null;
     }
 
+    /** AOSP Intent.getFlags: the flag word. */
     public int getFlags() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getFlags()I");
+        return mFlags;
     }
 
     public float[] getFloatArrayExtra(String arg0) {
@@ -619,8 +668,9 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getStringExtra(Ljava/lang/String;)Ljava/lang/String;");
     }
 
+    /** AOSP Intent.getType: the explicit MIME type, or null. */
     public String getType() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->getType()Ljava/lang/String;");
+        return mType;
     }
 
     public boolean hasCategory(String arg0) {
@@ -671,8 +721,13 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->putExtra(Ljava/lang/String;Landroid/os/Bundle;)Landroid/content/Intent;");
     }
 
+    /** AOSP Intent.putExtra(String, Parcelable): lazily creates mExtras. */
     public Intent putExtra(String arg0, Parcelable arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;");
+        if (mExtras == null) {
+            mExtras = new Bundle();
+        }
+        mExtras.putParcelable(arg0, arg1);
+        return this;
     }
 
     public Intent putExtra(String arg0, Parcelable[] arg1) {
@@ -731,16 +786,26 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/io/Serializable;)Landroid/content/Intent;");
     }
 
+    /** AOSP Intent.putExtra(String, CharSequence): lazily creates mExtras. */
     public Intent putExtra(String arg0, CharSequence arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+        if (mExtras == null) {
+            mExtras = new Bundle();
+        }
+        mExtras.putCharSequence(arg0, arg1);
+        return this;
     }
 
     public Intent putExtra(String arg0, CharSequence[] arg1) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->putExtra(Ljava/lang/String;[Ljava/lang/CharSequence;)Landroid/content/Intent;");
     }
 
+    /** AOSP Intent.putExtra(String, String): lazily creates mExtras. */
     public Intent putExtra(String arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+        if (mExtras == null) {
+            mExtras = new Bundle();
+        }
+        mExtras.putString(arg0, arg1);
+        return this;
     }
 
     public Intent putExtra(String arg0, String[] arg1) {
@@ -831,8 +896,10 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->resolveTypeIfNeeded(Landroid/content/ContentResolver;)Ljava/lang/String;");
     }
 
+    /** AOSP Intent.setAction: intern the non-null action to save memory. */
     public Intent setAction(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->setAction(Ljava/lang/String;)Landroid/content/Intent;");
+        mAction = arg0 != null ? arg0.intern() : null;
+        return this;
     }
 
     public Intent setClass(Context arg0, Class<?> arg1) {
@@ -847,8 +914,9 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->setClassName(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
     }
 
+    /** AOSP Intent.setClipData: plain field store. */
     public void setClipData(ClipData arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->setClipData(Landroid/content/ClipData;)V");
+        mClipData = arg0;
     }
 
     public Intent setComponent(ComponentName arg0) {
@@ -895,8 +963,10 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->setSourceBounds(Landroid/graphics/Rect;)V");
     }
 
+    /** AOSP Intent.setType: plain field store. */
     public Intent setType(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;");
+        mType = arg0;
+        return this;
     }
 
     public Intent setTypeAndNormalize(String arg0) {

@@ -273,12 +273,24 @@ import java.util.function.Consumer;
 
     /** AOSP View.View(Context, AttributeSet, int defStyleAttr)
      * (lines 5959-5960): the device delegates to the 4-arg ctor with a
-     * zero-def style resource; the shell reads the attributes every layout
-     * XML carries (id, background, padding, state, size) and flattens the
-     * style chain onto the element attributes. */
+     * zero-def style resource. */
     public View(Context arg0, AttributeSet arg1, int arg2) {
+        this(arg0, arg1, arg2, 0);
+    }
+
+    /**
+     * AOSP View.View(Context, AttributeSet, int, int) (line 5996): reads the
+     * attributes every layout XML carries (id, background, padding, state,
+     * size), with the {@code defStyleAttr}/{@code defStyleRes} defaults
+     * applied underneath the element's own values like the platform.
+     */
+    public View(Context arg0, AttributeSet arg1, int arg2, int arg3) {
         this(arg0);
-        if (arg1 == null) {
+        // A null attribute set still carries the defStyleAttr/defStyleRes
+        // defaults: platform widgets create child views programmatically
+        // (Toolbar's navigation button) and take their whole style from the
+        // def-style slot.
+        if (arg1 == null && arg2 == 0 && arg3 == 0) {
             return;
         }
         TypedArray a = arg0.obtainStyledAttributes(arg1, new int[] {
@@ -287,7 +299,7 @@ import java.util.function.Consumer;
                 ATTR_PADDING_START, ATTR_PADDING_END, ATTR_VISIBILITY,
                 ATTR_ENABLED, ATTR_CLICKABLE, ATTR_FOCUSABLE,
                 ATTR_CONTENT_DESCRIPTION, ATTR_MIN_WIDTH, ATTR_MIN_HEIGHT,
-                ATTR_ALPHA, ATTR_OVER_SCROLL_MODE});
+                ATTR_ALPHA, ATTR_OVER_SCROLL_MODE}, arg2, arg3);
         try {
             mID = a.getResourceId(0, mID);
             Drawable background = a.getDrawable(1);
@@ -369,18 +381,6 @@ import java.util.function.Consumer;
     private static final int ATTR_ALPHA = 0x0101031F;
     private static final int ATTR_OVER_SCROLL_MODE = 0x010102C1;
 
-    /** AOSP View.View(Context, AttributeSet, int, int) (line 5996): the
-     * device runs the full attribute-flavored init; the shell flattens the
-     * style chain onto the 3-arg attribute read (element attributes win,
-     * as on device where the style only supplies defaults). Every
-     * ViewGroup ctor chains through here, so skipping the read would drop
-     * ids/backgrounds/padding on containers.
-     */
-    public View(Context arg0, AttributeSet arg1, int arg2,
-            int arg3) {
-        this(arg0, arg1, arg2);
-    }
-
     public void addChildrenForAccessibility(ArrayList<View> arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->addChildrenForAccessibility(Ljava/util/ArrayList;)V");
     }
@@ -429,8 +429,12 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->addTouchables(Ljava/util/ArrayList;)V");
     }
 
+    /** AOSP View.animate: one lazily created animator per view. */
     public ViewPropertyAnimator animate() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->animate()Landroid/view/ViewPropertyAnimator;");
+        if (mAnimator == null) {
+            mAnimator = new ViewPropertyAnimator(this);
+        }
+        return mAnimator;
     }
 
     public void announceForAccessibility(CharSequence arg0) {
@@ -458,7 +462,10 @@ import java.util.function.Consumer;
     }
 
     public void bringToFront() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->bringToFront()V");
+        // AOSP View.bringToFront: the parent owns child ordering.
+        if (mParent != null) {
+            mParent.bringChildToFront(this);
+        }
     }
 
     public void buildDrawingCache() {
@@ -481,12 +488,27 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->canResolveLayoutDirection()Z");
     }
 
+    /**
+     * Ported from AOSP View.canResolveTextAlignment: an inherited alignment
+     * resolves only while the parent chain can resolve it; a root view
+     * (ViewRootImpl) reports false, so the platform default gravity wins.
+     */
     public boolean canResolveTextAlignment() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->canResolveTextAlignment()Z");
+        if (getRawTextAlignment() == TEXT_ALIGNMENT_INHERIT) {
+            return mParent != null && mParent.canResolveTextAlignment();
+        }
+        return true;
     }
 
+    /**
+     * Ported from AOSP View.canResolveTextDirection: same parent-chain rule
+     * as text alignment.
+     */
     public boolean canResolveTextDirection() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->canResolveTextDirection()Z");
+        if (getRawTextDirection() == TEXT_DIRECTION_INHERIT) {
+            return mParent != null && mParent.canResolveTextDirection();
+        }
+        return true;
     }
 
     public boolean canScrollHorizontally(int arg0) {
@@ -517,8 +539,14 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->checkInputConnectionProxy(Landroid/view/View;)Z");
     }
 
+    /**
+     * AOSP View.clearAnimation: detach and drop the legacy Animation, then
+     * invalidate the parent. The shell has no legacy animation model
+     * ({@link #getAnimation()} is always null), so only the invalidation leg
+     * is observable. RecyclerView calls this for every view it un-detaches.
+     */
     public void clearAnimation() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->clearAnimation()V");
+        invalidate();
     }
 
     public void clearFocus() {
@@ -528,6 +556,7 @@ import java.util.function.Consumer;
                 mOnFocusChangeListener.onFocusChange(this, false);
             }
             onFocusChanged(false, 0, null);
+            refreshDrawableState();
             invalidate();
         }
     }
@@ -712,24 +741,107 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchKeyShortcutEvent(Landroid/view/KeyEvent;)Z");
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (dispatchNestedFling): forward a fling
+     * to the cooperative nested-scrolling parent, if one is active.
+     */
     public boolean dispatchNestedFling(float arg0, float arg1, boolean arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchNestedFling(FFZ)Z");
+        if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+            return mNestedScrollingParent.onNestedFling(this, arg0, arg1, arg2);
+        }
+        return false;
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (dispatchNestedPreFling): offer a fling
+     * to the nested-scrolling parent before this view acts on it.
+     */
     public boolean dispatchNestedPreFling(float arg0, float arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchNestedPreFling(FF)Z");
+        if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+            return mNestedScrollingParent.onNestedPreFling(this, arg0, arg1);
+        }
+        return false;
     }
 
     public boolean dispatchNestedPrePerformAccessibilityAction(int arg0, Bundle arg1) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchNestedPrePerformAccessibilityAction(ILandroid/os/Bundle;)Z");
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (dispatchNestedPreScroll): let the
+     * nested-scrolling parent consume scroll delta first. The consumed and
+     * offset arrays keep AOSP's null handling.
+     */
     public boolean dispatchNestedPreScroll(int arg0, int arg1, int[] arg2, int[] arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchNestedPreScroll(II[I[I)Z");
+        if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+            if (arg0 != 0 || arg1 != 0) {
+                int startX = 0;
+                int startY = 0;
+                if (arg3 != null) {
+                    getLocationInWindow(arg3);
+                    startX = arg3[0];
+                    startY = arg3[1];
+                }
+
+                if (arg2 == null) {
+                    if (mTempNestedScrollConsumed == null) {
+                        mTempNestedScrollConsumed = new int[2];
+                    }
+                    arg2 = mTempNestedScrollConsumed;
+                }
+                arg2[0] = 0;
+                arg2[1] = 0;
+                mNestedScrollingParent.onNestedPreScroll(this, arg0, arg1, arg2);
+
+                if (arg3 != null) {
+                    getLocationInWindow(arg3);
+                    arg3[0] -= startX;
+                    arg3[1] -= startY;
+                }
+                return arg2[0] != 0 || arg2[1] != 0;
+            } else if (arg3 != null) {
+                // No motion, no dispatch. Keep offsetInWindow up to date.
+                arg3[0] = 0;
+                arg3[1] = 0;
+            }
+        }
+        return false;
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (dispatchNestedScroll): report a
+     * consumed/unconsumed scroll step to the nested-scrolling parent.
+     */
     public boolean dispatchNestedScroll(int arg0, int arg1, int arg2, int arg3, int[] arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchNestedScroll(IIII[I)Z");
+        if (isNestedScrollingEnabled() && mNestedScrollingParent != null) {
+            if (arg0 != 0 || arg1 != 0 || arg2 != 0 || arg3 != 0) {
+                int startX = 0;
+                int startY = 0;
+                if (arg4 != null) {
+                    getLocationInWindow(arg4);
+                    startX = arg4[0];
+                    startY = arg4[1];
+                }
+
+                mNestedScrollingParent.onNestedScroll(this, arg0, arg1, arg2, arg3);
+
+                if (arg4 != null) {
+                    getLocationInWindow(arg4);
+                    arg4[0] -= startX;
+                    arg4[1] -= startY;
+                }
+                return true;
+            } else if (arg4 != null) {
+                // No motion, no dispatch. Keep offsetInWindow up to date.
+                arg4[0] = 0;
+                arg4[1] = 0;
+            }
+        }
+        return false;
     }
 
     public void dispatchPointerCaptureChanged(boolean arg0) {
@@ -902,6 +1014,11 @@ import java.util.function.Consumer;
                 && canvas.quickReject(getLeft(), getTop(), getRight(), getBottom())) {
             return false; // AOSP:24796-24799 (more = false here)
         }
+
+        // AOSP software leg (no RenderNode): the scroller ticks before the
+        // scroll offsets are read, which is what advances a fling frame by
+        // frame (ScrollView/HorizontalScrollView.computeScroll).
+        computeScroll();
 
         int restoreTo = canvas.save(); // offsetForScroll = true
         canvas.translate(getLeft() - mScrollX, getTop() - mScrollY);
@@ -1192,6 +1309,23 @@ import java.util.function.Consumer;
     /** AOSP mBackgroundSizeChanged: the background's bounds follow the view. */
     private boolean mBackgroundSizeChanged;
 
+    /**
+     * AOSP {@code View.ForegroundInfo} (staging reduction: no {@code TintInfo}
+     * because the foreground-tint setters are still gaps). Holds the foreground
+     * drawable and the gravity used to place it.
+     */
+    private static final class ForegroundInfo {
+        private Drawable mDrawable;
+        private int mGravity = Gravity.FILL;
+        private boolean mInsidePadding = true;
+        private boolean mBoundsChanged = true;
+        private final Rect mSelfBounds = new Rect();
+        private final Rect mOverlayBounds = new Rect();
+    }
+
+    /** AOSP mForegroundInfo: lazily created by {@link #setForeground}. */
+    private ForegroundInfo mForegroundInfo;
+
     // AOSP View.java:2752: PFLAG_SKIP_DRAW = 0x80 (@hide constant, cited).
     private static final int PFLAG_SKIP_DRAW = 0x00000080;
 
@@ -1235,6 +1369,22 @@ import java.util.function.Consumer;
     /** AOSP View.mMinWidth / mMinHeight (setMinimumWidth/Height). */
     private int mMinWidth;
     private int mMinHeight;
+
+    /**
+     * AOSP View text-alignment/direction state, kept as the raw value the
+     * guest set plus the resolved value the bits in {@code mPrivateFlags2}
+     * would carry. AOSP's resolved defaults are
+     * {@link #TEXT_ALIGNMENT_GRAVITY} and
+     * {@link #TEXT_DIRECTION_FIRST_STRONG}; resolution runs from
+     * {@link #measure(int, int)} like AOSP's
+     * {@code resolveRtlPropertiesIfNeeded()}.
+     */
+    private int mTextAlignment = TEXT_ALIGNMENT_INHERIT;
+    private int mResolvedTextAlignment = TEXT_ALIGNMENT_GRAVITY;
+    private boolean mTextAlignmentResolved;
+    private int mTextDirection = TEXT_DIRECTION_INHERIT;
+    private int mResolvedTextDirection = TEXT_DIRECTION_FIRST_STRONG;
+    private boolean mTextDirectionResolved;
 
     protected int mScrollX;
     protected int mScrollY;
@@ -1357,8 +1507,13 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getFitsSystemWindows()Z");
     }
 
+    /**
+     * AOSP {@code View#getFocusable}: the declared focusable setting
+     * ({@link #NOT_FOCUSABLE}, {@link #FOCUSABLE}, or {@link #FOCUSABLE_AUTO}).
+     * The shell stores the value as-is in {@code mFocusable}.
+     */
     public int getFocusable() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getFocusable()I");
+        return mFocusable;
     }
 
     public ArrayList<View> getFocusables(int arg0) {
@@ -1370,11 +1525,20 @@ import java.util.function.Consumer;
     }
 
     public Drawable getForeground() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getForeground()Landroid/graphics/drawable/Drawable;");
+        return mForegroundInfo != null ? mForegroundInfo.mDrawable : null;
     }
 
     public int getForegroundGravity() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getForegroundGravity()I");
+        return mForegroundInfo != null ? mForegroundInfo.mGravity
+                : Gravity.START | Gravity.TOP;
+    }
+
+    /**
+     * AOSP {@code View#isForegroundInsidePadding}: whether the foreground
+     * draws inside the padding region (default true).
+     */
+    public boolean isForegroundInsidePadding() {
+        return mForegroundInfo != null ? mForegroundInfo.mInsidePadding : true;
     }
 
     public BlendMode getForegroundTintBlendMode() {
@@ -1531,6 +1695,30 @@ import java.util.function.Consumer;
     protected ViewParent mParent;
 
     protected int mAttached;
+
+    /**
+     * Nested-scrolling child state, mirroring AOSP View (mNestedScrollingParent
+     * and the PFLAG3_NESTED_SCROLLING_ENABLED bit of mPrivateFlags3). The shell
+     * does not model the private flag words, so the enabled bit is a boolean;
+     * the parent reference is the cooperative ancestor found by
+     * {@link #startNestedScroll(int)}.
+     */
+    private ViewParent mNestedScrollingParent;
+
+    private boolean mNestedScrollingEnabled;
+
+    /**
+     * AOSP View.mTransientStateCount: reference count behind
+     * PFLAG3_HAS_TRANSIENT_STATE, so nested/transient clients (an item
+     * animator plus a RecyclerView holder) cannot clear each other's state.
+     */
+    private int mTransientStateCount;
+
+    /** AOSP View.mAnimator: the cached animator handed out by animate(). */
+    private ViewPropertyAnimator mAnimator;
+
+    /** AOSP View.mTempNestedScrollConsumed: reused consumed-array scratch. */
+    private int[] mTempNestedScrollConsumed;
 
     /**
      * Mirror state for the layout geometry: syncs the model keys
@@ -2019,12 +2207,145 @@ import java.util.function.Consumer;
         return null;
     }
 
-    public int getTextAlignment() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getTextAlignment()I");
+    /** AOSP View.getRawTextAlignment: the value set on this view. */
+    public int getRawTextAlignment() {
+        return mTextAlignment;
     }
 
+    /** AOSP View.getRawTextDirection: the value set on this view. */
+    public int getRawTextDirection() {
+        return mTextDirection;
+    }
+
+    /** AOSP View.getTextAlignment: the resolved text alignment. */
+    public int getTextAlignment() {
+        return mResolvedTextAlignment;
+    }
+
+    /**
+     * Ported from AOSP View.resolveTextAlignment: an inherited alignment
+     * copies the parent's resolved value once the parent is resolved;
+     * otherwise the platform default gravity stands. Resolution runs from
+     * {@link #measure(int, int)}.
+     */
+    public boolean resolveTextAlignment() {
+        mTextAlignmentResolved = false;
+        mResolvedTextAlignment = TEXT_ALIGNMENT_GRAVITY;
+        // AOSP gates resolution on ApplicationInfo.hasRtlSupport(); the
+        // shell models modern apps, where supportsRtl defaults to true.
+        final int textAlignment = getRawTextAlignment();
+        switch (textAlignment) {
+            case TEXT_ALIGNMENT_INHERIT:
+                if (!canResolveTextAlignment()) {
+                    // No parent to inherit from: keep the default and leave
+                    // resolution pending, exactly like AOSP.
+                    return false;
+                }
+                if (!mParent.isTextAlignmentResolved()) {
+                    return false;
+                }
+                int parentAlignment = mParent.getTextAlignment();
+                switch (parentAlignment) {
+                    case TEXT_ALIGNMENT_GRAVITY:
+                    case TEXT_ALIGNMENT_TEXT_START:
+                    case TEXT_ALIGNMENT_TEXT_END:
+                    case TEXT_ALIGNMENT_CENTER:
+                    case TEXT_ALIGNMENT_VIEW_START:
+                    case TEXT_ALIGNMENT_VIEW_END:
+                        mResolvedTextAlignment = parentAlignment;
+                        break;
+                    default:
+                        break;
+                }
+                break;
+            case TEXT_ALIGNMENT_GRAVITY:
+            case TEXT_ALIGNMENT_TEXT_START:
+            case TEXT_ALIGNMENT_TEXT_END:
+            case TEXT_ALIGNMENT_CENTER:
+            case TEXT_ALIGNMENT_VIEW_START:
+            case TEXT_ALIGNMENT_VIEW_END:
+                mResolvedTextAlignment = textAlignment;
+                break;
+            default:
+                break;
+        }
+        mTextAlignmentResolved = true;
+        return true;
+    }
+
+    /** AOSP View.resetResolvedTextAlignment. */
+    public void resetResolvedTextAlignment() {
+        mTextAlignmentResolved = false;
+        mResolvedTextAlignment = TEXT_ALIGNMENT_GRAVITY;
+    }
+
+    /** AOSP View.isTextAlignmentInherited. */
+    public boolean isTextAlignmentInherited() {
+        return getRawTextAlignment() == TEXT_ALIGNMENT_INHERIT;
+    }
+
+    /** AOSP View.getTextDirection: the resolved text direction. */
     public int getTextDirection() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getTextDirection()I");
+        return mResolvedTextDirection;
+    }
+
+    /**
+     * Ported from AOSP View.resolveTextDirection: an inherited direction
+     * copies the parent's resolved value once the parent is resolved;
+     * otherwise the platform default first-strong stands.
+     */
+    public boolean resolveTextDirection() {
+        mTextDirectionResolved = false;
+        mResolvedTextDirection = TEXT_DIRECTION_FIRST_STRONG;
+        final int textDirection = getRawTextDirection();
+        switch (textDirection) {
+            case TEXT_DIRECTION_INHERIT:
+                if (!canResolveTextDirection()) {
+                    return false;
+                }
+                if (!mParent.isTextDirectionResolved()) {
+                    return false;
+                }
+                int parentDirection = mParent.getTextDirection();
+                switch (parentDirection) {
+                    case TEXT_DIRECTION_FIRST_STRONG:
+                    case TEXT_DIRECTION_ANY_RTL:
+                    case TEXT_DIRECTION_LTR:
+                    case TEXT_DIRECTION_RTL:
+                    case TEXT_DIRECTION_LOCALE:
+                    case TEXT_DIRECTION_FIRST_STRONG_LTR:
+                    case TEXT_DIRECTION_FIRST_STRONG_RTL:
+                        mResolvedTextDirection = parentDirection;
+                        break;
+                    default:
+                        break;
+                }
+                break;
+            case TEXT_DIRECTION_FIRST_STRONG:
+            case TEXT_DIRECTION_ANY_RTL:
+            case TEXT_DIRECTION_LTR:
+            case TEXT_DIRECTION_RTL:
+            case TEXT_DIRECTION_LOCALE:
+            case TEXT_DIRECTION_FIRST_STRONG_LTR:
+            case TEXT_DIRECTION_FIRST_STRONG_RTL:
+                mResolvedTextDirection = textDirection;
+                break;
+            default:
+                break;
+        }
+        mTextDirectionResolved = true;
+        return true;
+    }
+
+    /** AOSP View.resetResolvedTextDirection. */
+    public void resetResolvedTextDirection() {
+        mTextDirectionResolved = false;
+        mResolvedTextDirection = TEXT_DIRECTION_FIRST_STRONG;
+    }
+
+    /** AOSP View.isTextDirectionInherited. */
+    public boolean isTextDirectionInherited() {
+        return getRawTextDirection() == TEXT_DIRECTION_INHERIT;
     }
 
     /**
@@ -2183,20 +2504,62 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getZ()F");
     }
 
-    public boolean hasExplicitFocusable() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->hasExplicitFocusable()Z");
-    }
-
     public boolean hasFocus() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->hasFocus()Z");
+        // AOSP View.hasFocus: PFLAG_FOCUSED is this view's own focus bit;
+        // ViewGroup widens it to "this group or a descendant".
+        return mFocused;
     }
 
+    /**
+     * AOSP {@code View#hasFocusable()}: true when this view is visible and
+     * enabled and can take focus, and no ancestor blocks focus for touch mode.
+     * Modern targets resolve {@code sHasFocusableExcludeAutoFocusable} to
+     * false, so the auto-focusable exclusion does not apply here.
+     */
     public boolean hasFocusable() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->hasFocusable()Z");
+        return hasFocusable(true, false);
     }
 
+    /**
+     * AOSP {@code View#hasExplicitFocusable()}: as {@link #hasFocusable()},
+     * but a view whose {@code getFocusable()} is {@link #FOCUSABLE_AUTO} never
+     * counts.
+     */
+    public boolean hasExplicitFocusable() {
+        return hasFocusable(false, true);
+    }
+
+    boolean hasFocusable(boolean allowAutoFocus, boolean dispatchExplicit) {
+        // AOSP View.java hasFocusable(allowAutoFocus, dispatchExplicit): when
+        // not focusable in touch mode, any ancestor that blocks touchscreen
+        // focus stops the walk. (dispatchExplicit is unused on this leg;
+        // ViewGroup overrides to dispatch it to descendants.)
+        if (!isFocusableInTouchMode()) {
+            for (ViewParent p = getParent(); p instanceof ViewGroup;
+                    p = p.getParent()) {
+                if (((ViewGroup) p).shouldBlockFocusForTouchscreen()) {
+                    return false;
+                }
+            }
+        }
+
+        // Invisible, gone, or disabled views are never focusable.
+        if (getVisibility() != VISIBLE || !isEnabled()) {
+            return false;
+        }
+
+        // Only use the effective focusable value when allowed.
+        return (allowAutoFocus || getFocusable() != FOCUSABLE_AUTO)
+                && isFocusable();
+    }
+
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (hasNestedScrollingParent): true once a
+     * nested scroll started and an ancestor accepted it.
+     */
     public boolean hasNestedScrollingParent() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->hasNestedScrollingParent()Z");
+        return mNestedScrollingParent != null;
     }
 
     public boolean hasOnClickListeners() {
@@ -2215,8 +2578,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->hasPointerCapture()Z");
     }
 
+    /** AOSP View.hasTransientState: PFLAG3_HAS_TRANSIENT_STATE surrogate. */
     public boolean hasTransientState() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->hasTransientState()Z");
+        return mTransientStateCount > 0;
     }
 
     public boolean hasWindowFocus() {
@@ -2334,6 +2698,9 @@ import java.util.function.Consumer;
 
     /** AOSP View.mFocused flag (single-focused-view model). */
     private boolean mFocused;
+
+    /** AOSP PFLAG_HOVERED, staged as a plain boolean. */
+    private boolean mHovered;
 
     /** AOSP View.mViewFlags reduced to the input/click state the shell
      *  tracks (visibility lives in mVisibility below). */
@@ -2495,7 +2862,8 @@ import java.util.function.Consumer;
     }
 
     public boolean isHovered() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isHovered()Z");
+        // AOSP View.isHovered: PFLAG_HOVERED, staged as a plain boolean.
+        return mHovered;
     }
 
     public boolean isImportantForAccessibility() {
@@ -2587,7 +2955,7 @@ import java.util.function.Consumer;
     }
 
     public boolean isNestedScrollingEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isNestedScrollingEnabled()Z");
+        return mNestedScrollingEnabled;
     }
 
     public boolean isOpaque() {
@@ -2664,12 +3032,14 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isTemporarilyDetached()Z");
     }
 
+    /** AOSP View.isTextAlignmentResolved. */
     public boolean isTextAlignmentResolved() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isTextAlignmentResolved()Z");
+        return mTextAlignmentResolved;
     }
 
+    /** AOSP View.isTextDirectionResolved. */
     public boolean isTextDirectionResolved() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isTextDirectionResolved()Z");
+        return mTextDirectionResolved;
     }
 
     public boolean isVerticalFadingEdgeEnabled() {
@@ -2719,8 +3089,11 @@ import java.util.function.Consumer;
         // bit as a plain boolean (read by isLaidOut).
         mLaidOut = true;
 
-        // The rest of the AOSP body (PFLAG_FORCE_LAYOUT bookkeeping and the
-        // focus block) is untracked-flag territory.
+        // AOSP consumes PFLAG_FORCE_LAYOUT in layout, not measure. Keeping it
+        // through measurement lets layout clear requests raised by descendants
+        // after their own measure returned but while an ancestor was measuring.
+        mLayoutRequested = false;
+        // The focus-transfer block is untracked-flag territory.
     }
 
     /**
@@ -2774,6 +3147,10 @@ import java.util.function.Consumer;
             if (mLayoutParams != null) {
                 mLayoutParams.resolveLayoutDirection(getLayoutDirection());
             }
+            // AOSP resolveRtlPropertiesIfNeeded: resolve inherited text
+            // direction/alignment once the parent chain is resolved.
+            resolveTextDirection();
+            resolveTextAlignment();
             onMeasure(arg0, arg1);
             if ((mPrivateFlags & PFLAG_MEASURED_DIMENSION_SET)
                     != PFLAG_MEASURED_DIMENSION_SET) {
@@ -2785,7 +3162,6 @@ import java.util.function.Consumer;
             mOldHeightMeasureSpec = arg1;
             mLayoutRequired = true;
         }
-        mLayoutRequested = false;
     }
 
     /**
@@ -2885,13 +3261,16 @@ import java.util.function.Consumer;
         if (mDuplicateParentState && mParent instanceof View) {
             return ((View) mParent).onCreateDrawableState(arg0);
         }
-        int[] state = new int[arg0 + 4];
+        int[] state = new int[arg0 + 5];
         int count = 0;
         if (isEnabled()) {
             state[count++] = StateSet.STATE_ENABLED;
         }
         if (isFocused()) {
             state[count++] = StateSet.STATE_FOCUSED;
+        }
+        if (isHovered()) {
+            state[count++] = StateSet.STATE_HOVERED;
         }
         if (isSelected()) {
             state[count++] = StateSet.STATE_SELECTED;
@@ -2942,8 +3321,31 @@ import java.util.function.Consumer;
     }
 
     public void onDrawForeground(Canvas arg0) {
-        // AOSP View.java onDrawForeground: draws only with a foreground set
-        // (mForegroundInfo); no foreground model yet, so the null leg runs.
+        // AOSP View.onDrawForeground: onDrawScrollIndicators/onDrawScrollBars
+        // are inert (no scroll-bar model), then the foreground, if any, is
+        // placed by gravity and drawn on top of the content.
+        final Drawable foreground = mForegroundInfo != null
+                ? mForegroundInfo.mDrawable : null;
+        if (foreground != null) {
+            if (mForegroundInfo.mBoundsChanged) {
+                mForegroundInfo.mBoundsChanged = false;
+                final Rect selfBounds = mForegroundInfo.mSelfBounds;
+                final Rect overlayBounds = mForegroundInfo.mOverlayBounds;
+                if (mForegroundInfo.mInsidePadding) {
+                    selfBounds.set(0, 0, getWidth(), getHeight());
+                } else {
+                    selfBounds.set(getPaddingLeft(), getPaddingTop(),
+                            getWidth() - getPaddingRight(),
+                            getHeight() - getPaddingBottom());
+                }
+                Gravity.apply(mForegroundInfo.mGravity,
+                        foreground.getIntrinsicWidth(),
+                        foreground.getIntrinsicHeight(), selfBounds,
+                        overlayBounds, getLayoutDirection());
+                foreground.setBounds(overlayBounds);
+            }
+            foreground.draw(arg0);
+        }
     }
 
     protected final void onDrawScrollBars(Canvas arg0) {
@@ -2974,7 +3376,27 @@ import java.util.function.Consumer;
     }
 
     public boolean onHoverEvent(MotionEvent arg0) {
+        // AOSP View.onHoverEvent (minus the accessibility hover-event and
+        // scrollbar legs, both unmodelled): a hoverable or already-hovered
+        // view flips its hovered state on ENTER/EXIT, then hands the event
+        // to onGenericMotionEvent for legacy hover handlers.
+        if (isHoverable() || isHovered()) {
+            final int action = arg0.getActionMasked();
+            if (action == MotionEvent.ACTION_HOVER_ENTER) {
+                setHovered(true);
+            } else if (action == MotionEvent.ACTION_HOVER_EXIT) {
+                setHovered(false);
+            }
+            onGenericMotionEvent(arg0);
+            return true;
+        }
         return false;
+    }
+
+    /** AOSP View.isHoverable: disabled views never hover; context-clickable
+     * is not modelled on the shell yet. */
+    private boolean isHoverable() {
+        return mEnabled && (mClickable || mLongClickable);
     }
 
     public void onInitializeAccessibilityEvent(AccessibilityEvent arg0) {
@@ -3075,8 +3497,12 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onRestoreInstanceState(Landroid/os/Parcelable;)V");
     }
 
+    /**
+     * Ported from AOSP View.onRtlPropertiesChanged: an empty hook that
+     * subclasses override after a layout-direction or resolved text
+     * direction/alignment change.
+     */
     public void onRtlPropertiesChanged(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onRtlPropertiesChanged(I)V");
     }
 
     protected Parcelable onSaveInstanceState() {
@@ -3384,6 +3810,7 @@ import java.util.function.Consumer;
             mOnFocusChangeListener.onFocusChange(this, true);
         }
         onFocusChanged(true, arg0, arg1);
+        refreshDrawableState();
         invalidate();
         return true;
     }
@@ -3497,11 +3924,11 @@ import java.util.function.Consumer;
 
     /**
      * Ported from AOSP core/java/android/view/View.java#scrollTo: offset the
-     * view's drawing origin and notify the scroll-changed hook. The AOSP
-     * invalidate/scrollbar legs (invalidateParentCaches, awakenScrollBars,
-     * postInvalidateOnAnimation) are unported invalidation machinery; the
-     * scroll offsets themselves are the observable state (input transforms,
-     * getLocationOnScreen and draw all read them).
+     * view's drawing origin, notify the scroll-changed hook and invalidate.
+     * invalidateParentCaches and awakenScrollBars stay unported, so
+     * postInvalidateOnAnimation runs unconditionally (our invalidate(), which
+     * propagates the damage up to the view root). Without that leg a drag or
+     * fling would move the offsets without ever scheduling the redraw.
      */
     public void scrollTo(int arg0, int arg1) {
         if (mScrollX != arg0 || mScrollY != arg1) {
@@ -3510,6 +3937,7 @@ import java.util.function.Consumer;
             mScrollX = arg0;
             mScrollY = arg1;
             onScrollChanged(mScrollX, mScrollY, oldX, oldY);
+            postInvalidateOnAnimation();
         }
     }
 
@@ -3604,7 +4032,36 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setAutofillId(Landroid/view/autofill/AutofillId;)V");
     }
 
+    /**
+     * AOSP {@code View#setBackground}: the newer name forwards to the legacy
+     * {@link #setBackgroundDrawable}. The direction matters: subclasses such
+     * as Material's {@code MaterialButton} override <em>both</em> and, in the
+     * legacy one, call {@code super.setBackgroundDrawable(...)}. Were this the
+     * implementation and {@code setBackgroundDrawable} the delegate, that
+     * super call would re-dispatch to the subclass's {@code setBackground},
+     * which forwards back to {@code setBackgroundDrawable} - an infinite
+     * recursion (observed as a {@code StackOverflowError} during inflation).
+     */
     public void setBackground(Drawable arg0) {
+        //noinspection deprecation
+        setBackgroundDrawable(arg0);
+    }
+
+    public void setBackgroundColor(int arg0) {
+        if (arg0 == 0) {
+            setBackground(null);
+        } else {
+            setBackground(new android.graphics.drawable.ColorDrawable(arg0));
+        }
+    }
+
+    /**
+     * AOSP {@code View#setBackgroundDrawable}: the legacy setter that holds
+     * the actual implementation. Reduced from AOSP (no drawable padding
+     * promotion, visibility or tint reapplication); the callback/state wiring
+     * a guest drawable relies on is kept.
+     */
+    public void setBackgroundDrawable(Drawable arg0) {
         if (arg0 == mBackground) {
             return;
         }
@@ -3620,18 +4077,6 @@ import java.util.function.Consumer;
         mBackgroundSizeChanged = true;
         requestLayout();
         invalidate();
-    }
-
-    public void setBackgroundColor(int arg0) {
-        if (arg0 == 0) {
-            setBackground(null);
-        } else {
-            setBackground(new android.graphics.drawable.ColorDrawable(arg0));
-        }
-    }
-
-    public void setBackgroundDrawable(Drawable arg0) {
-        setBackground(arg0);
     }
 
     public void setBackgroundResource(int arg0) {
@@ -3815,11 +4260,57 @@ import java.util.function.Consumer;
     }
 
     public void setForeground(Drawable arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setForeground(Landroid/graphics/drawable/Drawable;)V");
+        if (mForegroundInfo == null) {
+            if (arg0 == null) {
+                return;
+            }
+            mForegroundInfo = new ForegroundInfo();
+        }
+        if (arg0 == mForegroundInfo.mDrawable) {
+            return;
+        }
+        if (mForegroundInfo.mDrawable != null) {
+            if (isAttachedToWindow()) {
+                mForegroundInfo.mDrawable.setVisible(false, false);
+            }
+            mForegroundInfo.mDrawable.setCallback(null);
+            unscheduleDrawable(mForegroundInfo.mDrawable);
+        }
+        mForegroundInfo.mDrawable = arg0;
+        mForegroundInfo.mBoundsChanged = true;
+        if (arg0 != null) {
+            mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+            arg0.setLayoutDirection(getLayoutDirection());
+            if (arg0.isStateful()) {
+                arg0.setState(getDrawableState());
+            }
+            // applyForegroundTint: no tint model yet (the foreground-tint
+            // setters are gaps); AOSP applies a stored TintInfo here.
+            if (isAttachedToWindow()) {
+                arg0.setVisible(getWindowVisibility() == VISIBLE && isShown(),
+                        false);
+            }
+            arg0.setCallback(this);
+        }
+        requestLayout();
+        invalidate();
     }
 
     public void setForegroundGravity(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setForegroundGravity(I)V");
+        if (mForegroundInfo == null) {
+            mForegroundInfo = new ForegroundInfo();
+        }
+        if (mForegroundInfo.mGravity != arg0) {
+            int gravity = arg0;
+            if ((gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == 0) {
+                gravity |= Gravity.START;
+            }
+            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0) {
+                gravity |= Gravity.TOP;
+            }
+            mForegroundInfo.mGravity = gravity;
+            requestLayout();
+        }
     }
 
     public void setForegroundTintBlendMode(BlendMode arg0) {
@@ -3854,8 +4345,27 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setHapticFeedbackEnabled(Z)V");
     }
 
-    public void setHasTransientState(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setHasTransientState(Z)V");
+    /**
+     * AOSP View.setHasTransientState: count the callers and notify the parent
+     * only on the 0->1 and 1->0 transitions.
+     */
+    public void setHasTransientState(boolean hasTransientState) {
+        mTransientStateCount = hasTransientState
+                ? mTransientStateCount + 1 : mTransientStateCount - 1;
+        if (mTransientStateCount < 0) {
+            mTransientStateCount = 0;
+            android.util.Log.e("View", "hasTransientState decremented below 0: "
+                    + "unmatched pair of setHasTransientState calls");
+        }
+        boolean nowHasTransientState = mTransientStateCount > 0;
+        if (hasTransientState == nowHasTransientState && mParent != null) {
+            try {
+                mParent.childHasTransientStateChanged(this, nowHasTransientState);
+            } catch (AbstractMethodError e) {
+                android.util.Log.e("View", mParent.getClass().getSimpleName()
+                        + " does not fully implement ViewParent", e);
+            }
+        }
     }
 
     public void setHorizontalFadingEdgeEnabled(boolean arg0) {
@@ -3875,7 +4385,13 @@ import java.util.function.Consumer;
     }
 
     public void setHovered(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setHovered(Z)V");
+        // AOSP View.setHovered: the flag flips, drawable state refreshes and
+        // onHoverChanged reports the edge; only edges do any of that.
+        if (mHovered != arg0) {
+            mHovered = arg0;
+            refreshDrawableState();
+            onHoverChanged(arg0);
+        }
     }
 
     /**
@@ -4014,8 +4530,19 @@ import java.util.function.Consumer;
         mMinWidth = arg0;
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (setNestedScrollingEnabled): enabling
+     * sets the AOSP PFLAG3_NESTED_SCROLLING_ENABLED bit (a boolean here);
+     * disabling also stops any scroll in progress.
+     */
     public void setNestedScrollingEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setNestedScrollingEnabled(Z)V");
+        if (arg0) {
+            mNestedScrollingEnabled = true;
+        } else {
+            stopNestedScroll();
+            mNestedScrollingEnabled = false;
+        }
     }
 
     public void setNextClusterForwardId(int arg0) {
@@ -4396,12 +4923,34 @@ import java.util.function.Consumer;
 
     private Object mTag;
 
+    /**
+     * Ported from AOSP View.setTextAlignment: reset the resolved value,
+     * store the new raw alignment, resolve immediately, then refresh.
+     */
     public void setTextAlignment(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setTextAlignment(I)V");
+        if (arg0 != getRawTextAlignment()) {
+            resetResolvedTextAlignment();
+            mTextAlignment = arg0;
+            resolveTextAlignment();
+            onRtlPropertiesChanged(getLayoutDirection());
+            requestLayout();
+            invalidate(true);
+        }
     }
 
+    /**
+     * Ported from AOSP View.setTextDirection: same reset/store/resolve
+     * sequence as {@link #setTextAlignment(int)}.
+     */
     public void setTextDirection(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setTextDirection(I)V");
+        if (arg0 != getRawTextDirection()) {
+            resetResolvedTextDirection();
+            mTextDirection = arg0;
+            resolveTextDirection();
+            onRtlPropertiesChanged(getLayoutDirection());
+            requestLayout();
+            invalidate(true);
+        }
     }
 
     /**
@@ -4565,16 +5114,103 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->startDragAndDrop(Landroid/content/ClipData;Landroid/view/View$DragShadowBuilder;Ljava/lang/Object;I)Z");
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (startNestedScroll): walk ancestors
+     * looking for a cooperative nested-scrolling parent. An
+     * AbstractMethodError from an ancient ViewParent is logged and the search
+     * continues, matching AOSP.
+     */
     public boolean startNestedScroll(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->startNestedScroll(I)Z");
+        if (hasNestedScrollingParent()) {
+            // Already in progress
+            return true;
+        }
+        if (isNestedScrollingEnabled()) {
+            ViewParent p = mParent;
+            View child = this;
+            while (p != null) {
+                try {
+                    if (p.onStartNestedScroll(child, this, arg0)) {
+                        mNestedScrollingParent = p;
+                        p.onNestedScrollAccepted(child, this, arg0);
+                        return true;
+                    }
+                } catch (AbstractMethodError e) {
+                    android.util.Log.e(VIEW_LOG_TAG, "ViewParent " + p
+                            + " does not implement interface method onStartNestedScroll", e);
+                    // Allow the search upward to continue
+                }
+                if (p instanceof View viewParent) {
+                    child = viewParent;
+                }
+                p = p.getParent();
+            }
+        }
+        return false;
     }
 
+    /**
+     * Ported from aosp-mirror/platform_frameworks_base
+     * core/java/android/view/View.java (stopNestedScroll): notify the parent
+     * and clear the reference; harmless when no scroll is in progress.
+     */
     public void stopNestedScroll() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->stopNestedScroll()V");
+        if (mNestedScrollingParent != null) {
+            mNestedScrollingParent.onStopNestedScroll(this);
+            mNestedScrollingParent = null;
+        }
     }
 
+    /**
+     * AOSP View.toString: class name, identity hash, visibility letter, state
+     * letters, bounds and the id with its resource name. RecyclerView builds
+     * every one of its "cannot call this method while ..." messages through
+     * {@code exceptionLabel()}, which calls this, so it must never throw.
+     * The state letters use the shell's dirty/layout surrogates; the drawing
+     * cache and drawable-state bits have no model yet.
+     */
+    @Override
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->toString()Ljava/lang/String;");
+        StringBuilder text = new StringBuilder(128);
+        text.append(getClass().getName());
+        text.append('{');
+        text.append(Integer.toHexString(System.identityHashCode(this)));
+        text.append(' ');
+        switch (getVisibility()) {
+            case VISIBLE:
+                text.append('V');
+                break;
+            case INVISIBLE:
+                text.append('I');
+                break;
+            case GONE:
+                text.append('G');
+                break;
+            default:
+                text.append('.');
+                break;
+        }
+        text.append(' ');
+        text.append(mDirty ? 'D' : '.');
+        text.append(mLayoutRequested ? 'L' : '.');
+        text.append(' ');
+        text.append(mLeft).append(',').append(mTop).append('-');
+        text.append(mRight).append(',').append(mBottom);
+        int id = getId();
+        if (id != NO_ID) {
+            text.append(" #").append(Integer.toHexString(id));
+            Resources resources = getResources();
+            if (resources != null) {
+                try {
+                    text.append(' ').append(resources.getResourceName(id));
+                } catch (Resources.NotFoundException e) {
+                    // AOSP leaves an unresolvable id as the bare hex too.
+                }
+            }
+        }
+        text.append('}');
+        return text.toString();
     }
 
     /**
@@ -4614,12 +5250,23 @@ import java.util.function.Consumer;
         }
     }
 
+    /**
+     * AOSP {@code View#unscheduleDrawable(Drawable)}: cancels the pending
+     * animation callbacks a drawable scheduled through the view. The shell
+     * drives frames from the host render loop rather than a Choreographer,
+     * so there is nothing to cancel.
+     */
     public void unscheduleDrawable(Drawable arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->unscheduleDrawable(Landroid/graphics/drawable/Drawable;)V");
+        // no-op: no Choreographer-backed drawable scheduling in the shell.
     }
 
+    /**
+     * AOSP {@code View#unscheduleDrawable(Drawable, Runnable)}: as above, plus
+     * the attached handler's pending callback for that runnable. Neither the
+     * Choreographer nor the attach info's handler is modelled here.
+     */
     public void unscheduleDrawable(Drawable arg0, Runnable arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->unscheduleDrawable(Landroid/graphics/drawable/Drawable;Ljava/lang/Runnable;)V");
+        // no-op: see unscheduleDrawable(Drawable).
     }
 
     public final void updateDragShadow(View.DragShadowBuilder arg0) {
@@ -4802,6 +5449,15 @@ import java.util.function.Consumer;
             public static final int MODE_EXACTLY = 0x1 << 30;
             /** MeasureSpec mode: the child can be as large as it wants up to the specified size. */
             public static final int MODE_AT_MOST = 0x2 << 30;
+
+            // AOSP also publishes the modes without the MODE_ prefix; guest
+            // code (RecyclerView included) reads those names.
+            /** AOSP MeasureSpec.UNSPECIFIED, alias of MODE_UNSPECIFIED. */
+            public static final int UNSPECIFIED = MODE_UNSPECIFIED;
+            /** AOSP MeasureSpec.EXACTLY, alias of MODE_EXACTLY. */
+            public static final int EXACTLY = MODE_EXACTLY;
+            /** AOSP MeasureSpec.AT_MOST, alias of MODE_AT_MOST. */
+            public static final int AT_MOST = MODE_AT_MOST;
 
             private static final int MODE_MASK = 0x3 << 30;
 
