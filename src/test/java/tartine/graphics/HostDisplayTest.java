@@ -56,6 +56,19 @@ class HostDisplayTest {
     }
 
     @Test
+    void cursorScaleMapsWindowCoordinatesToFramebufferPixels() {
+        // DPI-aware Windows: GLFW window coordinates already are pixels,
+        // even though the monitor content scale reports 1.25.
+        assertEquals(1.0, GlfwHostDisplay.cursorScale(480, 480));
+        // Retina: the framebuffer is twice the window points.
+        assertEquals(2.0, GlfwHostDisplay.cursorScale(480, 960));
+        // A not-yet-laid-out window (or a detached axis) is identity, never
+        // a divide by zero.
+        assertEquals(1.0, GlfwHostDisplay.cursorScale(0, 480));
+        assertEquals(1.0, GlfwHostDisplay.cursorScale(-1, 480));
+    }
+
+    @Test
     void eventChannelBuffersAndReplaysUntilTheListenerArrives() {
         HostEventChannel channel = new HostEventChannel();
         List<HostDisplay.Event> seen = new ArrayList<>();

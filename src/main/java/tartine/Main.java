@@ -729,7 +729,7 @@ public final class Main {
             // only posts them to the guest queue, which the render loop
             // drains on the guest main-looper thread.
             AtomicBoolean windowClosed = new AtomicBoolean();
-            HostInput input = new HostInput(root, metrics.contentScale());
+            HostInput input = new HostInput(root);
             ViewRootImpl attached = root;
             display.setEventListener(event -> postHostEvent(looper,
                     windowClosed, target, attached, input, event));

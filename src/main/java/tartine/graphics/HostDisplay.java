@@ -64,8 +64,10 @@ public interface HostDisplay extends AutoCloseable {
 
     /**
      * A window event. Events are serial values so listeners can switch on
-     * them without a GLFW dependency. Input values stay in desktop/GLFW
-     * space until the framework maps them to Android key and motion codes.
+     * them without a GLFW dependency. Key, button and scroll values stay in
+     * desktop/GLFW space until the framework maps them to Android key and
+     * motion codes; the cursor position is already framebuffer pixels, the
+     * same space as {@link Resized} and {@link WindowMetrics}.
      */
     sealed interface Event permits Closed, Resized, FocusChanged, Key,
             Text, CursorMoved, CursorEntered, Button, Scrolled {
@@ -103,7 +105,7 @@ public interface HostDisplay extends AutoCloseable {
     record Text(int codepoint) implements Event {
     }
 
-    /** Cursor position in window coordinates. */
+    /** Cursor position in framebuffer pixels (the guest viewport space). */
     record CursorMoved(double x, double y) implements Event {
     }
 

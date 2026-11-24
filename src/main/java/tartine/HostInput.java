@@ -9,8 +9,8 @@ import tartine.graphics.HostDisplay;
 
 /**
  * Maps desktop window events to Android input dispatch. The GLFW adapter
- * publishes {@link HostDisplay.Event}s in desktop space (GLFW key codes,
- * window coordinates); this translator owns the per-window input state
+ * publishes {@link HostDisplay.Event}s with GLFW key codes and the cursor in
+ * framebuffer pixels; this translator owns the per-window input state
  * (cursor, button mask, down time) and hands real {@link MotionEvent} /
  * {@link KeyEvent} instances to the framework {@link ViewRootImpl}, which
  * runs the ordinary view-tree dispatch chain.
@@ -23,7 +23,6 @@ final class HostInput {
     private static final int GLFW_MOD_SUPER = 8;
 
     private final ViewRootImpl root;
-    private final float contentScale;
 
     private float cursorX;
     private float cursorY;
@@ -31,9 +30,8 @@ final class HostInput {
     private int buttonState;
     private boolean hovering;
 
-    HostInput(ViewRootImpl root, float contentScale) {
+    HostInput(ViewRootImpl root) {
         this.root = root;
-        this.contentScale = contentScale > 0 ? contentScale : 1.0f;
     }
 
     /** Translates one host event. Runs on the guest main-looper thread. */
@@ -61,8 +59,8 @@ final class HostInput {
             return;
         }
         if (event instanceof HostDisplay.CursorMoved moved) {
-            cursorX = (float) (moved.x() * contentScale);
-            cursorY = (float) (moved.y() * contentScale);
+            cursorX = (float) moved.x();
+            cursorY = (float) moved.y();
             if (buttonState != 0) {
                 dispatchTouch(MotionEvent.ACTION_MOVE);
             } else {

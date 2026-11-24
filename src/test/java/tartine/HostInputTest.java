@@ -26,7 +26,7 @@ class HostInputTest {
     @Test
     void cursorLeaveEndsTheHoverSessionOnce() {
         HoverView view = new HoverView();
-        HostInput input = new HostInput(rootFor(view), 1.0f);
+        HostInput input = new HostInput(rootFor(view));
 
         input.handle(new HostDisplay.CursorMoved(10, 20));
         input.handle(new HostDisplay.CursorEntered(false));
@@ -39,7 +39,7 @@ class HostInputTest {
     @Test
     void secondEntryStartsNewHoverSession() {
         HoverView view = new HoverView();
-        HostInput input = new HostInput(rootFor(view), 1.0f);
+        HostInput input = new HostInput(rootFor(view));
 
         input.handle(new HostDisplay.CursorMoved(10, 20));
         input.handle(new HostDisplay.CursorEntered(false));
@@ -54,7 +54,7 @@ class HostInputTest {
     @Test
     void losingWindowFocusEndsTheHoverSession() {
         HoverView view = new HoverView();
-        HostInput input = new HostInput(rootFor(view), 1.0f);
+        HostInput input = new HostInput(rootFor(view));
 
         input.handle(new HostDisplay.CursorMoved(10, 20));
         input.handle(new HostDisplay.FocusChanged(false));
@@ -66,7 +66,7 @@ class HostInputTest {
     @Test
     void leaveDuringButtonPressKeepsTheTouchStreamOnly() {
         HoverView view = new HoverView();
-        HostInput input = new HostInput(rootFor(view), 1.0f);
+        HostInput input = new HostInput(rootFor(view));
 
         input.handle(new HostDisplay.CursorMoved(10, 20));
         input.handle(new HostDisplay.Button(0, HostDisplay.Action.PRESS, 0));

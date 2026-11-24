@@ -9,6 +9,7 @@ import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
 import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
 import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowContentScale;
+import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwInit;
 import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
 import static org.lwjgl.glfw.GLFW.glfwPollEvents;
@@ -386,8 +387,11 @@ final class GlfwHostDisplay implements DisplayLoop {
                         action(action), mods)));
         glfwSetCharCallback(window, (win, codepoint) ->
                 events.publish(new HostDisplay.Text(codepoint)));
-        glfwSetCursorPosCallback(window, (win, x, y) ->
-                events.publish(new HostDisplay.CursorMoved(x, y)));
+        glfwSetCursorPosCallback(window, (win, x, y) -> {
+            double[] position = cursorToFramebuffer(win, x, y);
+            events.publish(new HostDisplay.CursorMoved(position[0],
+                    position[1]));
+        });
         glfwSetCursorEnterCallback(window, (win, entered) ->
                 events.publish(new HostDisplay.CursorEntered(entered)));
         glfwSetMouseButtonCallback(window, (win, button, action, mods) ->
@@ -435,6 +439,42 @@ final class GlfwHostDisplay implements DisplayLoop {
             }
             return new WindowMetrics(pixelsWide, pixelsHigh, scale);
         }
+    }
+
+    /**
+     * Converts a GLFW cursor position to framebuffer pixels. GLFW reports the
+     * cursor in window coordinates (desktop points) while the guest viewport
+     * is framebuffer pixels, so each axis is scaled by
+     * {@code framebuffer / window}. That ratio is 1 when a DPI-aware platform
+     * already reports window coordinates as pixels (Windows here) and equals
+     * the content scale where points and pixels differ (macOS Retina), so the
+     * conversion is correct on both - unlike the content scale alone, which
+     * would misplace touches wherever the two disagree.
+     */
+    private static double[] cursorToFramebuffer(long window, double x,
+            double y) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer windowWidth = stack.mallocInt(1);
+            IntBuffer windowHeight = stack.mallocInt(1);
+            IntBuffer pixelsWide = stack.mallocInt(1);
+            IntBuffer pixelsHigh = stack.mallocInt(1);
+            glfwGetWindowSize(window, windowWidth, windowHeight);
+            glfwGetFramebufferSize(window, pixelsWide, pixelsHigh);
+            double scaleX = cursorScale(windowWidth.get(0),
+                    pixelsWide.get(0));
+            double scaleY = cursorScale(windowHeight.get(0),
+                    pixelsHigh.get(0));
+            return new double[] {x * scaleX, y * scaleY};
+        }
+    }
+
+    /**
+     * Framebuffer pixels per window coordinate for one axis. A non-positive
+     * window size (a not-yet-laid-out window) falls back to identity instead
+     * of dividing by zero.
+     */
+    static double cursorScale(int windowSize, int framebufferSize) {
+        return windowSize > 0 ? (double) framebufferSize / windowSize : 1.0;
     }
 
     /** Maps a GLFW press/release/repeat action to the seam action. */
