@@ -7,6 +7,7 @@ import java.util.TreeSet;
 import tartine.fw.AppResourceHost;
 import tartine.fw.ResValue;
 import tartine.fw.SystemColors;
+import tartine.fw.SystemStyles;
 import tartine.fw.XmlNode;
 
 /**
@@ -21,9 +22,11 @@ import tartine.fw.XmlNode;
  */
 public final class ResourceHostAdapter implements AppResourceHost {
 
+    private static final int TYPE_NULL = 0x00;
     private static final int TYPE_STRING = 0x03;
     private static final int TYPE_REFERENCE = 0x01;
     private static final int TYPE_ATTRIBUTE = 0x02;
+    private static final int DATA_NULL_UNDEFINED = 0;
     private static final int MAX_DEPTH = 20;
 
     private final ResourceTable table;
@@ -103,7 +106,10 @@ public final class ResourceHostAdapter implements AppResourceHost {
         }
         ResourceTable.Bag bag = table.bag(styleId & 0xFFFFFFFFL, device);
         if (bag == null) {
-            return null;
+            // The android package has no table here; a platform style the APK
+            // inherits (for example the AppCompat navigation button's parent)
+            // is answered from the AOSP baseline instead.
+            return SystemStyles.get(styleId, attrId);
         }
         for (ResourceTable.MapValue map : bag.values()) {
             if (map.key() != attrId) {
@@ -118,6 +124,12 @@ public final class ResourceHostAdapter implements AppResourceHost {
     /** Turn a bag map value into a {@link ResValue}, following references. */
     private ResValue materialize(int type, int data, String text, int sourceId) {
         if (type == TYPE_REFERENCE) {
+            if (data == 0) {
+                // aapt2 encodes @null as TYPE_REFERENCE/0. Preserve it as a
+                // selected TYPE_NULL value so it masks lower-precedence
+                // styles instead of looking like an unresolved attribute.
+                return new ResValue(TYPE_NULL, DATA_NULL_UNDEFINED, null, 0);
+            }
             // A reference to a style/array bag has no simple value to
             // resolve: hand the reference back, naming the bag as its
             // source, so TypedArray.getResourceId can answer the style id

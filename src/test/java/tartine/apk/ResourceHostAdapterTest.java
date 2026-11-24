@@ -24,6 +24,10 @@ import tartine.fw.XmlNode;
 class ResourceHostAdapterTest {
 
     private static final int STYLE_APP = 0x7F010000;
+    private static final int STYLE_EMPTY = 0x7F010001;
+    private static final int STYLE_NULL_FALLBACK = 0x7F010002;
+    private static final int STYLE_NULL_PARENT = 0x7F010003;
+    private static final int STYLE_NULL_OVERRIDE = 0x7F010004;
     private static final int COLOR_PRIMARY = 0x7F020000;
     private static final int LAYOUT_MAIN = 0x7F030000;
     private static final int ATTR_TEXT = 0x0101014F;
@@ -46,7 +50,22 @@ class ResourceHostAdapterTest {
                                 Fixtures.Row.bag(0, 0, List.of(
                                         Fixtures.MapRow.ref(ATTR_TEXT, COLOR_PRIMARY),
                                         Fixtures.MapRow.ref(ATTR_BACKGROUND,
-                                                FRAMEWORK_BACKGROUND_DARK))))))),
+                                                FRAMEWORK_BACKGROUND_DARK))))),
+                        new Fixtures.ArscEntry("EmptyBackground", List.of(
+                                Fixtures.Row.bag(0, 0, List.of(
+                                        // android:background="@empty": TYPE_NULL
+                                        // with DATA_NULL_EMPTY (Material's
+                                        // "own your background" sentinel).
+                                        Fixtures.MapRow.value(ATTR_BACKGROUND, 0, 1))))),
+                        new Fixtures.ArscEntry("NullFallback", List.of(
+                                Fixtures.Row.bag(0, 0, List.of(
+                                        Fixtures.MapRow.ref(ATTR_TEXT, COLOR_PRIMARY))))),
+                        new Fixtures.ArscEntry("NullParent", List.of(
+                                Fixtures.Row.bag(0, 0, List.of(
+                                        Fixtures.MapRow.ref(ATTR_TEXT, COLOR_PRIMARY))))),
+                        new Fixtures.ArscEntry("NullOverride", List.of(
+                                Fixtures.Row.bag(0, STYLE_NULL_PARENT, List.of(
+                                        Fixtures.MapRow.ref(ATTR_TEXT, 0))))))),
                 new Fixtures.ArscType("color", List.of(
                         new Fixtures.ArscEntry("primary", List.of(
                                 Fixtures.Row.typed(0, BinaryXml.TYPE_COLOR_ARGB8,
@@ -108,6 +127,31 @@ class ResourceHostAdapterTest {
         assertNull(adapter.value(ATTR_TEXT));
         // App-package misses are untouched by the baseline.
         assertNull(adapter.value(0x7F0200FF));
+    }
+
+    @Test
+    void explicitNullMasksParentAndLowerPrecedenceStyles() {
+        // aapt2 encodes @null as TYPE_REFERENCE/0. It is a selected value,
+        // not an unresolved attribute: Material 3 uses it to clear a legacy
+        // shape overlay inherited from Material Components.
+        ResValue value = adapter.attribute(ATTR_TEXT,
+                new int[] {STYLE_NULL_FALLBACK, STYLE_NULL_OVERRIDE});
+
+        assertNotNull(value);
+        assertEquals(0, value.type);
+        assertEquals(0, value.data);
+        assertEquals(0, value.sourceId);
+    }
+
+    @Test
+    void emptyAttributeMaterializesAsNullEmpty() {
+        // Material's styles set android:background="@empty" to mean "no
+        // app background"; the host must carry that as TYPE_NULL/
+        // DATA_NULL_EMPTY so the framework's hasValue reports false.
+        ResValue value = adapter.attribute(ATTR_BACKGROUND, new int[] {STYLE_EMPTY});
+        assertNotNull(value);
+        assertEquals(0, value.type);
+        assertEquals(1, value.data);
     }
 
     @Test

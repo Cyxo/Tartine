@@ -28,10 +28,12 @@ class StyledAttributesTest {
     private static final int ATTR_WIDTH = 0x01010000;
     private static final int ATTR_TINT = 0x01010001;
     private static final int ATTR_DEF_STYLE = 0x01010002;
+    private static final int ATTR_DEF_STYLE_ALIAS = 0x01010003;
     private static final int THEME_STYLE = 0x7F010001;
     private static final int OTHER_STYLE = 0x7F010002;
     private static final int DEF_STYLE = 0x7F010003;
     private static final int ELEMENT_STYLE = 0x7F010004;
+    private static final int FALLBACK_STYLE = 0x7F010005;
 
     private final FakeAppResourceHost host = new FakeAppResourceHost();
 
@@ -98,6 +100,62 @@ class StyledAttributesTest {
                 null, new int[] {ATTR_WIDTH}, ATTR_DEF_STYLE, 0);
 
         assertEquals(9, array.getInt(0, -1));
+    }
+
+    @Test
+    void defStyleAttrResolvesThroughAttributeAlias() {
+        host.putStyleAttribute(THEME_STYLE, ATTR_DEF_STYLE,
+                FakeAppResourceHost.typed(TypedValue.TYPE_ATTRIBUTE,
+                        ATTR_DEF_STYLE_ALIAS));
+        host.putStyleAttribute(THEME_STYLE, ATTR_DEF_STYLE_ALIAS,
+                FakeAppResourceHost.reference(DEF_STYLE));
+        host.putStyleAttribute(DEF_STYLE, ATTR_WIDTH,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_DEC, 9));
+        Context context = contextWithTheme(THEME_STYLE);
+
+        TypedArray array = context.getTheme().obtainStyledAttributes(
+                null, new int[] {ATTR_WIDTH}, ATTR_DEF_STYLE, 0);
+
+        assertEquals(9, array.getInt(0, -1));
+    }
+
+    @Test
+    void defaultAndElementStylesFollowAospPrecedence() {
+        host.putStyleAttribute(THEME_STYLE, ATTR_DEF_STYLE,
+                FakeAppResourceHost.reference(DEF_STYLE));
+        host.putStyleAttribute(THEME_STYLE, ATTR_WIDTH,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_DEC, 1));
+        host.putStyleAttribute(FALLBACK_STYLE, ATTR_WIDTH,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_DEC, 2));
+        host.putStyleAttribute(DEF_STYLE, ATTR_WIDTH,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_DEC, 3));
+        host.putStyleAttribute(ELEMENT_STYLE, ATTR_WIDTH,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_DEC, 4));
+        Context context = contextWithTheme(THEME_STYLE);
+        XmlNode.Attribute style = new XmlNode.Attribute(null, "style", 0,
+                TypedValue.TYPE_REFERENCE, ELEMENT_STYLE, null);
+
+        TypedArray explicit = context.getTheme().obtainStyledAttributes(
+                element(style, attr(ATTR_WIDTH, TypedValue.TYPE_INT_DEC, 5)),
+                new int[] {ATTR_WIDTH}, ATTR_DEF_STYLE, FALLBACK_STYLE);
+        assertEquals(5, explicit.getInt(0, -1));
+
+        TypedArray elementStyle = context.getTheme().obtainStyledAttributes(
+                element(style), new int[] {ATTR_WIDTH}, ATTR_DEF_STYLE,
+                FALLBACK_STYLE);
+        assertEquals(4, elementStyle.getInt(0, -1));
+
+        TypedArray defaultAttribute = context.getTheme().obtainStyledAttributes(
+                null, new int[] {ATTR_WIDTH}, ATTR_DEF_STYLE, FALLBACK_STYLE);
+        assertEquals(3, defaultAttribute.getInt(0, -1));
+
+        TypedArray defaultResource = context.getTheme().obtainStyledAttributes(
+                null, new int[] {ATTR_WIDTH}, 0, FALLBACK_STYLE);
+        assertEquals(2, defaultResource.getInt(0, -1));
+
+        TypedArray theme = context.getTheme().obtainStyledAttributes(
+                new int[] {ATTR_WIDTH});
+        assertEquals(1, theme.getInt(0, -1));
     }
 
     @Test

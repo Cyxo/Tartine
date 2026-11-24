@@ -69,6 +69,27 @@ public class VectorDrawable extends Drawable {
         mStrokePaint.setStyle(Paint.Style.STROKE);
     }
 
+    /**
+     * Tartine: builds a static vector when the platform drawable id has no
+     * compiled resource entry behind it. The path data and viewport are the
+     * AOSP asset's own values; this is the same inflation result an XML
+     * {@code <vector>} would produce.
+     */
+    public static VectorDrawable fromPathData(int width, int height,
+            float viewportWidth, float viewportHeight, int fillColor,
+            String... pathData) {
+        VectorDrawable drawable = new VectorDrawable();
+        drawable.mWidth = width;
+        drawable.mHeight = height;
+        drawable.mViewportWidth = viewportWidth;
+        drawable.mViewportHeight = viewportHeight;
+        for (String data : pathData) {
+            drawable.mPaths.add(new VectorPath(VectorPathParser.parse(data),
+                    fillColor, 0, 0.0f, 1.0f, 1.0f));
+        }
+        return drawable;
+    }
+
     @Override
     public void draw(Canvas canvas) {
         Rect bounds = getBounds();
@@ -146,6 +167,18 @@ public class VectorDrawable extends Drawable {
     public void setTintList(ColorStateList tint) {
         super.setTintList(tint);
         invalidateSelf();
+    }
+
+    @Override
+    public boolean isStateful() {
+        ColorStateList tint = getTintList();
+        return super.isStateful() || tint != null && tint.isStateful();
+    }
+
+    @Override
+    protected boolean onStateChange(int[] stateSet) {
+        ColorStateList tint = getTintList();
+        return tint != null && tint.isStateful();
     }
 
     @Override

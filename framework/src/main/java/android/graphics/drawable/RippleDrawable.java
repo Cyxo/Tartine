@@ -2,40 +2,41 @@ package android.graphics.drawable;
 
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
-import android.graphics.Canvas;
-import android.graphics.ColorFilter;
-import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import org.xmlpull.v1.XmlPullParser;
 
 /**
- * AOSP {@code RippleDrawable}, reduced to its resting appearance: the content
- * layer an app places inside {@code <ripple>} is drawn, and the pressed-state
- * ripple animation is not rendered yet (the shell has no animator/ripple
- * pipeline). The ripple color is parsed so themable widgets keep their
- * declaration, but drawing is limited to the content drawable.
+ * AOSP {@code RippleDrawable}: a {@link LayerDrawable} whose content layer is
+ * drawn at rest, wrapped around a masked ripple. The shell has no
+ * animator/ripple pipeline yet, so only the content (layer 0) is rendered; the
+ * mask (layer 1) and the ripple color are kept for API completeness and
+ * {@code getColor}/{@code setColor} round-trips.
+ *
+ * <p>Extending {@link LayerDrawable} is not incidental: AOSP does the same, and
+ * Material's {@code MaterialButtonHelper} stores its ripple in a field typed
+ * {@code LayerDrawable}. A shell whose {@code RippleDrawable} were a plain
+ * {@code Drawable} would fail that assignment with a {@code ClassCastException}.
  */
-public class RippleDrawable extends Drawable implements Drawable.Callback {
+public class RippleDrawable extends LayerDrawable {
 
     private static final int ATTR_COLOR = 0x010101A5;
-    private static final int ATTR_DRAWABLE = 0x01010199;
 
     private ColorStateList mColor;
-    private Drawable mContent;
-    private boolean mHasContent;
+    private Drawable mMask;
+    private int mRadius;
 
     public RippleDrawable() {
+        super();
     }
 
     public RippleDrawable(ColorStateList color, Drawable content,
             Drawable mask) {
+        super();
         mColor = color;
-        mContent = content;
-        mHasContent = content != null;
+        mMask = mask;
         if (content != null) {
-            content.setCallback(this);
-            content.setVisible(isVisible(), false);
+            addLayer(content);
         }
     }
 
@@ -48,155 +49,59 @@ public class RippleDrawable extends Drawable implements Drawable.Callback {
         return mColor;
     }
 
-    public void setRadius(float radius) {
-        // The ripple geometry is not drawn yet.
+    public void setRadius(int radius) {
+        mRadius = radius;
     }
 
-    public float getRadius() {
-        return 0.0f;
+    public int getRadius() {
+        return mRadius;
     }
 
+    @Override
+    public int getNumberOfLayers() {
+        return super.getNumberOfLayers() + (mMask != null ? 1 : 0);
+    }
+
+    @Override
     public Drawable getDrawable(int index) {
-        return index == 0 ? mContent : null;
+        if (index == 1) {
+            return mMask;
+        }
+        return super.getDrawable(index);
     }
 
+    @Override
     public void setDrawable(int index, Drawable drawable) {
-        if (index == 0) {
-            mContent = drawable;
-            mHasContent = drawable != null;
+        if (index == 1) {
+            mMask = drawable;
+            invalidateSelf();
+            return;
         }
-    }
-
-    @Override
-    public void draw(Canvas canvas) {
-        if (mContent != null) {
-            mContent.setBounds(getBounds());
-            mContent.draw(canvas);
-        }
-    }
-
-    @Override
-    public int getIntrinsicWidth() {
-        return mContent == null ? -1 : mContent.getIntrinsicWidth();
-    }
-
-    @Override
-    public int getIntrinsicHeight() {
-        return mContent == null ? -1 : mContent.getIntrinsicHeight();
+        super.setDrawable(index, drawable);
     }
 
     @Override
     public boolean getPadding(Rect padding) {
-        return mContent != null && mContent.getPadding(padding);
-    }
-
-    @Override
-    public int getAlpha() {
-        return mContent == null ? 255 : mContent.getAlpha();
-    }
-
-    @Override
-    public void setAlpha(int alpha) {
-        if (mContent != null) {
-            mContent.setAlpha(alpha);
+        if (super.getNumberOfLayers() == 0) {
+            padding.setEmpty();
+            return false;
         }
-        invalidateSelf();
-    }
-
-    @Override
-    public void setColorFilter(ColorFilter colorFilter) {
-        if (mContent != null) {
-            mContent.setColorFilter(colorFilter);
-        }
-        invalidateSelf();
-    }
-
-    @Override
-    public int getOpacity() {
-        return mContent == null ? PixelFormat.TRANSLUCENT
-                : mContent.getOpacity();
-    }
-
-    @Override
-    public boolean isStateful() {
-        return true;
-    }
-
-    @Override
-    public boolean onStateChange(int[] stateSet) {
-        return mContent != null && mContent.isStateful()
-                && mContent.setState(stateSet);
-    }
-
-    @Override
-    public void setTintList(ColorStateList tint) {
-        super.setTintList(tint);
-        if (mContent != null) {
-            mContent.setTintList(tint);
-        }
-    }
-
-    @Override
-    public boolean setVisible(boolean visible, boolean restart) {
-        boolean changed = super.setVisible(visible, restart);
-        if (mContent != null) {
-            mContent.setVisible(visible, restart);
-        }
-        return changed;
-    }
-
-    @Override
-    public void invalidateDrawable(Drawable who) {
-        invalidateSelf();
-    }
-
-    @Override
-    public void scheduleDrawable(Drawable who, Runnable what, long when) {
-        scheduleSelf(what, when);
-    }
-
-    @Override
-    public void unscheduleDrawable(Drawable who, Runnable what) {
-        unscheduleSelf(what);
+        return super.getDrawable(0).getPadding(padding);
     }
 
     @Override
     public void inflate(Resources resources, XmlPullParser parser,
             AttributeSet attrs, Resources.Theme theme) {
-        super.inflate(resources, parser, attrs, theme);
-        android.content.res.TypedArray a = resources.obtainAttributes(attrs,
-                new int[] {ATTR_COLOR});
-        try {
-            mColor = a.getColorStateList(0);
-        } finally {
-            a.recycle();
-        }
-        final int rootDepth = parser.getDepth();
-        int type;
-        while ((type = parser.next()) != XmlPullParser.END_DOCUMENT) {
-            if (type == XmlPullParser.END_TAG
-                    && parser.getDepth() == rootDepth) {
-                break;
-            }
-            if (type != XmlPullParser.START_TAG
-                    || !"item".equals(parser.getName())) {
-                continue;
-            }
-            AttributeSet itemAttrs = parser instanceof AttributeSet
-                    ? (AttributeSet) parser : null;
-            android.content.res.TypedArray item = resources.obtainAttributes(
-                    itemAttrs, new int[] {ATTR_DRAWABLE});
+        if (attrs != null) {
+            android.content.res.TypedArray a = resources.obtainAttributes(
+                    attrs, new int[] {ATTR_COLOR});
             try {
-                int drawableId = item.getResourceId(0, 0);
-                if (drawableId != 0 && !mHasContent) {
-                    mContent = resources.getDrawable(drawableId, theme);
-                    mHasContent = true;
-                    mContent.setCallback(this);
-                    mContent.setVisible(isVisible(), false);
-                }
+                mColor = a.getColorStateList(0);
             } finally {
-                item.recycle();
+                a.recycle();
             }
         }
+        // The base reads the <item> children as the content layers.
+        super.inflate(resources, parser, attrs, theme);
     }
 }

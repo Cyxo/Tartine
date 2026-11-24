@@ -39,19 +39,33 @@ public class InsetDrawable extends Drawable implements Drawable.Callback {
 
     public InsetDrawable(Drawable drawable, int insetLeft, int insetTop,
             int insetRight, int insetBottom) {
-        mDrawable = drawable;
         mInsetLeft = insetLeft;
         mInsetTop = insetTop;
         mInsetRight = insetRight;
         mInsetBottom = insetBottom;
-        if (drawable != null) {
-            drawable.setCallback(this);
-            drawable.setVisible(isVisible(), false);
-        }
+        setDrawable(drawable);
     }
 
     public Drawable getDrawable() {
         return mDrawable;
+    }
+
+    /**
+     * AOSP {@code DrawableWrapper#setDrawable}: swaps the wrapped drawable,
+     * detaching the old one and wiring the new one's callback and visibility.
+     * Material's {@code MaterialCardViewHelper} calls this on a foreground
+     * {@code InsetDrawable} to replace its content.
+     */
+    public void setDrawable(Drawable drawable) {
+        if (mDrawable != null) {
+            mDrawable.setCallback(null);
+        }
+        mDrawable = drawable;
+        if (drawable != null) {
+            drawable.setCallback(this);
+            drawable.setVisible(isVisible(), false);
+        }
+        invalidateSelf();
     }
 
     @Override

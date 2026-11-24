@@ -103,12 +103,36 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
     }
 
     public Drawable findDrawableByLayerId(int id) {
-        for (Layer layer : mLayers) {
-            if (layer.id == id) {
-                return layer.drawable;
+        int index = findIndexByLayerId(id);
+        return index < 0 ? null : mLayers.get(index).drawable;
+    }
+
+    /**
+     * AOSP {@code LayerDrawable#findIndexByLayerId}: the index of the first
+     * layer carrying {@code id}, or -1.
+     */
+    public int findIndexByLayerId(int id) {
+        for (int i = 0; i < mLayers.size(); i++) {
+            if (mLayers.get(i).id == id) {
+                return i;
             }
         }
-        return null;
+        return -1;
+    }
+
+    /**
+     * AOSP {@code LayerDrawable#setDrawableByLayerId}: replaces the layer
+     * identified by {@code id}, returning false when no layer carries it.
+     * Material's {@code MaterialCardViewHelper} swaps the checked-icon layer
+     * of its clickable-foreground stack through this.
+     */
+    public boolean setDrawableByLayerId(int id, Drawable drawable) {
+        int index = findIndexByLayerId(id);
+        if (index < 0) {
+            return false;
+        }
+        setDrawable(index, drawable);
+        return true;
     }
 
     public void setLayerInset(int index, int left, int top, int right,

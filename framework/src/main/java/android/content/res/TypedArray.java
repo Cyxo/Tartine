@@ -76,13 +76,30 @@ public class TypedArray implements AutoCloseable {
         return mPresent.length;
     }
 
-    /** AOSP hasValue: the attribute resolved anywhere in the lookup chain. */
+    /**
+     * AOSP {@code TypedArray#hasValue}: true when the attribute carries a
+     * value whose type is not {@code TYPE_NULL}. An explicit {@code @empty}
+     * compiles to {@code TYPE_NULL}/{@code DATA_NULL_EMPTY}, so it is
+     * <em>present</em> but has no value; callers that must tell "explicitly
+     * emptied" apart from "unset" use {@link #hasValueOrEmpty}. Material's
+     * {@code MaterialButtonHelper} relies on exactly this distinction: its
+     * style sets {@code android:background="@empty"} to signal "let me own the
+     * background", which must not read as an app-supplied background.
+     */
     public boolean hasValue(int at) {
-        return valueAt(at) != null;
+        ResValue value = valueAt(at);
+        return value != null && value.type != TypedValue.TYPE_NULL;
     }
 
+    /**
+     * AOSP {@code TypedArray#hasValueOrEmpty}: like {@link #hasValue} but also
+     * true for an explicit {@code @empty} ({@code TYPE_NULL} with
+     * {@code DATA_NULL_EMPTY}).
+     */
     public boolean hasValueOrEmpty(int at) {
-        return valueAt(at) != null;
+        ResValue value = valueAt(at);
+        return value != null && (value.type != TypedValue.TYPE_NULL
+                || value.data == TypedValue.DATA_NULL_EMPTY);
     }
 
     public int getType(int at) {
@@ -227,6 +244,11 @@ public class TypedArray implements AutoCloseable {
                 && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
             return value.data;
         }
+        if (value.type == TypedValue.TYPE_ATTRIBUTE && mResources != null
+                && mTheme != null) {
+            return ColorStateList.resolveThemeColor(mResources, mTheme,
+                    value.data);
+        }
         if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
             return mResources.getColor(value.data, mTheme);
         }
@@ -250,6 +272,11 @@ public class TypedArray implements AutoCloseable {
         ResValue value = valueAt(at);
         if (value == null) {
             return null;
+        }
+        if (value.type == TypedValue.TYPE_ATTRIBUTE && mResources != null
+                && mTheme != null) {
+            return ColorStateList.valueOf(ColorStateList.resolveThemeColor(
+                    mResources, mTheme, value.data));
         }
         if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
             return mResources.getColorStateList(value.data, mTheme);

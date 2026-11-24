@@ -18,6 +18,7 @@ import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
 import tartine.fw.ResValue;
 import tartine.fw.SystemColors;
+import tartine.fw.SystemDrawables;
 import tartine.fw.ThemeMode;
 
     public class Resources {
@@ -213,9 +214,13 @@ import tartine.fw.ThemeMode;
         ResValue value = hostValue(arg0);
         if (value == null) {
             if (isSystemResource(arg0)) {
-                // Framework assets are not bundled (bitmap rendering is a
-                // documented boundary); AndroidX tolerates a null drawable
-                // from a referenced system icon, so skip it visibly.
+                // Platform drawables have no compiled table in the shell; the
+                // AOSP path-data baseline fills the ids the supported widget
+                // set references. Anything absent keeps the visible warning.
+                Drawable system = SystemDrawables.get(this, arg0);
+                if (system != null) {
+                    return system;
+                }
                 android.util.Log.w(Resources.class.getName(),
                         "framework drawable unavailable"
                         + " (bitmap boundary): 0x"
@@ -769,25 +774,27 @@ import tartine.fw.ThemeMode;
         /**
          * AOSP {@code Theme.obtainStyledAttributes}: resolve each requested
          * attribute from the element's own attributes first, then through the
-         * order of styles (theme, {@code defStyleAttr}, {@code defStyleRes},
-         * element {@code style}), then follow {@code ?attr} indirection.
+         * low-to-high style order (theme, {@code defStyleRes},
+         * {@code defStyleAttr}, element {@code style}), then follow
+         * {@code ?attr} indirection.
          */
         static TypedArray readAttributes(Resources resources, Resources.Theme theme,
                 AttributeSet set, int[] attrs, int defStyleAttr, int defStyleRes) {
             AppResourceHost host = AppResources.host();
             List<Integer> styles = new ArrayList<>();
+            if (theme != null) {
+                styles.addAll(theme.styles());
+            }
             if (defStyleRes != 0) {
                 styles.add(defStyleRes);
             }
             if (defStyleAttr != 0 && host != null) {
-                ResValue defStyle = host.attribute(defStyleAttr,
-                        theme == null ? new int[0] : theme.styleIds());
+                ResValue defStyle = theme == null
+                        ? host.attribute(defStyleAttr, new int[0])
+                        : theme.resolveIndirection(defStyleAttr, 0);
                 if (defStyle != null && defStyle.type == TypedValue.TYPE_REFERENCE) {
                     styles.add(defStyle.data);
                 }
-            }
-            if (theme != null) {
-                styles.addAll(theme.styles());
             }
             if (set instanceof XmlResourceParserImpl) {
                 int elementStyle = ((XmlResourceParserImpl) set).getStyleAttribute();

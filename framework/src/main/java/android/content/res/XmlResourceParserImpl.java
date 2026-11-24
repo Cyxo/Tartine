@@ -97,7 +97,8 @@ final class XmlResourceParserImpl implements XmlResourceParser {
             XmlNode child = frame.node.children.get(frame.nextChild++);
             stack.push(new Frame(child));
             current = child;
-            depth--;
+            // A sibling shares the popped element's depth; only stepping up
+            // to the parent's END_TAG decreases it (below).
             eventType = START_TAG;
             return START_TAG;
         }
@@ -265,6 +266,22 @@ final class XmlResourceParserImpl implements XmlResourceParser {
     public int getAttributeResourceValue(int index, int defaultValue) {
         XmlNode.Attribute attr = attribute(index);
         return attr.type == 0x01 ? attr.data : defaultValue;
+    }
+
+    /**
+     * Raw {@code TypedValue} type tag of one attribute. {@link AttributeSet}
+     * cannot express this (its getters coerce), so sibling
+     * {@code android.content.res} readers use it to spot a
+     * {@code ?attr} reference ({@link android.util.TypedValue#TYPE_ATTRIBUTE})
+     * and resolve it against the theme.
+     */
+    int attributeValueType(int index) {
+        return attribute(index).type;
+    }
+
+    /** Raw {@code Res_value} data word of one attribute. */
+    int attributeValueData(int index) {
+        return attribute(index).data;
     }
 
     @Override

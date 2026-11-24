@@ -74,6 +74,36 @@ class XmlResourceParserImplTest {
     }
 
     @Test
+    void siblingsKeepTheirParentChildDepth() {
+        // A selector's items are siblings: AOSP reports each at the same
+        // depth as the element's children (the multi-item loop relies on it).
+        XmlNode first = new XmlNode(null, "item", List.of(), List.of());
+        XmlNode second = new XmlNode(null, "item", List.of(), List.of());
+        XmlNode root = new XmlNode(null, "selector", List.of(),
+                List.of(first, second));
+        host.putDocument(LAYOUT, root);
+
+        XmlResourceParser parser = new Context().getResources().getLayout(LAYOUT);
+
+        assertEquals(XmlPullParser.START_TAG, parser.next());
+        assertEquals(0, parser.getDepth());
+        assertEquals(XmlPullParser.START_TAG, parser.next());
+        assertEquals("item", parser.getName());
+        assertEquals(1, parser.getDepth());
+        assertEquals(XmlPullParser.END_TAG, parser.next());
+        assertEquals(1, parser.getDepth());
+        assertEquals(XmlPullParser.START_TAG, parser.next());
+        assertEquals("item", parser.getName());
+        assertEquals(1, parser.getDepth());
+        assertEquals(XmlPullParser.END_TAG, parser.next());
+        assertEquals(1, parser.getDepth());
+        assertEquals(XmlPullParser.END_TAG, parser.next());
+        assertEquals("selector", parser.getName());
+        assertEquals(0, parser.getDepth());
+        assertEquals(XmlPullParser.END_DOCUMENT, parser.next());
+    }
+
+    @Test
     void elementExposesAttributeNamesAndResourceIds() {
         XmlNode node = new XmlNode(null, "View", List.of(
                 new XmlNode.Attribute(null, "id", ATTR_ID,
