@@ -6,6 +6,8 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
 import tartine.gfx.GfxBackend;
+import tartine.gfx.GfxBlendMode;
+import tartine.gfx.GfxColorFilter;
 import tartine.gfx.GfxFont;
 import tartine.gfx.GfxFontMetrics;
 import tartine.gfx.GfxPaint;
@@ -391,7 +393,67 @@ import tartine.gfx.GfxTypeface;
                 break;
         }
         return new GfxPaint(mColor, (mFlags & ANTI_ALIAS_FLAG) != 0,
-                style, mStrokeWidth);
+                style, mStrokeWidth, tartineColorFilter());
+    }
+
+    /**
+     * Maps the paint's {@link ColorFilter} onto the seam's solid-color filter
+     * model. Only {@link PorterDuffColorFilter} carries a color/blend pair the
+     * seam can replay; other filter kinds (lighting, matrix, blend-mode) stay
+     * unsupported and drop to no filter, which the renderer treats as "leave
+     * source pixels unchanged" rather than painting them wrong.
+     */
+    private GfxColorFilter tartineColorFilter() {
+        if (!(mColorFilter instanceof PorterDuffColorFilter)) {
+            return null;
+        }
+        PorterDuffColorFilter filter = (PorterDuffColorFilter) mColorFilter;
+        return new GfxColorFilter(filter.tartineColor(),
+                tartineBlendMode(filter.tartineMode()));
+    }
+
+    private static GfxBlendMode tartineBlendMode(PorterDuff.Mode mode) {
+        if (mode == null) {
+            return GfxBlendMode.SRC_IN;
+        }
+        switch (mode) {
+            case ADD:
+                return GfxBlendMode.ADD;
+            case CLEAR:
+                return GfxBlendMode.CLEAR;
+            case DARKEN:
+                return GfxBlendMode.DARKEN;
+            case DST:
+                return GfxBlendMode.DST;
+            case DST_ATOP:
+                return GfxBlendMode.DST_ATOP;
+            case DST_IN:
+                return GfxBlendMode.DST_IN;
+            case DST_OUT:
+                return GfxBlendMode.DST_OUT;
+            case DST_OVER:
+                return GfxBlendMode.DST_OVER;
+            case LIGHTEN:
+                return GfxBlendMode.LIGHTEN;
+            case MULTIPLY:
+                return GfxBlendMode.MULTIPLY;
+            case OVERLAY:
+                return GfxBlendMode.OVERLAY;
+            case SCREEN:
+                return GfxBlendMode.SCREEN;
+            case SRC:
+                return GfxBlendMode.SRC;
+            case SRC_ATOP:
+                return GfxBlendMode.SRC_ATOP;
+            case SRC_OUT:
+                return GfxBlendMode.SRC_OUT;
+            case SRC_OVER:
+                return GfxBlendMode.SRC_OVER;
+            case XOR:
+                return GfxBlendMode.XOR;
+            default:
+                return GfxBlendMode.SRC_IN;
+        }
     }
 
     /**
@@ -574,19 +636,53 @@ import tartine.gfx.GfxTypeface;
     }
 
     public int getTextWidths(char[] arg0, int arg1, int arg2, float[] arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextWidths([CII[F)I");
+        if (arg0 == null) {
+            return 0;
+        }
+        return getTextWidths(new String(arg0, arg1, arg2), arg3);
     }
 
-    public int getTextWidths(CharSequence arg0, int arg1, int arg2, float[] arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextWidths(Ljava/lang/CharSequence;II[F)I");
+    /**
+     * AOSP {@code Paint.getTextWidths(CharSequence, int, int, float[])}:
+     * per-character advance widths, returning the number of slots filled.
+     *
+     * <p>Staging reduction: Skia hands back the shaped advances in one pass;
+     * the shell has no per-glyph API, so each code point is measured on its
+     * own. A surrogate pair's whole advance lands in its first slot with zero
+     * in the trailing slot (a device's split), and inter-character kerning is
+     * not folded in.
+     */
+    public int getTextWidths(CharSequence text, int start, int end,
+            float[] widths) {
+        if (text == null) {
+            return 0;
+        }
+        int scanned = 0;
+        for (int i = start; i < end;) {
+            int codePoint = Character.codePointAt(text, i);
+            int charCount = Math.min(Character.charCount(codePoint), end - i);
+            widths[scanned++] = tartineMeasureWholeText(
+                    text.subSequence(i, i + charCount).toString());
+            for (int j = 1; j < charCount; j++) {
+                widths[scanned++] = 0.0f;
+            }
+            i += charCount;
+        }
+        return scanned;
     }
 
     public int getTextWidths(String arg0, float[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextWidths(Ljava/lang/String;[F)I");
+        if (arg0 == null) {
+            return 0;
+        }
+        return getTextWidths(arg0, 0, arg0.length(), arg1);
     }
 
     public int getTextWidths(String arg0, int arg1, int arg2, float[] arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextWidths(Ljava/lang/String;II[F)I");
+        if (arg0 == null) {
+            return 0;
+        }
+        return getTextWidths((CharSequence) arg0, arg1, arg2, arg3);
     }
 
     public Typeface getTypeface() {

@@ -180,9 +180,12 @@ final class SkijaCanvas implements GfxCanvas {
             throw new IllegalArgumentException(
                     "Tartine: SkijaCanvas requires a SkijaFont");
         }
+        if (text.isEmpty()) {
+            return;
+        }
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
-            canvas.drawString(text, x, y,
-                    ((SkijaFont) font).font(), skijaPaint.paint());
+            canvas.drawTextLine(((SkijaFont) font).textLine(text), x, y,
+                    skijaPaint.paint());
         }
     }
 

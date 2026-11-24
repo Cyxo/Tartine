@@ -85,7 +85,9 @@ import tartine.gfx.GfxRect;
     }
 
     public boolean clipOutRect(RectF arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->clipOutRect(Landroid/graphics/RectF;)Z");
+        // AOSP Canvas.clipOutRect(RectF): subtract the rectangle from the clip.
+        return clipRect(arg0.left, arg0.top, arg0.right, arg0.bottom,
+                Region.Op.DIFFERENCE);
     }
 
     public boolean clipOutRect(float arg0, float arg1, float arg2, float arg3) {

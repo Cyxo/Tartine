@@ -24,6 +24,16 @@ public class PorterDuffColorFilter extends ColorFilter {
         this.mode = mode;
     }
 
+    /** The tint color this filter composites with. */
+    int tartineColor() {
+        return color;
+    }
+
+    /** The Porter-Duff operator this filter composites through. */
+    PorterDuff.Mode tartineMode() {
+        return mode;
+    }
+
     /** AOSP: two filters are equal when color and mode match. */
     @Override
     public boolean equals(Object object) {

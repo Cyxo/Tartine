@@ -19,6 +19,12 @@ public class TextUtils {
     public static final int SAFE_STRING_FLAG_SINGLE_LINE = 2;
     public static final int SAFE_STRING_FLAG_TRIM = 1;
 
+    /** AOSP {@code TextUtils.ELLIPSIS_FILLER}: zero-width no-break space. */
+    private static final char ELLIPSIS_FILLER = '\uFEFF';
+
+    /** AOSP {@code TextUtils.ELLIPSIS_NORMAL}: horizontal ellipsis. */
+    private static final String ELLIPSIS_NORMAL = "\u2026";
+
     public static CharSequence commaEllipsize(CharSequence arg0, TextPaint arg1, float arg2, String arg3, String arg4) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/TextUtils;->commaEllipsize(Ljava/lang/CharSequence;Landroid/text/TextPaint;FLjava/lang/String;Ljava/lang/String;)Ljava/lang/CharSequence;");
     }
@@ -39,20 +45,174 @@ public class TextUtils {
         return builder.toString();
     }
 
-    public static void copySpansFrom(Spanned arg0, int arg1, int arg2, Class arg3, Spannable arg4, int arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/TextUtils;->copySpansFrom(Landroid/text/Spanned;IILjava/lang/Class;Landroid/text/Spannable;I)V");
+    /**
+     * AOSP {@code TextUtils.copySpansFrom}: re-targets every span of
+     * {@code kind} (clamped to the source range) onto {@code dest} at
+     * {@code destoff}. A null kind matches any span.
+     */
+    @SuppressWarnings("unchecked")
+    public static void copySpansFrom(Spanned source, int start, int end,
+            Class kind, Spannable dest, int destoff) {
+        if (kind == null) {
+            kind = Object.class;
+        }
+        Object[] spans = source.getSpans(start, end, kind);
+        for (Object span : spans) {
+            int spanStart = source.getSpanStart(span);
+            int spanEnd = source.getSpanEnd(span);
+            int spanFlags = source.getSpanFlags(span);
+            if (spanStart < start) {
+                spanStart = start;
+            }
+            if (spanEnd > end) {
+                spanEnd = end;
+            }
+            dest.setSpan(span, spanStart - start + destoff,
+                    spanEnd - start + destoff, spanFlags);
+        }
     }
 
     public static void dumpSpans(CharSequence arg0, Printer arg1, String arg2) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/TextUtils;->dumpSpans(Ljava/lang/CharSequence;Landroid/util/Printer;Ljava/lang/String;)V");
     }
 
-    public static CharSequence ellipsize(CharSequence arg0, TextPaint arg1, float arg2, TextUtils.TruncateAt arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/TextUtils;->ellipsize(Ljava/lang/CharSequence;Landroid/text/TextPaint;FLandroid/text/TextUtils$TruncateAt;)Ljava/lang/CharSequence;");
+    /**
+     * AOSP {@code TextUtils.ellipsize(CharSequence, TextPaint, float,
+     * TruncateAt)}: the convenience overload that keeps the original length
+     * and reports no ellipsized range.
+     */
+    public static CharSequence ellipsize(CharSequence arg0, TextPaint arg1,
+            float arg2, TextUtils.TruncateAt arg3) {
+        return ellipsize(arg0, arg1, arg2, arg3, false, null);
     }
 
-    public static CharSequence ellipsize(CharSequence arg0, TextPaint arg1, float arg2, TextUtils.TruncateAt arg3, boolean arg4, TextUtils.EllipsizeCallback arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/TextUtils;->ellipsize(Ljava/lang/CharSequence;Landroid/text/TextPaint;FLandroid/text/TextUtils$TruncateAt;ZLandroid/text/TextUtils$EllipsizeCallback;)Ljava/lang/CharSequence;");
+    /**
+     * AOSP {@code TextUtils.ellipsize}: returns {@code text} unchanged when it
+     * fits within {@code avail}, otherwise a copy carrying the ellipsis at the
+     * requested edge ({@code MIDDLE}/{@code MARQUEE} split the remaining width
+     * in half). With {@code preserveLength} the removed range becomes
+     * zero-width fillers instead of shrinking the string, and a callback
+     * receives the half-open removed range.
+     *
+     * <p>Staging reductions: the measured-paragraph machinery is replaced by
+     * {@link android.graphics.Paint#measureText} plus per-character advances
+     * ({@code android.graphics.Paint#getTextWidths}); {@code END_SMALL} is
+     * absent from this build's {@code TruncateAt}, so every truncation uses
+     * the horizontal ellipsis; text direction is the caller's paint order
+     * rather than a direction heuristic; and a spanned input round-trips
+     * through {@link SpannableStringBuilder} (this shell's spans carry no
+     * ranges yet).
+     */
+    public static CharSequence ellipsize(CharSequence text, TextPaint paint,
+            float avail, TextUtils.TruncateAt where, boolean preserveLength,
+            TextUtils.EllipsizeCallback callback) {
+        int len = text.length();
+        float width = paint.measureText(text, 0, len);
+        if (width <= avail) {
+            if (callback != null) {
+                callback.ellipsized(0, 0);
+            }
+            return text;
+        }
+
+        float ellipsisWidth = paint.measureText(ELLIPSIS_NORMAL);
+        avail -= ellipsisWidth;
+
+        int left = 0;
+        int right = len;
+        if (avail < 0) {
+            // the ellipsis alone wants more than the whole width: drop it all
+        } else if (where == TruncateAt.START) {
+            right = len - breakText(paint, text, len, false, avail);
+        } else if (where == TruncateAt.END) {
+            left = breakText(paint, text, len, true, avail);
+        } else {
+            right = len - breakText(paint, text, len, false, avail / 2);
+            avail -= paint.measureText(text, right, len);
+            left = breakText(paint, text, right, true, avail);
+        }
+
+        if (callback != null) {
+            callback.ellipsized(left, right);
+        }
+
+        final int removed = right - left;
+        final int remaining = len - removed;
+        if (preserveLength) {
+            char[] buf = new char[len];
+            getChars(text, 0, len, buf, 0);
+            if (remaining > 0 && removed >= ELLIPSIS_NORMAL.length()) {
+                ELLIPSIS_NORMAL.getChars(0, ELLIPSIS_NORMAL.length(), buf, left);
+                left += ELLIPSIS_NORMAL.length();
+            }
+            for (int i = left; i < right; i++) {
+                buf[i] = ELLIPSIS_FILLER;
+            }
+            String s = new String(buf, 0, len);
+            if (!(text instanceof Spanned)) {
+                return s;
+            }
+            SpannableString ss = new SpannableString(s);
+            copySpansFrom((Spanned) text, 0, len, Object.class, ss, 0);
+            return ss;
+        }
+
+        if (remaining == 0) {
+            return "";
+        }
+
+        if (text instanceof Spanned) {
+            SpannableStringBuilder ssb = new SpannableStringBuilder();
+            ssb.append(text, 0, left);
+            ssb.append(ELLIPSIS_NORMAL);
+            ssb.append(text, right, len);
+            return ssb;
+        }
+        StringBuilder sb = new StringBuilder(remaining + ELLIPSIS_NORMAL.length());
+        sb.append(text, 0, left);
+        sb.append(ELLIPSIS_NORMAL);
+        sb.append(text, right, len);
+        return sb.toString();
+    }
+
+    /**
+     * AOSP {@code MeasuredParagraph.breakText}: how many characters fit inside
+     * {@code width}, counted from the start ({@code forwards}) or the end. The
+     * forward scan backs off trailing spaces; the backward scan extends over
+     * spaces and zero-advance characters, matching a device's line-break
+     * trimming.
+     */
+    private static int breakText(TextPaint paint, CharSequence text, int limit,
+            boolean forwards, float width) {
+        float[] widths = new float[limit];
+        paint.getTextWidths(text, 0, limit, widths);
+        if (forwards) {
+            int i = 0;
+            while (i < limit) {
+                width -= widths[i];
+                if (width < 0.0f) {
+                    break;
+                }
+                i++;
+            }
+            while (i > 0 && text.charAt(i - 1) == ' ') {
+                i--;
+            }
+            return i;
+        }
+        int i = limit - 1;
+        while (i >= 0) {
+            width -= widths[i];
+            if (width < 0.0f) {
+                break;
+            }
+            i--;
+        }
+        while (i < limit - 1
+                && (text.charAt(i + 1) == ' ' || widths[i + 1] == 0.0f)) {
+            i++;
+        }
+        return limit - i - 1;
     }
 
     /** AOSP {@code TextUtils.equals}: identity, then content equality. */

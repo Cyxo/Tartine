@@ -3,7 +3,11 @@ package tartine.gfx.skija;
 import io.github.humbleui.skija.Font;
 import io.github.humbleui.skija.FontEdging;
 import io.github.humbleui.skija.FontMetrics;
+import io.github.humbleui.skija.FontMgr;
+import io.github.humbleui.skija.TextBlob;
+import io.github.humbleui.skija.TextLine;
 import io.github.humbleui.skija.Typeface;
+import io.github.humbleui.skija.shaper.Shaper;
 import tartine.gfx.GfxFont;
 import tartine.gfx.GfxFontMetrics;
 import tartine.gfx.GfxRect;
@@ -12,15 +16,17 @@ import tartine.gfx.GfxRect;
  * Skija font: owns one native {@link Font} for a fixed typeface and size and
  * releases it on {@link #close()}. The framework's Paint caches this object,
  * so repeated measurements reuse the native font instead of allocating a new
- * one per call.
+ * one per call. Text is shaped with HarfBuzz and the host font manager, which
+ * supplies native emoji fallback without replacing the primary text face.
  */
 final class SkijaFont implements GfxFont {
 
     private final Font font;
-    private final boolean subpixel;
+    private final Shaper shaper;
+    private String cachedText;
+    private TextLine cachedLine;
 
     SkijaFont(Typeface typeface, float size, boolean subpixel) {
-        this.subpixel = subpixel;
         font = new Font(typeface, size);
         // AOSP stores SUBPIXEL_TEXT_FLAG in the native SkFont and uses it for
         // both positioning and the edging fallback; mirror it here so the
@@ -28,10 +34,24 @@ final class SkijaFont implements GfxFont {
         font.setSubpixel(subpixel);
         font.setEdging(subpixel ? FontEdging.SUBPIXEL_ANTI_ALIAS
                 : FontEdging.ANTI_ALIAS);
+        shaper = Shaper.makeShapeDontWrapOrReorder(FontMgr.getDefault());
     }
 
-    Font font() {
-        return font;
+    /**
+     * Shapes one unwrapped line, retaining the latest result for the usual
+     * measure-then-draw sequence. The host font manager resolves whole
+     * grapheme clusters, including emoji sequences, before HarfBuzz shaping.
+     */
+    TextLine textLine(String text) {
+        if (!text.equals(cachedText)) {
+            TextLine shaped = shaper.shapeLine(text, font);
+            if (cachedLine != null) {
+                cachedLine.close();
+            }
+            cachedText = text;
+            cachedLine = shaped;
+        }
+        return cachedLine;
     }
 
     @Override
@@ -43,30 +63,28 @@ final class SkijaFont implements GfxFont {
 
     @Override
     public float measureTextWidth(String text) {
-        if (subpixel) {
-            return font.measureTextWidth(text);
-        }
-        // Subpixel positioning off: AOSP (Minikin) rounds each glyph advance
-        // to an integer before summing, so measureText("ab") is
-        // round(w(a)) + round(w(b)), not round(w(a) + w(b)). Skia's
-        // setSubpixel(false) does not change measureTextWidth, so round the
-        // shaped advances explicitly.
-        short[] glyphs = font.getStringGlyphs(text);
-        float[] widths = font.getWidths(glyphs);
-        float total = 0.0f;
-        for (float width : widths) {
-            total += Math.round(width);
-        }
-        return total;
+        return text.isEmpty() ? 0.0f : textLine(text).getWidth();
     }
 
     @Override
     public GfxRect measureText(String text) {
-        return SkijaMappings.rect(font.measureText(text));
+        if (text.isEmpty()) {
+            return GfxRect.empty();
+        }
+        try (TextBlob blob = textLine(text).getTextBlob()) {
+            return blob == null ? GfxRect.empty()
+                    : SkijaMappings.rect(blob.getTightBounds());
+        }
     }
 
     @Override
     public void close() {
+        if (cachedLine != null) {
+            cachedLine.close();
+            cachedLine = null;
+            cachedText = null;
+        }
+        shaper.close();
         font.close();
     }
 }

@@ -1,5 +1,6 @@
 package tartine.gfx.skija;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -7,7 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.humbleui.skija.Font;
+import io.github.humbleui.skija.FontEdging;
 import io.github.humbleui.skija.FontMgr;
+import io.github.humbleui.skija.FontStyle;
+import io.github.humbleui.skija.Paint;
+import io.github.humbleui.skija.Surface;
+import io.github.humbleui.skija.TextBlob;
+import io.github.humbleui.skija.TextLine;
+import io.github.humbleui.skija.Typeface;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -16,6 +25,7 @@ import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import tartine.gfx.GfxFont;
+import tartine.gfx.GfxPaint;
 import tartine.gfx.GfxTypeface;
 
 /**
@@ -29,6 +39,11 @@ import tartine.gfx.GfxTypeface;
  * fail the build.
  */
 class SkijaBackendTest {
+
+    private static final int SURFACE_WIDTH = 192;
+    private static final int SURFACE_HEIGHT = 96;
+    private static final int BLACK = 0xFF000000;
+    private static final int WHITE = 0xFFFFFFFF;
 
     /**
      * Skips the class when the Skija native font/GL stack is unavailable.
@@ -116,6 +131,70 @@ class SkijaBackendTest {
         } finally {
             subpixel.close();
             integerAdvances.close();
+        }
+    }
+
+    @Test
+    void emojiUsesHostFallbackForMeasurementAndDrawing() {
+        String text = "A😀B";
+        try (Typeface emoji = FontMgr.getDefault().matchFamilyStyleCharacter(
+                null, FontStyle.NORMAL, null, 0x1F600)) {
+            assumeTrue(emoji != null,
+                    "No host font provides the emoji test character");
+        }
+
+        SkijaBackend backend = new SkijaBackend();
+        SkijaTypeface primaryTypeface = assertInstanceOf(SkijaTypeface.class,
+                backend.defaultTypeface(new String[] {
+                        "Tartine No Such Family"}));
+        try (SkijaFont actual = (SkijaFont) backend.newFont(
+                primaryTypeface, 48f, false);
+                Font primary = new Font(primaryTypeface.typeface(), 48f)) {
+            primary.setSubpixel(false);
+            primary.setEdging(FontEdging.ANTI_ALIAS);
+            try (TextLine expected = TextLine.make(text, primary)) {
+                short[] glyphs = expected.getGlyphs();
+                assertTrue(glyphs.length > 0);
+                for (short glyph : glyphs) {
+                    assertTrue(glyph != 0,
+                            "host shaping left a missing glyph in " + text);
+                }
+                assertEquals(expected.getWidth(),
+                        actual.measureTextWidth(text), 0.0f);
+                try (TextBlob blob = expected.getTextBlob()) {
+                    assertNotNull(blob);
+                    assertEquals(SkijaMappings.rect(blob.getTightBounds()),
+                            actual.measureText(text));
+                }
+                assertArrayEquals(drawDirect(expected),
+                        drawThroughSeam(actual, text),
+                        "drawText must use the same host-fallback glyphs "
+                                + "and positions as measurement");
+            }
+        }
+    }
+
+    private static int[] drawDirect(TextLine line) {
+        Surface raw = Surface.makeRasterN32Premul(
+                SURFACE_WIDTH, SURFACE_HEIGHT);
+        try (SkijaSurface surface = new SkijaSurface(raw);
+                Paint paint = new Paint()) {
+            paint.setColor(WHITE);
+            paint.setAntiAlias(true);
+            raw.getCanvas().drawColor(BLACK);
+            raw.getCanvas().drawTextLine(line, 8f, 64f, paint);
+            return surface.readPixels();
+        }
+    }
+
+    private static int[] drawThroughSeam(SkijaFont font, String text) {
+        SkijaBackend backend = new SkijaBackend();
+        try (SkijaSurface surface = (SkijaSurface) backend.createSurface(
+                SURFACE_WIDTH, SURFACE_HEIGHT)) {
+            surface.getCanvas().drawColor(BLACK);
+            surface.getCanvas().drawText(text, 8f, 64f, font,
+                    new GfxPaint(WHITE, true, null, 0.0f));
+            return surface.readPixels();
         }
     }
 

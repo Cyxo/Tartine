@@ -73,6 +73,17 @@ class CanvasGfxTest {
     }
 
     @Test
+    void clipOutRectUsesDifferenceAndReportsTheRemainingClip() {
+        Canvas canvas = canvas(100, 100);
+
+        assertFalse(canvas.clipOutRect(new RectF(0, 0, 100, 100)));
+
+        assertTrue(canvas.getClipBounds().isEmpty());
+        assertTrue(backend.calls.contains(
+                "clipRect(0.0,0.0,100.0,100.0,DIFFERENCE)=false"));
+    }
+
+    @Test
     void saveRestoreTracksTheSaveCountAndForwards() {
         Canvas canvas = canvas(100, 100);
 
@@ -121,7 +132,22 @@ class CanvasGfxTest {
 
         assertTrue(backend.calls.contains(
                 "drawRect(1.0,2.0,3.0,4.0,GfxPaint[color=0xff336699,"
-                        + " antiAlias=true, style=STROKE, strokeWidth=3.0])"));
+                        + " antiAlias=true, style=STROKE, strokeWidth=3.0,"
+                        + " colorFilter=null])"));
+    }
+
+    @Test
+    void colorFilterRidesThePaintSnapshot() {
+        Canvas canvas = canvas(100, 100);
+        Paint paint = new Paint(0);
+        paint.setColor(0xFF000000);
+        paint.setColorFilter(new PorterDuffColorFilter(0xFF6750A4,
+                PorterDuff.Mode.SRC_IN));
+
+        canvas.drawRect(0, 0, 10, 10, paint);
+
+        assertTrue(backend.calls.stream().anyMatch(call -> call.contains(
+                "colorFilter=GfxColorFilter[color=0xff6750a4, mode=SRC_IN]")));
     }
 
     @Test
@@ -135,7 +161,7 @@ class CanvasGfxTest {
         assertTrue(backend.calls.contains(
                 "drawText(abc,1.0,2.0,FakeFont[size=14.0],"
                         + "GfxPaint[color=0xff000000, antiAlias=false,"
-                        + " style=FILL, strokeWidth=0.0])"));
+                        + " style=FILL, strokeWidth=0.0, colorFilter=null])"));
         assertEquals(1, backend.fonts.size());
         assertFalse(backend.fonts.get(0).isClosed());
 
@@ -206,6 +232,34 @@ class CanvasGfxTest {
         assertEquals(12.0f, paint.measureText("xab\nc", 1, 4));
         assertEquals(12.0f, paint.measureText(
                 new char[] {'a', '\n', 'b'}, 0, 3));
+    }
+
+    @Test
+    void getTextWidthsReportsPerCharacterAdvances() {
+        Paint paint = new Paint(0);
+        paint.setTextSize(14.0f);
+        float[] widths = new float[4];
+
+        assertEquals(3, paint.getTextWidths("abc", widths));
+        assertEquals(6.0f, widths[0]);
+        assertEquals(6.0f, widths[1]);
+        assertEquals(6.0f, widths[2]);
+        assertEquals(2, paint.getTextWidths("ab", 0, 2, widths));
+    }
+
+    @Test
+    void getTextWidthsSplitsSurrogatePairs() {
+        Paint paint = new Paint(0);
+        paint.setTextSize(14.0f);
+        float[] widths = new float[2];
+
+        // One supplementary code point: the whole advance sits in the first
+        // UTF-16 slot and the trailing half reads zero (AOSP's split).
+        String emoji = new String(Character.toChars(0x1F600));
+        assertEquals(2, emoji.length());
+        assertEquals(2, paint.getTextWidths(emoji, widths));
+        assertEquals(12.0f, widths[0]);
+        assertEquals(0.0f, widths[1]);
     }
 
     @Test
