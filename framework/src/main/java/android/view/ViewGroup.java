@@ -169,6 +169,9 @@ import java.util.function.Consumer;
     private List<View> mChildren =
             new ArrayList<View>();
 
+    /** AOSP ViewGroup.mFocused: the direct child owning the focused branch. */
+    private View mFocused;
+
     /** AOSP FLAG_ADD_STATES_FROM_CHILDREN, as a plain boolean. */
     private boolean mAddStatesFromChildren;
 
@@ -221,6 +224,9 @@ import java.util.function.Consumer;
         if (mAttachInfo != null) {
             arg0.dispatchAttachedToWindow(mAttachInfo,
                     mAttachInfo.mWindowVisibility);
+        }
+        if (arg0.hasFocus()) {
+            requestChildFocus(arg0, arg0.findFocus());
         }
         return true;
     }
@@ -308,6 +314,9 @@ import java.util.function.Consumer;
             child.dispatchAttachedToWindow(mAttachInfo,
                     mAttachInfo.mWindowVisibility);
         }
+        if (child.hasFocus()) {
+            requestChildFocus(child, child.findFocus());
+        }
     }
 
     public void bringChildToFront(View arg0) {
@@ -367,7 +376,10 @@ import java.util.function.Consumer;
     }
 
     public void clearChildFocus(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->clearChildFocus(Landroid/view/View;)V");
+        mFocused = null;
+        if (mParent != null) {
+            mParent.clearChildFocus(this);
+        }
     }
 
     public void clearDisappearingChildren() {
@@ -375,11 +387,31 @@ import java.util.function.Consumer;
     }
 
     public void clearFocus() {
-        View focused = getFocusedChild();
-        if (focused != null) {
+        if (mFocused == null) {
+            super.clearFocus();
+        } else {
+            View focused = mFocused;
+            mFocused = null;
             focused.clearFocus();
         }
-        super.clearFocus();
+    }
+
+    @Override
+    void unFocus(View focused) {
+        if (mFocused == null) {
+            super.unFocus(focused);
+        } else {
+            mFocused.unFocus(focused);
+            mFocused = null;
+        }
+    }
+
+    /** AOSP final-removal focus cleanup; temporary detach keeps this branch. */
+    private void clearFocusOnRemoval(View child) {
+        if (mFocused == child) {
+            child.unFocus(null);
+            clearChildFocus(child);
+        }
     }
 
     protected void debug(int arg0) {
@@ -899,14 +931,7 @@ import java.util.function.Consumer;
         if (isFocused()) {
             return this;
         }
-        final List<View> children = mChildren;
-        for (int i = 0; i < children.size(); i++) {
-            View focused = children.get(i).findFocus();
-            if (focused != null) {
-                return focused;
-            }
-        }
-        return null;
+        return mFocused == null ? null : mFocused.findFocus();
     }
 
     public OnBackInvokedDispatcher findOnBackInvokedDispatcherForChild(
@@ -1061,14 +1086,7 @@ import java.util.function.Consumer;
     }
 
     public View getFocusedChild() {
-        final List<View> children = mChildren;
-        for (int i = 0; i < children.size(); i++) {
-            View child = children.get(i);
-            if (child.findFocus() != null) {
-                return child;
-            }
-        }
-        return null;
+        return mFocused;
     }
 
     public LayoutAnimationController getLayoutAnimation() {
@@ -1130,20 +1148,8 @@ import java.util.function.Consumer;
 
     public boolean hasFocus() {
         // AOSP ViewGroup.hasFocus: this group counts as focused while its
-        // own focus bit is set or a descendant holds focus (Material's
-        // TextInputLayout keys its focused outline off this). The shell
-        // tracks focus per view instead of a cached focused child, so the
-        // descendant answer walks the children.
-        if (super.hasFocus()) {
-            return true;
-        }
-        final List<View> children = mChildren;
-        for (int i = 0; i < children.size(); i++) {
-            if (children.get(i).hasFocus()) {
-                return true;
-            }
-        }
-        return false;
+        // own focus bit is set or its cached focused-child branch is present.
+        return super.hasFocus() || mFocused != null;
     }
 
     @Override
@@ -1456,6 +1462,7 @@ import java.util.function.Consumer;
     public void removeAllViewsInLayout() {
         for (Object child : new ArrayList<>(mChildren)) {
             if (child instanceof View view) {
+                clearFocusOnRemoval(view);
                 if (view.mAttachInfo != null) {
                     view.dispatchDetachedFromWindow();
                 }
@@ -1473,6 +1480,7 @@ import java.util.function.Consumer;
      * and PFLAG_DRAWN legs are unmodelled machinery here.
      */
     protected void removeDetachedView(View child, boolean animate) {
+        clearFocusOnRemoval(child);
         child.mParent = null;
         child.mAttachInfo = null;
         child.mLeft = 0;
@@ -1500,6 +1508,7 @@ import java.util.function.Consumer;
             return;
         }
         if (mChildren.remove(arg0)) {
+            clearFocusOnRemoval(arg0);
             if (arg0.mAttachInfo != null) {
                 arg0.dispatchDetachedFromWindow();
             }
@@ -1518,7 +1527,21 @@ import java.util.function.Consumer;
     }
 
     public void requestChildFocus(View arg0, View arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->requestChildFocus(Landroid/view/View;Landroid/view/View;)V");
+        if (getDescendantFocusability() == FOCUS_BLOCK_DESCENDANTS) {
+            return;
+        }
+        // AOSP requestChildFocus: a child claim replaces both this group's
+        // own focus and the previously focused child branch, then propagates.
+        super.unFocus(arg1);
+        if (mFocused != arg0) {
+            if (mFocused != null) {
+                mFocused.unFocus(arg1);
+            }
+            mFocused = arg0;
+        }
+        if (mParent != null) {
+            mParent.requestChildFocus(this, arg1);
+        }
     }
 
     public boolean requestChildRectangleOnScreen(View arg0, Rect arg1, boolean arg2) {

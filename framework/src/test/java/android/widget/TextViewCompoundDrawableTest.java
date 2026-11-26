@@ -113,7 +113,7 @@ class TextViewCompoundDrawableTest {
         List<String> ops = draw(view, 40, 40);
 
         assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
-                && op.contains("color=0xff1d1b20")), ops::toString);
+                && op.contains("color=0x991d1b20")), ops::toString);
     }
 
     @Test
@@ -129,11 +129,11 @@ class TextViewCompoundDrawableTest {
         view.layout(0, 0, 40, 40);
 
         assertArrayEquals(view.getDrawableState(), icon.getState());
-        assertFillColor(view, 0xFFFFFFFF);
+        assertFillColor(view, 0x99FFFFFF);
         view.setPressed(true);
-        assertFillColor(view, 0xFFFFFFFF);
+        assertFillColor(view, 0x99FFFFFF);
         view.setEnabled(false);
-        assertFillColor(view, 0x611D1B20);
+        assertFillColor(view, 0x3A1D1B20);
     }
 
     private void assertFillColor(TextView view, int color) {

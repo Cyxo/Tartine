@@ -23,7 +23,8 @@ public final class SystemDrawables {
     private static final int IC_MENU_SHARE = 0x01080052;
 
     private static final int ICON_DP = 24;
-    private static final int ICON_FILL = 0xFFFFFFFF;
+    // The legacy AOSP bitmap artwork is white at 60% alpha (153/255).
+    private static final int ICON_FILL = 0x99FFFFFF;
 
     // Material Design "delete" (action/delete/24px.svg).
     private static final String DELETE_PATH =

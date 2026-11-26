@@ -167,6 +167,32 @@ class LinearLayoutTest {
     }
 
     @Test
+    void repeatedMeasureDoesNotGrowZeroWidthWeightedChildren() {
+        LinearLayout layout = horizontal();
+        layout.setPadding(10, 6, 10, 6);
+        FixedView clear = new FixedView(40, 50);
+        FixedView export = new FixedView(40, 50);
+        addWeighted(layout, clear, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addWeighted(layout, export, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        for (int pass = 0; pass < 3; pass++) {
+            layout.requestLayout();
+            layout.measure(exactly(300), atMost(1000));
+            layout.layout(0, 0, layout.getMeasuredWidth(),
+                    layout.getMeasuredHeight());
+
+            assertEquals(140, clear.getMeasuredWidth(),
+                    "a deferred child's previous width is not new content");
+            assertEquals(140, export.getMeasuredWidth());
+            assertEquals(10, clear.getLeft());
+            assertEquals(150, export.getLeft());
+            assertEquals(290, export.getRight());
+        }
+    }
+
+    @Test
     void repeatedMeasureDoesNotGrowZeroHeightWeightedChildren() {
         LinearLayout layout = vertical();
         FixedView list = new FixedView(10, 10);

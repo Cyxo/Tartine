@@ -299,7 +299,13 @@ public class LinearLayout extends ViewGroup {
                 final int share = (int) (remaining * lp.weight / totalWeight);
                 final boolean useExcessSpace = lp.width == 0 && lp.weight > 0;
                 final int oldWidth = child.getMeasuredWidth();
-                remeasureWidth(child, heightMeasureSpec, lp, oldWidth + share);
+                // A deferred 0dp child was not measured in the first pass.
+                // Its previous width belongs to an older traversal, not to
+                // this pass's content, so assigning the share must not add it.
+                final int childWidth = useExcessSpace
+                        && widthMode == MeasureSpec.MODE_EXACTLY
+                        ? share : oldWidth + share;
+                remeasureWidth(child, heightMeasureSpec, lp, childWidth);
                 // AOSP measureHorizontal: children deferred to the weight
                 // pass only get their real height here, so the parent's
                 // cross-axis size and baseline are collected after it.

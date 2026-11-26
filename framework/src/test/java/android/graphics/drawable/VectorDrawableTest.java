@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.graphics.Canvas;
@@ -79,6 +80,23 @@ class VectorDrawableTest {
         assertTrue(draw.contains("13.41, 12.0],fill=WINDING"));
         assertTrue(draw.contains("color=0x80ffffff"));
         assertEquals("restore", ops.get(4));
+    }
+
+    @Test
+    void tintMultipliesRatherThanReplacesArtworkAlpha() {
+        VectorDrawable drawable = VectorDrawable.fromPathData(24, 24, 24, 24,
+                0x99FFFFFF, "M0,0L24,0L24,24L0,24z");
+        drawable.setBounds(0, 0, 24, 24);
+        drawable.setTintList(ColorStateList.valueOf(0x806750A4));
+        backend.createSurface(24, 24);
+        Canvas canvas = Canvas.tartineCreate(backend.lastSurface.getCanvas());
+
+        drawable.draw(canvas);
+
+        List<String> ops = ((RecordingBackend.FakeCanvas)
+                backend.lastSurface.getCanvas()).ops();
+        assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
+                && op.contains("color=0x4d6750a4")), ops::toString);
     }
 
     @Test

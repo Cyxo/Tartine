@@ -125,16 +125,6 @@ import java.util.List;
         if (bottom <= 0) bottom = size / 4;
 
         String body = this.text == null ? "" : this.text.toString();
-        if (body.isEmpty()) {
-            this.height = 0;
-            this.lineStarts = new int[0];
-            this.lineTextEnds = new int[0];
-            this.lineEnds = new int[0];
-            this.lineTops = new int[0];
-            this.lineDescents = new int[0];
-            this.lineExtras = new int[0];
-            return;
-        }
 
         // Paragraph splitting plus greedy width wrapping. Each entry is
         // {lineStart, visibleTextEnd, lineEnd}: visibleTextEnd drops trailing

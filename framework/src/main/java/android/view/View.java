@@ -550,8 +550,16 @@ import java.util.function.Consumer;
     }
 
     public void clearFocus() {
+        clearFocusInternal(true);
+    }
+
+    /** AOSP clearFocusInternal's tree-side effects, without root refocus. */
+    private void clearFocusInternal(boolean propagate) {
         if (mFocused) {
             mFocused = false;
+            if (propagate && mParent != null) {
+                mParent.clearChildFocus(this);
+            }
             if (mOnFocusChangeListener != null) {
                 mOnFocusChangeListener.onFocusChange(this, false);
             }
@@ -559,6 +567,15 @@ import java.util.function.Consumer;
             refreshDrawableState();
             invalidate();
         }
+    }
+
+    /**
+     * AOSP View.unFocus: clear this branch for a new focus owner without
+     * propagating a second clearChildFocus walk. The requesting parent updates
+     * its focused-child pointer itself.
+     */
+    void unFocus(View focused) {
+        clearFocusInternal(false);
     }
 
     public void clearPendingCredentialRequest() {
@@ -2710,6 +2727,8 @@ import java.util.function.Consumer;
     private boolean mPressed;
     private boolean mSelected;
     private int mFocusable;
+    /** AOSP FOCUSABLE_IN_TOUCH_MODE, independent of plain focusability. */
+    private boolean mFocusableInTouchMode;
     /** AOSP View.DUPLICATE_PARENT_STATE (0x00400000), as a plain boolean. */
     private boolean mDuplicateParentState;
     /** AOSP PFLAG2_ACCESSIBILITY_LIVE_REGION_*, as a plain int. */
@@ -2826,7 +2845,7 @@ import java.util.function.Consumer;
     }
 
     public final boolean isFocusableInTouchMode() {
-        return mFocusable == FOCUSABLE;
+        return mFocusableInTouchMode;
     }
 
     public boolean isFocused() {
@@ -3563,7 +3582,13 @@ import java.util.function.Consumer;
         if (action == MotionEvent.ACTION_UP) {
             if (mPressed) {
                 setPressed(false);
-                if (mClickable) {
+                // AOSP View.onTouchEvent ACTION_UP: the tap that takes touch
+                // focus does not also perform the view's click action.
+                boolean focusTaken = false;
+                if (isFocusable() && isFocusableInTouchMode() && !isFocused()) {
+                    focusTaken = requestFocus();
+                }
+                if (mClickable && !focusTaken) {
                     performClick();
                 }
                 return true;
@@ -3799,20 +3824,42 @@ import java.util.function.Consumer;
     }
 
     public boolean requestFocus(int arg0, Rect arg1) {
-        if (!isFocusable() || !mEnabled) {
+        if (!isFocusable() || !mEnabled
+                || hasAncestorThatBlocksDescendantFocus()) {
             return false;
         }
+        handleFocusGainInternal(arg0, arg1);
+        return true;
+    }
+
+    /** AOSP View.hasAncestorThatBlocksDescendantFocus. */
+    private boolean hasAncestorThatBlocksDescendantFocus() {
+        for (ViewParent parent = mParent; parent instanceof ViewGroup;
+                parent = parent.getParent()) {
+            ViewGroup group = (ViewGroup) parent;
+            if (group.getDescendantFocusability()
+                    == ViewGroup.FOCUS_BLOCK_DESCENDANTS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** AOSP handleFocusGainInternal: claim focus through the parent chain. */
+    void handleFocusGainInternal(int direction, Rect previouslyFocusedRect) {
         if (mFocused) {
-            return true;
+            return;
         }
         mFocused = true;
+        if (mParent != null) {
+            mParent.requestChildFocus(this, this);
+        }
         if (mOnFocusChangeListener != null) {
             mOnFocusChangeListener.onFocusChange(this, true);
         }
-        onFocusChanged(true, arg0, arg1);
+        onFocusChanged(true, direction, previouslyFocusedRect);
         refreshDrawableState();
         invalidate();
-        return true;
     }
 
     public final boolean requestFocusFromTouch() {
@@ -4241,9 +4288,13 @@ import java.util.function.Consumer;
 
     public void setFocusable(int focusable) {
         mFocusable = focusable;
+        if (focusable == NOT_FOCUSABLE) {
+            mFocusableInTouchMode = false;
+        }
     }
 
     public void setFocusableInTouchMode(boolean focusableInTouchMode) {
+        mFocusableInTouchMode = focusableInTouchMode;
         if (focusableInTouchMode) {
             mFocusable = FOCUSABLE;
         }
@@ -5050,7 +5101,9 @@ import java.util.function.Consumer;
             mVisibility = arg0;
             if (arg0 != VISIBLE) {
                 mPressed = false;
-                mFocused = false;
+                if (hasFocus()) {
+                    clearFocus();
+                }
             }
             requestLayout();
             invalidate();

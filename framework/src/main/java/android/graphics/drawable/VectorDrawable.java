@@ -103,15 +103,13 @@ public class VectorDrawable extends Drawable {
                 bounds.height() / mViewportHeight);
         ColorStateList tint = getTintList();
         for (VectorPath vector : mPaths) {
-            int fill = tint == null ? vector.fillColor
-                    : tint.getColorForState(getState(), vector.fillColor);
+            int fill = applyTint(tint, vector.fillColor);
             fill = withAlpha(fill, vector.fillAlpha);
             if ((fill >>> 24) != 0) {
                 mFillPaint.setColor(fill);
                 canvas.drawPath(vector.path, mFillPaint);
             }
-            int stroke = tint == null ? vector.strokeColor
-                    : tint.getColorForState(getState(), vector.strokeColor);
+            int stroke = applyTint(tint, vector.strokeColor);
             stroke = withAlpha(stroke, vector.strokeAlpha);
             if ((stroke >>> 24) != 0 && vector.strokeWidth > 0.0f) {
                 mStrokePaint.setColor(stroke);
@@ -120,6 +118,16 @@ public class VectorDrawable extends Drawable {
             }
         }
         canvas.restoreToCount(saveCount);
+    }
+
+    /** Applies SRC_IN tint without discarding the source artwork's alpha. */
+    private int applyTint(ColorStateList tint, int color) {
+        if (tint == null) {
+            return color;
+        }
+        int tinted = tint.getColorForState(getState(), color);
+        int alpha = Math.round((tinted >>> 24) * (color >>> 24) / 255.0f);
+        return (tinted & 0x00FFFFFF) | (alpha << 24);
     }
 
     /** Combines the path's own alpha with the drawable-wide alpha. */

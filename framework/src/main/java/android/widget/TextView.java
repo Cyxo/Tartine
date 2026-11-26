@@ -30,12 +30,11 @@ import java.util.List;
  * {@link StaticLayout}, gravity alignment, max-lines/ellipsis truncation,
  * hint text, compound drawable slots and the state-aware text color.
  *
- * <p>Staging reductions: editable text is kept as a plain {@link CharSequence}
- * (the shell has no {@code Editable}/{@code SpannableStringBuilder} yet), so
- * {@link BufferType#EDITABLE} behaves like {@link BufferType#NORMAL};
- * transformation methods, movement methods and editor actions are not
- * ported; compound drawables use their caller-supplied bounds and decide
- * their own rasterisation.
+ * <p>Editable subclasses keep their mutable {@link Editable} identity while
+ * replacements run the filter and watcher chain and invalidate text layout.
+ * Transformation methods and editor actions are not ported; compound
+ * drawables use their caller-supplied bounds and decide their own
+ * rasterisation.
  */
 public class TextView extends View {
 
@@ -54,6 +53,7 @@ public class TextView extends View {
     private static final int ATTR_TEXT_ALL_CAPS = 0x0101038C;
     private static final int ATTR_HINT = 0x01010150;
     private static final int ATTR_GRAVITY = 0x010100AF;
+    private static final int ATTR_MAX_WIDTH = 0x0101011F;
     private static final int ATTR_MAX_LINES = 0x01010153;
     private static final int ATTR_LINES = 0x01010154;
     private static final int ATTR_SINGLE_LINE = 0x0101015D;
@@ -177,7 +177,8 @@ public class TextView extends View {
                 ATTR_SINGLE_LINE, ATTR_INCLUDE_FONT_PADDING, ATTR_ELLIPSIZE,
                 ATTR_LINE_SPACING_EXTRA, ATTR_LINE_SPACING_MULTIPLIER,
                 ATTR_TEXT_ALL_CAPS, ATTR_LETTER_SPACING,
-                ATTR_DRAWABLE_PADDING}, defStyleAttr, defStyleRes);
+                ATTR_DRAWABLE_PADDING, ATTR_MAX_WIDTH}, defStyleAttr,
+                defStyleRes);
         try {
             if (a.hasValue(0)) {
                 mText = a.getText(0);
@@ -231,6 +232,9 @@ public class TextView extends View {
             mAllCaps = a.getBoolean(13, false);
             mLetterSpacing = a.getFloat(14, 0.0f);
             mCompoundDrawablePadding = a.getDimensionPixelSize(15, 0);
+            if (a.hasValue(16)) {
+                mMaxWidth = a.getDimensionPixelSize(16, mMaxWidth);
+            }
         } finally {
             a.recycle();
         }
@@ -441,6 +445,55 @@ public class TextView extends View {
     }
 
     /**
+     * Replaces a range in the mutable editor buffer, applying AOSP's filter
+     * chain and watcher order. Returns the committed replacement length so
+     * the editor can place its caret after the filtered text.
+     */
+    protected final int replaceText(int start, int end, CharSequence text) {
+        Editable editable = getEditableText();
+        if (editable == null) {
+            throw new IllegalStateException("Text is not editable");
+        }
+        int from = Math.max(0,
+                Math.min(Math.min(start, end), editable.length()));
+        int to = Math.max(from,
+                Math.min(Math.max(start, end), editable.length()));
+        CharSequence source = text == null ? "" : text;
+        int sourceStart = 0;
+        int sourceEnd = source.length();
+        Spanned dest = editable instanceof Spanned
+                ? (Spanned) editable : new SpannableStringBuilder(editable);
+        for (InputFilter filter : mFilters) {
+            CharSequence filtered = filter.filter(source, sourceStart,
+                    sourceEnd, dest, from, to);
+            if (filtered != null) {
+                source = filtered;
+                sourceStart = 0;
+                sourceEnd = filtered.length();
+            }
+        }
+        CharSequence replacement = source.subSequence(sourceStart, sourceEnd);
+        int removed = to - from;
+        int inserted = replacement.length();
+        for (TextWatcher watcher : mTextWatchers) {
+            watcher.beforeTextChanged(editable, from, removed, inserted);
+        }
+        editable.replace(from, to, replacement);
+        if (mLayoutWidth > 0) {
+            rebuildLayout(mLayoutWidth);
+        }
+        for (TextWatcher watcher : mTextWatchers) {
+            watcher.onTextChanged(editable, from, removed, inserted);
+        }
+        for (TextWatcher watcher : mTextWatchers) {
+            watcher.afterTextChanged(editable);
+        }
+        requestLayout();
+        invalidate();
+        return inserted;
+    }
+
+    /**
      * AOSP {@code TextView.getEditableText}: the editable store, or null when
      * the view was not built as an editable field.
      */
@@ -631,6 +684,11 @@ public class TextView extends View {
 
     public void setSingleLine() {
         setSingleLine(true);
+    }
+
+    /** Whether this editor's input model accepts only one line. */
+    final boolean isSingleLine() {
+        return mSingleLine;
     }
 
     /**
@@ -1064,11 +1122,6 @@ public class TextView extends View {
         final int measuredWidth = resolveSizeAndState(desiredWidth,
                 widthMeasureSpec, 0);
         int desiredHeight = mLayout.getHeight() + verticalPadding;
-        if (mLayout.getLineCount() == 0) {
-            // An empty TextView still occupies one line box on the device;
-            // the shared Layout treats empty text as zero lines.
-            desiredHeight += (int) Math.ceil(getPaint().getFontSpacing());
-        }
         desiredHeight = Math.max(desiredHeight, getSuggestedMinimumHeight());
         final int measuredHeight = resolveSizeAndState(desiredHeight,
                 heightMeasureSpec, 0);

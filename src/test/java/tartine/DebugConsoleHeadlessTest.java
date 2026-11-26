@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +25,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
@@ -120,6 +123,40 @@ class DebugConsoleHeadlessTest {
 
             assertTrue(console.filters().getScrollX() > 0,
                     "reaching the later chips must use the horizontal scroll");
+        }
+    }
+
+    @Test
+    void mockKeyboardInputFocusesSearchAndFiltersThroughItsWatcher() {
+        try (ConsoleFixture console = new ConsoleFixture()) {
+            console.render();
+            console.click(console.search());
+
+            assertTrue(console.search().isFocused());
+            console.type("frames");
+
+            assertEquals("frames", console.search().getText().toString());
+            assertEquals(0, console.list().getChildCount());
+            assertEquals("All (5)",
+                    console.label(Filter.ALL).getText().toString(),
+                    "the chip counts stay unfiltered while the query narrows rows");
+
+            console.key(259);
+            assertEquals("frame", console.search().getText().toString());
+            assertEquals(1, console.list().getChildCount());
+            assertEquals("Warning: slow frame", console.visibleText());
+
+            console.type("X");
+            assertEquals(0, console.list().getChildCount());
+            console.key(259);
+            assertEquals("Warning: slow frame", console.visibleText());
+
+            for (int i = 0; i < 5; i++) {
+                console.key(259);
+            }
+            assertEquals("", console.search().getText().toString());
+            assertEquals(LogEntry.initialEntries().size(),
+                    console.list().getChildCount());
         }
     }
 
@@ -271,6 +308,7 @@ class DebugConsoleHeadlessTest {
         private final RecordingContext context = new RecordingContext();
         private final LinearLayout decor;
         private final TextView toolbar;
+        private final EditText search;
         private final HorizontalScrollView filters;
         private final LinearLayout chipRow;
         private final Map<Filter, CompoundButton> chips =
@@ -286,6 +324,7 @@ class DebugConsoleHeadlessTest {
                 new ArrayList<>(LogEntry.initialEntries());
         private int[] frame;
         private Filter active = Filter.ALL;
+        private String query = "";
 
         ConsoleFixture() {
             decor = new LinearLayout(context);
@@ -300,7 +339,25 @@ class DebugConsoleHeadlessTest {
             toolbar.setPadding(15, 0, 15, 0);
             add(decor, toolbar, fixed(80));
 
-            add(decor, buildTextField(), fixedWithTopMargin(67));
+            search = new EditText(context);
+            search.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence text, int start,
+                        int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence text, int start,
+                        int before, int count) {
+                }
+
+                @Override
+                public void afterTextChanged(Editable text) {
+                    query = text.toString();
+                    submit();
+                }
+            });
+            add(decor, buildTextField(search), fixedWithTopMargin(67));
 
             filters = new HorizontalScrollView(context);
             filters.setPadding(15, 0, 15, 0);
@@ -352,6 +409,10 @@ class DebugConsoleHeadlessTest {
 
         View decor() {
             return decor;
+        }
+
+        EditText search() {
+            return search;
         }
 
         LinearLayout list() {
@@ -422,6 +483,20 @@ class DebugConsoleHeadlessTest {
             input.handle(new HostDisplay.CursorMoved(x, y));
             input.handle(new HostDisplay.Button(0, HostDisplay.Action.PRESS, 0));
             input.handle(new HostDisplay.Button(0, HostDisplay.Action.RELEASE, 0));
+            render();
+        }
+
+        void type(String text) {
+            text.codePoints().forEach(codepoint ->
+                    input.handle(new HostDisplay.Text(codepoint)));
+            render();
+        }
+
+        void key(int glfwKey) {
+            input.handle(new HostDisplay.Key(glfwKey, 0,
+                    HostDisplay.Action.PRESS, 0));
+            input.handle(new HostDisplay.Key(glfwKey, 0,
+                    HostDisplay.Action.RELEASE, 0));
             render();
         }
 
@@ -497,10 +572,9 @@ class DebugConsoleHeadlessTest {
             return frame;
         }
 
-        private View buildTextField() {
+        private View buildTextField(EditText search) {
             FrameLayout field = new FrameLayout(context);
             field.setBackgroundColor(Color.WHITE);
-            EditText search = new EditText(context);
             search.setHint("Search logs...");
             search.setSingleLine();
             search.setBackgroundColor(Color.WHITE);
@@ -566,7 +640,7 @@ class DebugConsoleHeadlessTest {
 
         private String visibleText() {
             return entries.stream()
-                    .filter(active::accepts)
+                    .filter(this::isVisible)
                     .map(entry -> entry.severity().label + ": "
                             + entry.message())
                     .collect(Collectors.joining("\n"));
@@ -575,7 +649,7 @@ class DebugConsoleHeadlessTest {
         private void submit() {
             list.removeAllViews();
             for (LogEntry entry : entries) {
-                if (active.accepts(entry)) {
+                if (isVisible(entry)) {
                     list.addView(row(entry),
                             new LinearLayout.LayoutParams(
                                     ViewGroup.LayoutParams.MATCH_PARENT, 81));
@@ -585,6 +659,15 @@ class DebugConsoleHeadlessTest {
                 chips.get(filter).setText(filter.label + " ("
                         + count(filter) + ")");
             }
+        }
+
+        private boolean isVisible(LogEntry entry) {
+            return active.accepts(entry) && matchesQuery(entry);
+        }
+
+        private boolean matchesQuery(LogEntry entry) {
+            return entry.message().toLowerCase(Locale.ROOT)
+                    .contains(query.toLowerCase(Locale.ROOT));
         }
 
         private int count(Filter filter) {

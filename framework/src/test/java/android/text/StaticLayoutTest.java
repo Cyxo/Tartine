@@ -121,12 +121,15 @@ class StaticLayoutTest {
     }
 
     @Test
-    void emptyTextHasNoLines() {
+    void emptyTextHasOneLineWithFontMetrics() {
         StaticLayout layout = StaticLayout.Builder
                 .obtain("", 0, 0, new FixedPaint(), 100)
                 .build();
-        assertEquals(0, layout.getLineCount());
-        assertEquals(0, layout.getHeight());
+        assertEquals(1, layout.getLineCount());
+        assertEquals(22, layout.getHeight());
+        assertEquals(17, layout.getLineBaseline(0));
+        assertEquals(0, layout.getLineStart(0));
+        assertEquals(0, layout.getLineEnd(0));
     }
 
     @Test
@@ -134,8 +137,8 @@ class StaticLayoutTest {
         StaticLayout layout = StaticLayout.Builder
                 .obtain(null, 0, 0, new FixedPaint(), 100)
                 .build();
-        assertEquals(0, layout.getLineCount());
-        assertEquals(0, layout.getHeight());
+        assertEquals(1, layout.getLineCount());
+        assertEquals(22, layout.getHeight());
         assertEquals("", layout.getText().toString());
     }
 
