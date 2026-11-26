@@ -129,6 +129,30 @@ class ViewRootImplTest {
     }
 
     /**
+     * androidx's {@code GapWorker} reads {@code View.getWindowVisibility()}
+     * before prefetching a scrolling RecyclerView. An attached view reports
+     * the window root's visibility; an unattached view reports GONE.
+     */
+    @Test
+    void attachedViewsReportWindowVisibility() {
+        View unattached = new View(null);
+        assertEquals(View.GONE, unattached.getWindowVisibility());
+
+        ViewRootImpl root = new ViewRootImpl(null);
+        DecorView decor = new DecorView(null);
+        RecordingView child = new RecordingView();
+        decor.addView(child);
+
+        root.setView(decor);
+
+        assertEquals(View.VISIBLE, decor.getWindowVisibility());
+        assertEquals(View.VISIBLE, child.getWindowVisibility());
+
+        root.die(false);
+        assertEquals(View.GONE, child.getWindowVisibility());
+    }
+
+    /**
      * androidx reads {@code View.getDisplay()} during attach (ViewCompat's
      * RecyclerView refresh-rate probe). The window root owns the shell's one
      * display, every attached view reports it, and an unattached view has

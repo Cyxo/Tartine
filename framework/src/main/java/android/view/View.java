@@ -449,16 +449,21 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->autofill(Landroid/view/autofill/AutofillValue;)V");
     }
 
+    /**
+     * AOSP View.awakenScrollBars with no scrollbar cache: the shell paints no
+     * scrollbars, so there is nothing to wake. Returning false also tells
+     * RecyclerView's scroll path to invalidate normally.
+     */
     protected boolean awakenScrollBars() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->awakenScrollBars()Z");
+        return false;
     }
 
-    protected boolean awakenScrollBars(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->awakenScrollBars(I)Z");
+    protected boolean awakenScrollBars(int startDelay) {
+        return false;
     }
 
-    protected boolean awakenScrollBars(int arg0, boolean arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->awakenScrollBars(IZ)Z");
+    protected boolean awakenScrollBars(int startDelay, boolean invalidate) {
+        return false;
     }
 
     public void bringToFront() {
@@ -511,12 +516,26 @@ import java.util.function.Consumer;
         return true;
     }
 
-    public boolean canScrollHorizontally(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->canScrollHorizontally(I)Z");
+    /** AOSP View.canScrollHorizontally: direction -1 is left, +1 is right. */
+    public boolean canScrollHorizontally(int direction) {
+        final int offset = computeHorizontalScrollOffset();
+        final int range = computeHorizontalScrollRange()
+                - computeHorizontalScrollExtent();
+        if (range == 0) {
+            return false;
+        }
+        return direction < 0 ? offset > 0 : offset < range - 1;
     }
 
-    public boolean canScrollVertically(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->canScrollVertically(I)Z");
+    /** AOSP View.canScrollVertically: direction -1 is up, +1 is down. */
+    public boolean canScrollVertically(int direction) {
+        final int offset = computeVerticalScrollOffset();
+        final int range = computeVerticalScrollRange()
+                - computeVerticalScrollExtent();
+        if (range == 0) {
+            return false;
+        }
+        return direction < 0 ? offset > 0 : offset < range - 1;
     }
 
     public final void cancelDragAndDrop() {
@@ -592,16 +611,19 @@ import java.util.function.Consumer;
         return arg0 | arg1;
     }
 
+    /** AOSP default: a plain View has no horizontal scroll extent. */
     protected int computeHorizontalScrollExtent() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeHorizontalScrollExtent()I");
+        return 0;
     }
 
+    /** AOSP default: a plain View has no horizontal scroll offset. */
     protected int computeHorizontalScrollOffset() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeHorizontalScrollOffset()I");
+        return 0;
     }
 
+    /** AOSP default: a plain View has no horizontal scroll range. */
     protected int computeHorizontalScrollRange() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeHorizontalScrollRange()I");
+        return 0;
     }
 
     public void computeScroll() {
@@ -613,16 +635,19 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeSystemWindowInsets(Landroid/view/WindowInsets;Landroid/graphics/Rect;)Landroid/view/WindowInsets;");
     }
 
+    /** AOSP default: a plain View has no vertical scroll extent. */
     protected int computeVerticalScrollExtent() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeVerticalScrollExtent()I");
+        return 0;
     }
 
+    /** AOSP default: a plain View has no vertical scroll offset. */
     protected int computeVerticalScrollOffset() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeVerticalScrollOffset()I");
+        return 0;
     }
 
+    /** AOSP default: a plain View has no vertical scroll range. */
     protected int computeVerticalScrollRange() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeVerticalScrollRange()I");
+        return 0;
     }
 
     public AccessibilityNodeInfo createAccessibilityNodeInfo() {
@@ -2501,8 +2526,9 @@ import java.util.function.Consumer;
         return mAttachInfo != null ? mAttachInfo.mWindowToken : null;
     }
 
+    /** AOSP View.getWindowVisibility: an unattached view reports GONE. */
     public int getWindowVisibility() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getWindowVisibility()I");
+        return mAttachInfo != null ? mAttachInfo.mWindowVisibility : GONE;
     }
 
     public void getWindowVisibleDisplayFrame(Rect arg0) {
