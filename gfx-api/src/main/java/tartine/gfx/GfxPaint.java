@@ -13,6 +13,8 @@ public final class GfxPaint {
     public final float strokeWidth;
     /** Solid-color composite filter ({@code Paint.getColorFilter()}), or null. */
     public final GfxColorFilter colorFilter;
+    /** Whether bitmap scaling uses linear rather than nearest sampling. */
+    public final boolean filterBitmap;
 
     /** Builds a snapshot; a null style means FILL. */
     public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
@@ -23,11 +25,19 @@ public final class GfxPaint {
     /** Builds a snapshot carrying a color filter; a null style means FILL. */
     public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
             float strokeWidth, GfxColorFilter colorFilter) {
+        this(color, antiAlias, style, strokeWidth, colorFilter, false);
+    }
+
+    /** Builds a complete snapshot; a null style means FILL. */
+    public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
+            float strokeWidth, GfxColorFilter colorFilter,
+            boolean filterBitmap) {
         this.color = color;
         this.antiAlias = antiAlias;
         this.style = style == null ? GfxPaintStyle.FILL : style;
         this.strokeWidth = strokeWidth;
         this.colorFilter = colorFilter;
+        this.filterBitmap = filterBitmap;
     }
 
     @Override
@@ -43,7 +53,8 @@ public final class GfxPaint {
                 && antiAlias == paint.antiAlias
                 && style == paint.style
                 && Float.compare(strokeWidth, paint.strokeWidth) == 0
-                && java.util.Objects.equals(colorFilter, paint.colorFilter);
+                && java.util.Objects.equals(colorFilter, paint.colorFilter)
+                && filterBitmap == paint.filterBitmap;
     }
 
     @Override
@@ -53,6 +64,7 @@ public final class GfxPaint {
         result = 31 * result + style.hashCode();
         result = 31 * result + Float.floatToIntBits(strokeWidth);
         result = 31 * result + java.util.Objects.hashCode(colorFilter);
+        result = 31 * result + (filterBitmap ? 1 : 0);
         return result;
     }
 

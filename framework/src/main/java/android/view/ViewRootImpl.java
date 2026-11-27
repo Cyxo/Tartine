@@ -111,14 +111,16 @@ public final class ViewRootImpl implements ViewParent {
             mLayoutRequested = false;
             mAttachInfo.mTreeObserver.dispatchOnGlobalLayout();
         }
-        if (mFirst || mDirty) {
-            mFirst = false;
-            mDirty = false;
-            mAttachInfo.mDrawingTime = SystemClock.uptimeMillis();
-            if (!mAttachInfo.mTreeObserver.dispatchOnPreDraw()) {
-                mAttachInfo.mTreeObserver.dispatchOnDraw();
-                mView.draw(canvas);
-            }
+        // The host render loop has already decided that this frame is due
+        // (first frame, callback, dirty view, or resize). Always draw when it
+        // calls us: the host clears the reusable surface before traversal, so
+        // skipping a clean tree here would present that clear as a black frame.
+        mFirst = false;
+        mDirty = false;
+        mAttachInfo.mDrawingTime = SystemClock.uptimeMillis();
+        if (!mAttachInfo.mTreeObserver.dispatchOnPreDraw()) {
+            mAttachInfo.mTreeObserver.dispatchOnDraw();
+            mView.draw(canvas);
         }
     }
 

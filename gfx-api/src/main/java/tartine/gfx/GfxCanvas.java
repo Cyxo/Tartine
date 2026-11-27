@@ -56,6 +56,10 @@ public interface GfxCanvas {
     /** Draws a recorded path with the paint's fill rule and style. */
     void drawPath(GfxPath path, GfxPaint paint);
 
+    /** Draws the source rectangle of an image scaled into the destination. */
+    void drawImage(GfxImage image, GfxRect source, GfxRect destination,
+            GfxPaint paint);
+
     /** Draws {@code text} with its baseline origin at ({@code x}, {@code y}). */
     void drawText(String text, float x, float y, GfxFont font, GfxPaint paint);
 

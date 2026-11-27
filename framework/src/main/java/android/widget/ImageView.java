@@ -15,9 +15,9 @@ import android.view.View;
 
 /**
  * AOSP {@code android.widget.ImageView}: hosts one drawable and places it in
- * the content box according to {@link ScaleType}. The shell has no bitmap/
- * vector rasteriser yet, so the class owns sizing and destination bounds; the
- * actual pixels wait for the image transport.
+ * the content box according to {@link ScaleType}. The class owns sizing and
+ * destination bounds; bitmap and vector drawables rasterize through the
+ * renderer-backed canvas seam.
  */
 public class ImageView extends View {
 

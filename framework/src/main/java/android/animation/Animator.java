@@ -2,114 +2,200 @@ package android.animation;
 
 import java.util.ArrayList;
 
-    public class Animator implements Cloneable {
+/**
+ * AOSP {@code android.animation.Animator} base: listener bookkeeping, pause
+ * state and the no-op hooks every subclass shares. The device class is
+ * abstract; the skeleton surface is concrete, so timing methods default to
+ * "no animation" (duration 0, not running) instead of throwing.
+ */
+public class Animator implements Cloneable {
 
     public static final long DURATION_INFINITE = -1L;
+
+    private ArrayList<Animator.AnimatorListener> mListeners;
+    private ArrayList<Animator.AnimatorPauseListener> mPauseListeners;
+    private boolean mPaused;
 
     /** AOSP Animator(): an empty base constructor. */
     public Animator() {
     }
 
-    public void addListener(Animator.AnimatorListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->addListener(Landroid/animation/Animator$AnimatorListener;)V");
+    /** AOSP Animator.addListener: null is ignored, listeners persist. */
+    public void addListener(Animator.AnimatorListener listener) {
+        if (listener == null) {
+            return;
+        }
+        if (mListeners == null) {
+            mListeners = new ArrayList<>();
+        }
+        mListeners.add(listener);
     }
 
-    public void addPauseListener(Animator.AnimatorPauseListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->addPauseListener(Landroid/animation/Animator$AnimatorPauseListener;)V");
+    public void addPauseListener(Animator.AnimatorPauseListener listener) {
+        if (listener == null) {
+            return;
+        }
+        if (mPauseListeners == null) {
+            mPauseListeners = new ArrayList<>();
+        }
+        mPauseListeners.add(listener);
     }
 
+    /** AOSP Animator.cancel: no-op for a base animator. */
     public void cancel() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->cancel()V");
     }
 
+    /** AOSP Animator.clone: shallow copy with independent listener lists. */
+    @Override
     public Animator clone() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->clone()Landroid/animation/Animator;");
+        try {
+            Animator clone = (Animator) super.clone();
+            if (mListeners != null) {
+                clone.mListeners = new ArrayList<>(mListeners);
+            }
+            if (mPauseListeners != null) {
+                clone.mPauseListeners = new ArrayList<>(mPauseListeners);
+            }
+            clone.mPaused = false;
+            return clone;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
     }
 
+    /** AOSP Animator.end: no-op for a base animator. */
     public void end() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->end()V");
     }
 
+    /** AOSP Animator.getDuration: a base animator has no duration. */
     public long getDuration() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->getDuration()J");
+        return 0;
     }
 
     public TimeInterpolator getInterpolator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->getInterpolator()Landroid/animation/TimeInterpolator;");
+        return null;
     }
 
+    /** AOSP Animator.getListeners: a defensive copy, or null when empty. */
     public ArrayList<Animator.AnimatorListener> getListeners() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->getListeners()Ljava/util/ArrayList;");
+        return mListeners == null ? null : new ArrayList<>(mListeners);
     }
 
     public long getStartDelay() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->getStartDelay()J");
+        return 0;
     }
 
+    /** AOSP Animator.getTotalDuration: delay plus duration. */
     public long getTotalDuration() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->getTotalDuration()J");
+        long duration = getDuration();
+        if (duration == DURATION_INFINITE) {
+            return DURATION_INFINITE;
+        }
+        return getStartDelay() + duration;
     }
 
     public boolean isPaused() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->isPaused()Z");
+        return mPaused;
     }
 
     public boolean isRunning() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->isRunning()Z");
+        return false;
     }
 
     public boolean isStarted() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->isStarted()Z");
+        return false;
     }
 
+    /** AOSP Animator.pause: record the state and pulse pause listeners. */
     public void pause() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->pause()V");
+        mPaused = true;
+        if (mPauseListeners != null) {
+            for (Animator.AnimatorPauseListener listener
+                    : new ArrayList<>(mPauseListeners)) {
+                listener.onAnimationPause(this);
+            }
+        }
     }
 
     public void removeAllListeners() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->removeAllListeners()V");
+        mListeners = null;
     }
 
-    public void removeListener(Animator.AnimatorListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->removeListener(Landroid/animation/Animator$AnimatorListener;)V");
+    public void removeListener(Animator.AnimatorListener listener) {
+        if (mListeners != null) {
+            mListeners.remove(listener);
+        }
     }
 
-    public void removePauseListener(Animator.AnimatorPauseListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->removePauseListener(Landroid/animation/Animator$AnimatorPauseListener;)V");
+    public void removePauseListener(Animator.AnimatorPauseListener listener) {
+        if (mPauseListeners != null) {
+            mPauseListeners.remove(listener);
+        }
     }
 
+    /** AOSP Animator.resume: clear the pause state and notify. */
     public void resume() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->resume()V");
+        mPaused = false;
+        if (mPauseListeners != null) {
+            for (Animator.AnimatorPauseListener listener
+                    : new ArrayList<>(mPauseListeners)) {
+                listener.onAnimationResume(this);
+            }
+        }
     }
 
-    public Animator setDuration(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->setDuration(J)Landroid/animation/Animator;");
+    public Animator setDuration(long duration) {
+        return this;
     }
 
-    public void setInterpolator(TimeInterpolator arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->setInterpolator(Landroid/animation/TimeInterpolator;)V");
+    public void setInterpolator(TimeInterpolator value) {
     }
 
-    public void setStartDelay(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->setStartDelay(J)V");
+    public void setStartDelay(long startDelay) {
     }
 
-    public void setTarget(Object arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->setTarget(Ljava/lang/Object;)V");
+    /** AOSP Animator.setTarget: only ObjectAnimator/AnimatorSet bind targets. */
+    public void setTarget(Object target) {
     }
 
     public void setupEndValues() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->setupEndValues()V");
     }
 
     public void setupStartValues() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->setupStartValues()V");
     }
 
+    /** AOSP Animator.start: no-op for a base animator. */
     public void start() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/Animator;->start()V");
     }
-        public static interface AnimatorListener {
+
+    /** Subclass dispatch: start callbacks over a listener snapshot. */
+    protected final void dispatchStartListeners() {
+        if (mListeners != null) {
+            for (Animator.AnimatorListener listener : new ArrayList<>(mListeners)) {
+                listener.onAnimationStart(this);
+            }
+        }
+    }
+
+    /** Subclass dispatch: cancel callbacks over a listener snapshot. */
+    protected final void dispatchCancelListeners() {
+        if (mListeners != null) {
+            for (Animator.AnimatorListener listener : new ArrayList<>(mListeners)) {
+                listener.onAnimationCancel(this);
+            }
+        }
+    }
+
+    /** Subclass dispatch: end callbacks over a listener snapshot. */
+    protected final void dispatchEndListeners() {
+        if (mListeners != null) {
+            for (Animator.AnimatorListener listener : new ArrayList<>(mListeners)) {
+                listener.onAnimationEnd(this);
+            }
+        }
+    }
+
+    public static interface AnimatorListener {
 
         public abstract void onAnimationCancel(Animator arg0);
 
@@ -128,11 +214,12 @@ import java.util.ArrayList;
         public default void onAnimationStart(Animator arg0, boolean arg1) {
             onAnimationStart(arg0);
         }
-        }
-        public static interface AnimatorPauseListener {
+    }
+
+    public static interface AnimatorPauseListener {
 
         public abstract void onAnimationPause(Animator arg0);
 
         public abstract void onAnimationResume(Animator arg0);
-        }
     }
+}

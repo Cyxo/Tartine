@@ -2,6 +2,7 @@ package android.graphics.drawable;
 
 import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -15,10 +16,8 @@ import org.xmlpull.v1.XmlPullParser;
 /**
  * AOSP {@code BitmapDrawable}: wraps a decoded {@link Bitmap}.
  *
- * <p>The shell has no bitmap decoder yet ({@code BitmapFactory} and
- * {@code Canvas.drawBitmap} are named gaps), so an inflated {@code <bitmap>}
- * keeps its source resource id and draws nothing. The class exists so
- * resource inflation reaches a drawable instead of failing at class load.
+ * <p>Encoded resources decode through the renderer seam. The drawable keeps
+ * its source id for diagnostics and draws the retained image into its bounds.
  */
 public class BitmapDrawable extends Drawable {
 
@@ -50,8 +49,7 @@ public class BitmapDrawable extends Drawable {
 
     public BitmapDrawable(Resources resources, InputStream stream) {
         this(resources);
-        // Decoding a stream waits for a BitmapFactory port; keeping the
-        // constructor total lets icon-heavy layouts inflate without crashing.
+        mBitmap = BitmapFactory.decodeStream(stream);
     }
 
     public final Bitmap getBitmap() {
@@ -76,8 +74,6 @@ public class BitmapDrawable extends Drawable {
         if (mBitmap == null) {
             return;
         }
-        // Canvas.drawBitmap is a named gap; drawing an icon requires the
-        // bitmap/paint transport the renderer seam does not have yet.
         canvas.drawBitmap(mBitmap, (Rect) null, getBounds(), paint());
     }
 
@@ -126,7 +122,7 @@ public class BitmapDrawable extends Drawable {
         return mTargetDensity;
     }
 
-    /** Source resource id retained for the future bitmap factory port. */
+    /** Source resource id retained for diagnostics. */
     int getSrcResourceId() {
         return mSrcResourceId;
     }
@@ -148,6 +144,9 @@ public class BitmapDrawable extends Drawable {
         try {
             mSrcResourceId = a.getResourceId(0, 0);
             mGravity = a.getInt(1, mGravity);
+            if (mSrcResourceId != 0) {
+                mBitmap = BitmapFactory.decodeResource(resources, mSrcResourceId);
+            }
         } finally {
             a.recycle();
         }

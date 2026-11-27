@@ -22,10 +22,9 @@ import java.util.List;
 
     /** AOSP ValueAnimator.mInterpolator (defaults to sDefaultInterpolator). */
     private TimeInterpolator mInterpolator = sDefaultInterpolator;
-    private final List<ValueAnimator.AnimatorUpdateListener> mUpdateListeners =
+    private List<ValueAnimator.AnimatorUpdateListener> mUpdateListeners =
             new ArrayList<>();
-    private final Choreographer.FrameCallback mFrameCallback = this::doFrame;
-    private ArrayList<Animator.AnimatorListener> mListeners;
+    private Choreographer.FrameCallback mFrameCallback = this::doFrame;
     private Choreographer mChoreographer;
     private float[] mFloatValues;
     private Float mAnimatedValue;
@@ -38,15 +37,6 @@ import java.util.List;
 
     /** AOSP ValueAnimator(): an empty constructor over the default state. */
     public ValueAnimator() {
-    }
-
-    /** AOSP Animator.addListener: listeners persist across animation runs. */
-    @Override
-    public void addListener(Animator.AnimatorListener listener) {
-        if (mListeners == null) {
-            mListeners = new ArrayList<>();
-        }
-        mListeners.add(listener);
     }
 
     public void addUpdateListener(ValueAnimator.AnimatorUpdateListener listener) {
@@ -64,12 +54,24 @@ import java.util.List;
             return;
         }
         stopFrames();
-        notifyListeners(true);
-        notifyListeners(false);
+        dispatchCancelListeners();
+        dispatchEndListeners();
     }
 
+    /**
+     * AOSP ValueAnimator.clone: independent value/update state, no running
+     * frame callback (the clone's callback must target the clone itself).
+     */
+    @Override
     public ValueAnimator clone() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/ValueAnimator;->clone()Landroid/animation/ValueAnimator;");
+        ValueAnimator clone = (ValueAnimator) super.clone();
+        clone.mUpdateListeners = new ArrayList<>(mUpdateListeners);
+        clone.mFloatValues = mFloatValues == null ? null : mFloatValues.clone();
+        clone.mChoreographer = null;
+        clone.mFrameCallback = clone::doFrame;
+        clone.mRunning = false;
+        clone.mStarted = false;
+        return clone;
     }
 
     /** AOSP ValueAnimator.end: land on the final value and finish. */
@@ -77,12 +79,12 @@ import java.util.List;
     public void end() {
         if (!mStarted) {
             mStarted = true;
-            notifyStartListeners();
+            dispatchStartListeners();
         }
         mCurrentPlayTime = mDuration;
         animateToFraction(1f);
         stopFrames();
-        notifyListeners(false);
+        dispatchEndListeners();
     }
 
     public float getAnimatedFraction() {
@@ -179,23 +181,6 @@ import java.util.List;
 
     public static boolean registerDurationScaleChangeListener(ValueAnimator.DurationScaleChangeListener arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/ValueAnimator;->registerDurationScaleChangeListener(Landroid/animation/ValueAnimator$DurationScaleChangeListener;)Z");
-    }
-
-    @Override
-    public ArrayList<Animator.AnimatorListener> getListeners() {
-        return mListeners == null ? null : new ArrayList<>(mListeners);
-    }
-
-    @Override
-    public void removeAllListeners() {
-        mListeners = null;
-    }
-
-    @Override
-    public void removeListener(Animator.AnimatorListener listener) {
-        if (mListeners != null) {
-            mListeners.remove(listener);
-        }
     }
 
     public void removeAllUpdateListeners() {
@@ -299,7 +284,7 @@ import java.util.List;
         mAnimatedFraction = 0f;
         mAnimatedValue = mFloatValues == null || mFloatValues.length == 0
                 ? null : mFloatValues[0];
-        notifyStartListeners();
+        dispatchStartListeners();
         mChoreographer.postFrameCallback(mFrameCallback);
     }
 
@@ -321,7 +306,7 @@ import java.util.List;
         }
         if (fraction >= 1f) {
             stopFrames();
-            notifyListeners(false);
+            dispatchEndListeners();
         } else {
             mChoreographer.postFrameCallback(mFrameCallback);
         }
@@ -343,6 +328,9 @@ import java.util.List;
             mAnimatedValue = from
                     + (mFloatValues[index + 1] - from) * localFraction;
         }
+        // AOSP ObjectAnimator.animateValue applies the new value to its
+        // target after the fraction is evaluated, before update listeners.
+        onAnimatedValueChanged();
         List<ValueAnimator.AnimatorUpdateListener> listeners =
                 new ArrayList<>(mUpdateListeners);
         for (ValueAnimator.AnimatorUpdateListener listener : listeners) {
@@ -350,36 +338,18 @@ import java.util.List;
         }
     }
 
+    /**
+     * Subclass hook (AOSP ObjectAnimator.animateValue): the freshly computed
+     * animated value is available from {@link #getAnimatedValue()}.
+     */
+    protected void onAnimatedValueChanged() {
+    }
+
     private void stopFrames() {
         mRunning = false;
         mStarted = false;
         if (mChoreographer != null) {
             mChoreographer.removeFrameCallback(mFrameCallback);
-        }
-    }
-
-    private void notifyStartListeners() {
-        if (mListeners == null) {
-            return;
-        }
-        for (Animator.AnimatorListener listener :
-                new ArrayList<>(mListeners)) {
-            listener.onAnimationStart(this);
-        }
-    }
-
-    /** Sends either the cancel phase ({@code true}) or the end phase. */
-    private void notifyListeners(boolean cancel) {
-        if (mListeners == null) {
-            return;
-        }
-        for (Animator.AnimatorListener listener :
-                new ArrayList<>(mListeners)) {
-            if (cancel) {
-                listener.onAnimationCancel(this);
-            } else {
-                listener.onAnimationEnd(this);
-            }
         }
     }
 

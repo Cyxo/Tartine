@@ -393,7 +393,8 @@ import tartine.gfx.GfxTypeface;
                 break;
         }
         return new GfxPaint(mColor, (mFlags & ANTI_ALIAS_FLAG) != 0,
-                style, mStrokeWidth, tartineColorFilter());
+                style, mStrokeWidth, tartineColorFilter(),
+                (mFlags & FILTER_BITMAP_FLAG) != 0);
     }
 
     /**
@@ -727,7 +728,7 @@ import tartine.gfx.GfxTypeface;
     }
 
     public final boolean isFilterBitmap() {
-        return false;
+        return (mFlags & FILTER_BITMAP_FLAG) != 0;
     }
 
     public final boolean isLinearText() {
@@ -883,7 +884,7 @@ import tartine.gfx.GfxTypeface;
     }
 
     public void setFilterBitmap(boolean arg0) {
-        // no-op for the software surface
+        setTextFlag(FILTER_BITMAP_FLAG, arg0);
     }
 
     public void setFlags(int arg0) {

@@ -47,6 +47,9 @@ public final class RecordingBackend implements GfxBackend {
     /** Every font this backend created, in order. */
     public final List<FakeFont> fonts = new ArrayList<>();
 
+    /** Set by decoder-failure tests; real backends answer null for bad bytes. */
+    public boolean rejectImages;
+
     /** Most recently created objects, for assertions. */
     public FakeSurface lastSurface;
     public FakePictureRecorder lastRecorder;
@@ -89,6 +92,10 @@ public final class RecordingBackend implements GfxBackend {
     @Override
     public GfxImage decodeImage(byte[] encoded) {
         calls.add("decodeImage(" + (encoded == null ? -1 : encoded.length) + ")");
+        if (rejectImages) {
+            lastImage = null;
+            return null;
+        }
         lastImage = new FakeImage(2, 2, calls);
         return lastImage;
     }
@@ -267,6 +274,13 @@ public final class RecordingBackend implements GfxBackend {
                 float bottom, float rx, float ry, GfxPaint paint) {
             record("drawRoundRect(" + left + "," + top + "," + right + ","
                     + bottom + "," + rx + "," + ry + "," + paint + ")");
+        }
+
+        @Override
+        public void drawImage(GfxImage image, GfxRect source,
+                GfxRect destination, GfxPaint paint) {
+            record("drawImage(" + source + "->" + destination + "," + paint
+                    + ",filter=" + paint.filterBitmap + ")");
         }
 
         @Override

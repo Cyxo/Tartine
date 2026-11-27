@@ -38,8 +38,8 @@ public class Window {
         // android:windowBackground to the decor. The shell reads the same
         // theme value; a color resource becomes a ColorDrawable, so a
         // Material3 light window paints its background instead of leaving
-        // the raster at the host's clear color. (Bitmap/nine-patch
-        // backgrounds still degrade at the bitmap boundary.)
+        // the raster at the host's clear color. Unresolved platform
+        // backgrounds retain the resource loader's logged warning.
         android.content.res.TypedArray a = context.obtainStyledAttributes(
                 new int[] {ATTR_WINDOW_BACKGROUND});
         android.graphics.drawable.Drawable background;

@@ -5,11 +5,13 @@ import io.github.humbleui.skija.ClipMode;
 import io.github.humbleui.skija.Path;
 import io.github.humbleui.skija.PathBuilder;
 import io.github.humbleui.skija.PathFillMode;
+import io.github.humbleui.skija.SamplingMode;
 import io.github.humbleui.types.IRect;
 import io.github.humbleui.types.Rect;
 import tartine.gfx.GfxCanvas;
 import tartine.gfx.GfxClipMode;
 import tartine.gfx.GfxFont;
+import tartine.gfx.GfxImage;
 import tartine.gfx.GfxPaint;
 import tartine.gfx.GfxPath;
 import tartine.gfx.GfxPicture;
@@ -170,6 +172,25 @@ final class SkijaCanvas implements GfxCanvas {
                 return PathFillMode.INVERSE_EVEN_ODD;
             default:
                 return PathFillMode.WINDING;
+        }
+    }
+
+    @Override
+    public void drawImage(GfxImage image, GfxRect source,
+            GfxRect destination, GfxPaint paint) {
+        if (!(image instanceof SkijaImage)) {
+            throw new IllegalArgumentException(
+                    "Tartine: SkijaCanvas requires a SkijaImage");
+        }
+        SamplingMode sampling = paint.filterBitmap
+                ? SamplingMode.LINEAR : SamplingMode.DEFAULT;
+        try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.drawImageRect(((SkijaImage) image).image(),
+                    SkijaMappings.rect(source.left, source.top,
+                            source.right, source.bottom),
+                    SkijaMappings.rect(destination.left, destination.top,
+                            destination.right, destination.bottom),
+                    sampling, skijaPaint.paint(), true);
         }
     }
 

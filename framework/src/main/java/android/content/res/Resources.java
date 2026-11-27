@@ -199,9 +199,8 @@ import tartine.fw.ThemeMode;
      * AOSP Resources.getDrawable: a color resource becomes a
      * {@link android.graphics.drawable.ColorDrawable}, an XML drawable is
      * inflated through {@link Drawable#createFromXml}, and a bitmap asset is
-     * decoded through {@code BitmapFactory} (still a named gap until image
-     * transport lands). A missing host value keeps the named-gap boundary so
-     * the unresolved id stays visible in the probe output.
+     * decoded through {@code BitmapFactory}. A missing host value keeps the
+     * named-gap boundary so the unresolved id stays visible in probe output.
      */
     public Drawable getDrawable(int arg0) {
         return getDrawable(arg0, null);
@@ -238,7 +237,7 @@ import tartine.fw.ThemeMode;
                 return Drawable.createFromXml(this, getXml(arg0), arg1);
             }
             android.graphics.Bitmap bitmap = android.graphics.BitmapFactory
-                    .decodeStream(openRawResource(arg0));
+                    .decodeResource(this, arg0);
             if (bitmap == null) {
                 throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;",
                         arg0);

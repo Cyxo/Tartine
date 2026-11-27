@@ -42,6 +42,7 @@ class ViewRootImplTest {
         boolean lastFocus;
         int downs;
         int keys;
+        int draws;
 
         RecordingView() {
             super(null);
@@ -84,6 +85,11 @@ class ViewRootImplTest {
             setMeasuredDimension(
                     MeasureSpec.getSize(widthMeasureSpec),
                     MeasureSpec.getSize(heightMeasureSpec));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            draws++;
         }
     }
 
@@ -232,6 +238,28 @@ class ViewRootImplTest {
         assertTrue(root.isLayoutRequested(),
                 "the global-layout request must reach the window root");
         assertTrue(root.tartineNeedsTraversal());
+    }
+
+    /**
+     * A callback can make the host request a frame without dirtying the view
+     * tree. The host clears its reusable surface before every requested draw,
+     * so even a clean tree must be painted again rather than skipped.
+     */
+    @Test
+    void hostRequestedTraversalRedrawsCleanTree() {
+        ViewRootImpl root = new ViewRootImpl(null);
+        DecorView decor = new DecorView(null);
+        RecordingView child = new RecordingView();
+        decor.addView(child);
+        root.setView(decor);
+        Canvas canvas = new Canvas();
+
+        root.performTraversals(canvas, 100, 100);
+        assertFalse(root.tartineNeedsTraversal());
+        root.performTraversals(canvas, 100, 100);
+
+        assertEquals(2, child.draws);
+        assertFalse(root.tartineNeedsTraversal());
     }
 
     @Test

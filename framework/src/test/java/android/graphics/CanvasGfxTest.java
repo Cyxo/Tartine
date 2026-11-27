@@ -2,6 +2,7 @@ package android.graphics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -148,6 +149,34 @@ class CanvasGfxTest {
 
         assertTrue(backend.calls.stream().anyMatch(call -> call.contains(
                 "colorFilter=GfxColorFilter[color=0xff6750a4, mode=SRC_IN]")));
+    }
+
+    @Test
+    void drawBitmapForwardsSourceDestinationAndFilterSampling() {
+        byte[] encoded = {
+            (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'
+        };
+        Bitmap bitmap = BitmapFactory.decodeByteArray(encoded, 0,
+                encoded.length);
+        Canvas canvas = canvas(100, 100);
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+        canvas.drawBitmap(bitmap, new Rect(0, 0, 1, 2),
+                new RectF(1.5f, 2.5f, 11.5f, 22.5f), paint);
+
+        assertTrue(paint.isFilterBitmap());
+        assertTrue(backend.calls.contains(
+                "drawImage(GfxRect[0.0, 0.0, 1.0, 2.0]->"
+                        + "GfxRect[1.5, 2.5, 11.5, 22.5],"
+                        + "GfxPaint[color=0xff000000, antiAlias=false,"
+                        + " style=FILL, strokeWidth=0.0, colorFilter=null],"
+                        + "filter=true)"));
+
+        bitmap.recycle();
+        assertThrows(RuntimeException.class,
+                () -> canvas.drawBitmap(bitmap, 0, 0, paint));
+        assertThrows(IllegalArgumentException.class,
+                () -> canvas.drawBitmap(null, 0, 0, paint));
     }
 
     @Test

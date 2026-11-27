@@ -3,28 +3,72 @@ package android.graphics;
 import android.content.res.Resources;
 import android.util.TypedValue;
 import java.io.FileDescriptor;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import tartine.gfx.GfxBackend;
+import tartine.gfx.GfxImage;
 
-    public class BitmapFactory {
+/** Decodes encoded raster images through the installed renderer backend. */
+public class BitmapFactory {
 
     public BitmapFactory() {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;-><init>()V");
     }
 
-    public static Bitmap decodeByteArray(byte[] arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeByteArray([BII)Landroid/graphics/Bitmap;");
+    /** AOSP BitmapFactory.decodeByteArray without options. */
+    public static Bitmap decodeByteArray(byte[] data, int offset, int length) {
+        return decodeByteArray(data, offset, length, null);
     }
 
-    public static Bitmap decodeByteArray(byte[] arg0, int arg1, int arg2, BitmapFactory.Options arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeByteArray([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
+    /**
+     * Decodes one encoded image. Bad input answers null, as on Android;
+     * malformed array bounds retain the SDK's range-check exception.
+     */
+    public static Bitmap decodeByteArray(byte[] data, int offset, int length,
+            BitmapFactory.Options opts) {
+        if (data == null) {
+            throw new NullPointerException("data");
+        }
+        if ((offset | length) < 0 || offset > data.length
+                || length > data.length - offset) {
+            throw new ArrayIndexOutOfBoundsException("offset=" + offset
+                    + ", length=" + length + ", data.length=" + data.length);
+        }
+        if (opts != null && opts.mCancel) {
+            return null;
+        }
+        byte[] encoded = Arrays.copyOfRange(data, offset, offset + length);
+        GfxImage image = GfxBackend.get().decodeImage(encoded);
+        if (image == null) {
+            failedDecode(opts);
+            return null;
+        }
+        fillOptions(opts, image, encoded);
+        if (opts != null && opts.inJustDecodeBounds) {
+            image.close();
+            return null;
+        }
+        return new Bitmap(image);
     }
 
-    public static Bitmap decodeFile(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeFile(Ljava/lang/String;)Landroid/graphics/Bitmap;");
+    public static Bitmap decodeFile(String pathName) {
+        return decodeFile(pathName, null);
     }
 
-    public static Bitmap decodeFile(String arg0, BitmapFactory.Options arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeFile(Ljava/lang/String;Landroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
+    /** AOSP decodeFile: an unreadable path is a failed decode, not a crash. */
+    public static Bitmap decodeFile(String pathName, BitmapFactory.Options opts) {
+        if (pathName == null) {
+            return null;
+        }
+        try (InputStream stream = Files.newInputStream(Paths.get(pathName))) {
+            return decodeStream(stream, null, opts);
+        } catch (IOException | SecurityException unavailable) {
+            failedDecode(opts);
+            return null;
+        }
     }
 
     public static Bitmap decodeFileDescriptor(FileDescriptor arg0) {
@@ -35,26 +79,116 @@ import java.io.InputStream;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeFileDescriptor(Ljava/io/FileDescriptor;Landroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
     }
 
-    public static Bitmap decodeResource(Resources arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeResource(Landroid/content/res/Resources;I)Landroid/graphics/Bitmap;");
+    public static Bitmap decodeResource(Resources res, int id) {
+        return decodeResource(res, id, null);
     }
 
-    public static Bitmap decodeResource(Resources arg0, int arg1, BitmapFactory.Options arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeResource(Landroid/content/res/Resources;ILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
+    /** AOSP decodeResource: resource open/close and stream decode. */
+    public static Bitmap decodeResource(Resources res, int id,
+            BitmapFactory.Options opts) {
+        if (res == null) {
+            return null;
+        }
+        TypedValue value = new TypedValue();
+        try (InputStream stream = res.openRawResource(id, value)) {
+            return decodeResourceStream(res, value, stream, null, opts);
+        } catch (Exception unavailable) {
+            failedDecode(opts);
+            return null;
+        }
     }
 
-    public static Bitmap decodeResourceStream(Resources arg0, TypedValue arg1, InputStream arg2, Rect arg3, BitmapFactory.Options arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeResourceStream(Landroid/content/res/Resources;Landroid/util/TypedValue;Ljava/io/InputStream;Landroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
+    /** Decodes a resource stream and retains its source density when known. */
+    public static Bitmap decodeResourceStream(Resources res, TypedValue value,
+            InputStream stream, Rect pad, BitmapFactory.Options opts) {
+        Options effective = opts == null ? new Options() : opts;
+        if (value != null) {
+            if (effective.inDensity == 0
+                    && value.density != TypedValue.DENSITY_NONE) {
+                effective.inDensity = value.density;
+            }
+            if (res != null && effective.inTargetDensity == 0) {
+                effective.inTargetDensity = res.getDisplayMetrics().densityDpi;
+            }
+        }
+        Bitmap bitmap = decodeStream(stream, pad, effective);
+        if (bitmap != null && effective.inDensity != 0) {
+            bitmap.setDensity(effective.inDensity);
+        }
+        return bitmap;
     }
 
-    public static Bitmap decodeStream(InputStream arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeStream(Ljava/io/InputStream;)Landroid/graphics/Bitmap;");
+    public static Bitmap decodeStream(InputStream stream) {
+        return decodeStream(stream, null, null);
     }
 
-    public static Bitmap decodeStream(InputStream arg0, Rect arg1, BitmapFactory.Options arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory;->decodeStream(Ljava/io/InputStream;Landroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
+    /** AOSP decodeStream: IO and encoded-format failures answer null. */
+    public static Bitmap decodeStream(InputStream stream, Rect outPadding,
+            BitmapFactory.Options opts) {
+        if (stream == null) {
+            failedDecode(opts);
+            return null;
+        }
+        try {
+            byte[] encoded = stream.readAllBytes();
+            return decodeByteArray(encoded, 0, encoded.length, opts);
+        } catch (IOException unavailable) {
+            failedDecode(opts);
+            return null;
+        }
     }
-        public static class Options {
+
+    /** Records the native decoder's dimensions even for bounds-only mode. */
+    private static void fillOptions(Options opts, GfxImage image,
+            byte[] encoded) {
+        if (opts == null) {
+            return;
+        }
+        opts.outWidth = image.getWidth();
+        opts.outHeight = image.getHeight();
+        opts.outConfig = Bitmap.Config.ARGB_8888;
+        opts.outMimeType = mimeType(encoded);
+    }
+
+    private static void failedDecode(Options opts) {
+        if (opts != null) {
+            opts.outWidth = -1;
+            opts.outHeight = -1;
+            opts.outMimeType = null;
+        }
+    }
+
+    /** The encoded signatures Android reports through Options.outMimeType. */
+    private static String mimeType(byte[] data) {
+        if (startsWith(data, 0, 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n')) {
+            return "image/png";
+        }
+        if (startsWith(data, 0, 0xFF, 0xD8, 0xFF)) {
+            return "image/jpeg";
+        }
+        if (startsWith(data, 0, 'G', 'I', 'F', '8')) {
+            return "image/gif";
+        }
+        if (data.length >= 12 && startsWith(data, 0, 'R', 'I', 'F', 'F')
+                && startsWith(data, 8, 'W', 'E', 'B', 'P')) {
+            return "image/webp";
+        }
+        return null;
+    }
+
+    private static boolean startsWith(byte[] data, int offset, int... signature) {
+        if (offset < 0 || data.length - offset < signature.length) {
+            return false;
+        }
+        for (int i = 0; i < signature.length; i++) {
+            if ((data[offset + i] & 0xFF) != signature[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static class Options {
 
         public Bitmap inBitmap;
         public int inDensity;
@@ -64,11 +198,11 @@ import java.io.InputStream;
         public boolean inMutable;
         public boolean inPreferQualityOverSpeed;
         public ColorSpace inPreferredColorSpace;
-        public Bitmap.Config inPreferredConfig;
-        public boolean inPremultiplied;
+        public Bitmap.Config inPreferredConfig = Bitmap.Config.ARGB_8888;
+        public boolean inPremultiplied = true;
         public boolean inPurgeable;
         public int inSampleSize;
-        public boolean inScaled;
+        public boolean inScaled = true;
         public int inScreenDensity;
         public int inTargetDensity;
         public byte[] inTempStorage;
@@ -80,11 +214,11 @@ import java.io.InputStream;
         public int outWidth;
 
         public Options() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory$Options;-><init>()V");
         }
 
+        /** AOSP Options.requestCancelDecode: native decoders poll this flag. */
         public void requestCancelDecode() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/BitmapFactory$Options;->requestCancelDecode()V");
-        }
+            mCancel = true;
         }
     }
+}

@@ -6,11 +6,47 @@ import android.os.Parcelable;
 import android.util.DisplayMetrics;
 import java.io.OutputStream;
 import java.nio.Buffer;
+import java.util.Arrays;
+import tartine.gfx.GfxImage;
 
     public class Bitmap implements Parcelable {
 
     public static Parcelable.Creator CREATOR;
     public static final int DENSITY_NONE = 0;
+
+    /** Decoded renderer image; the Bitmap owns it until recycle(). */
+    private final GfxImage mImage;
+    private int[] mPixels;
+    private int mDensity;
+    private boolean mHasAlpha = true;
+    private boolean mRecycled;
+
+    Bitmap(GfxImage image) {
+        if (image == null) {
+            throw new NullPointerException("image");
+        }
+        mImage = image;
+    }
+
+    /** Renderer transport used by Canvas; never exposed to guest code. */
+    GfxImage tartineImage() {
+        checkRecycled();
+        return mImage;
+    }
+
+    private void checkRecycled() {
+        if (mRecycled) {
+            throw new IllegalStateException("Can't use a recycled bitmap");
+        }
+    }
+
+    private int[] pixels() {
+        checkRecycled();
+        if (mPixels == null) {
+            mPixels = mImage.readPixels();
+        }
+        return mPixels;
+    }
 
     public Bitmap asShared() {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->asShared()Landroid/graphics/Bitmap;");
@@ -97,7 +133,7 @@ import java.nio.Buffer;
     }
 
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->describeContents()I");
+        return 0;
     }
 
     public void eraseColor(int arg0) {
@@ -117,11 +153,11 @@ import java.nio.Buffer;
     }
 
     public int getAllocationByteCount() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getAllocationByteCount()I");
+        return getByteCount();
     }
 
     public int getByteCount() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getByteCount()I");
+        return getRowBytes() * getHeight();
     }
 
     public Color getColor(int arg0, int arg1) {
@@ -133,11 +169,12 @@ import java.nio.Buffer;
     }
 
     public Bitmap.Config getConfig() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getConfig()Landroid/graphics/Bitmap$Config;");
+        checkRecycled();
+        return Bitmap.Config.ARGB_8888;
     }
 
     public int getDensity() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getDensity()I");
+        return mDensity;
     }
 
     public Gainmap getGainmap() {
@@ -153,23 +190,48 @@ import java.nio.Buffer;
     }
 
     public int getHeight() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getHeight()I");
+        checkRecycled();
+        return mImage.getHeight();
     }
 
     public byte[] getNinePatchChunk() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getNinePatchChunk()[B");
+        return null;
     }
 
-    public int getPixel(int arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getPixel(II)I");
+    /** AOSP Bitmap.getPixel: straight-alpha packed ARGB. */
+    public int getPixel(int x, int y) {
+        checkRecycled();
+        if (x < 0 || y < 0 || x >= getWidth() || y >= getHeight()) {
+            throw new IllegalArgumentException("x and y must be within the bitmap");
+        }
+        return pixels()[y * getWidth() + x];
     }
 
-    public void getPixels(int[] arg0, int arg1, int arg2, int arg3, int arg4, int arg5, int arg6) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getPixels([IIIIIII)V");
+    /** AOSP Bitmap.getPixels range checks and row-strided copy. */
+    public void getPixels(int[] destination, int offset, int stride,
+            int x, int y, int width, int height) {
+        checkRecycled();
+        if (x < 0 || y < 0 || width < 0 || height < 0
+                || x + width > getWidth() || y + height > getHeight()) {
+            throw new IllegalArgumentException("rectangle is outside the bitmap");
+        }
+        if (destination == null) {
+            throw new NullPointerException("pixels");
+        }
+        if (offset < 0 || stride < width || (height > 0
+                && offset + stride * (height - 1) + width > destination.length)) {
+            throw new ArrayIndexOutOfBoundsException();
+        }
+        int[] source = pixels();
+        for (int row = 0; row < height; row++) {
+            System.arraycopy(source, (y + row) * getWidth() + x,
+                    destination, offset + row * stride, width);
+        }
     }
 
     public int getRowBytes() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getRowBytes()I");
+        checkRecycled();
+        return getWidth() * 4;
     }
 
     public int getScaledHeight(Canvas arg0) {
@@ -197,11 +259,13 @@ import java.nio.Buffer;
     }
 
     public int getWidth() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getWidth()I");
+        checkRecycled();
+        return mImage.getWidth();
     }
 
     public boolean hasAlpha() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->hasAlpha()Z");
+        checkRecycled();
+        return mHasAlpha;
     }
 
     public boolean hasGainmap() {
@@ -213,31 +277,43 @@ import java.nio.Buffer;
     }
 
     public boolean isMutable() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->isMutable()Z");
+        return false;
     }
 
     public boolean isPremultiplied() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->isPremultiplied()Z");
+        return true;
     }
 
     public boolean isRecycled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->isRecycled()Z");
+        return mRecycled;
     }
 
     public void prepareToDraw() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->prepareToDraw()V");
+        checkRecycled();
     }
 
     public void reconfigure(int arg0, int arg1, Bitmap.Config arg2) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->reconfigure(IILandroid/graphics/Bitmap$Config;)V");
     }
 
+    /** Releases the native image; subsequent pixel/draw access is rejected. */
     public void recycle() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->recycle()V");
+        if (!mRecycled) {
+            mRecycled = true;
+            mPixels = null;
+            mImage.close();
+        }
     }
 
-    public boolean sameAs(Bitmap arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->sameAs(Landroid/graphics/Bitmap;)Z");
+    public boolean sameAs(Bitmap other) {
+        checkRecycled();
+        if (other == null || other.isRecycled()) {
+            return false;
+        }
+        return this == other || (getWidth() == other.getWidth()
+                && getHeight() == other.getHeight()
+                && getConfig() == other.getConfig()
+                && Arrays.equals(pixels(), other.pixels()));
     }
 
     public void setColorSpace(ColorSpace arg0) {
@@ -248,16 +324,17 @@ import java.nio.Buffer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->setConfig(Landroid/graphics/Bitmap$Config;)V");
     }
 
-    public void setDensity(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->setDensity(I)V");
+    public void setDensity(int density) {
+        mDensity = density;
     }
 
     public void setGainmap(Gainmap arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->setGainmap(Landroid/graphics/Gainmap;)V");
     }
 
-    public void setHasAlpha(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->setHasAlpha(Z)V");
+    public void setHasAlpha(boolean hasAlpha) {
+        checkRecycled();
+        mHasAlpha = hasAlpha;
     }
 
     public void setHasMipMap(boolean arg0) {

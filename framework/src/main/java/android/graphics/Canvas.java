@@ -205,16 +205,55 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Matrix;Landroid/graphics/Paint;)V");
     }
 
-    public void drawBitmap(Bitmap arg0, Rect arg1, Rect arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V");
+    /** AOSP Canvas.drawBitmap with integer destination bounds. */
+    public void drawBitmap(Bitmap bitmap, Rect source, Rect destination,
+            Paint paint) {
+        if (destination == null) {
+            throw new NullPointerException("destination");
+        }
+        drawBitmap(bitmap, source,
+                destination.left, destination.top,
+                destination.right, destination.bottom, paint);
     }
 
-    public void drawBitmap(Bitmap arg0, Rect arg1, RectF arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/RectF;Landroid/graphics/Paint;)V");
+    /** AOSP Canvas.drawBitmap: null source means the entire bitmap. */
+    public void drawBitmap(Bitmap bitmap, Rect source, RectF destination,
+            Paint paint) {
+        if (destination == null) {
+            throw new NullPointerException("destination");
+        }
+        drawBitmap(bitmap, source,
+                destination.left, destination.top,
+                destination.right, destination.bottom, paint);
     }
 
-    public void drawBitmap(Bitmap arg0, float arg1, float arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;FFLandroid/graphics/Paint;)V");
+    /** AOSP Canvas.drawBitmap at an unscaled top-left destination. */
+    public void drawBitmap(Bitmap bitmap, float left, float top, Paint paint) {
+        checkBitmap(bitmap);
+        drawBitmap(bitmap, null, left, top,
+                left + bitmap.getWidth(), top + bitmap.getHeight(), paint);
+    }
+
+    private void drawBitmap(Bitmap bitmap, Rect source,
+            float left, float top, float right, float bottom, Paint paint) {
+        checkBitmap(bitmap);
+        if (gfx == null) {
+            return;
+        }
+        GfxRect src = source == null
+                ? new GfxRect(0, 0, bitmap.getWidth(), bitmap.getHeight())
+                : new GfxRect(source.left, source.top, source.right, source.bottom);
+        gfx.drawImage(bitmap.tartineImage(), src,
+                new GfxRect(left, top, right, bottom), paintOf(paint));
+    }
+
+    private static void checkBitmap(Bitmap bitmap) {
+        if (bitmap == null) {
+            throw new IllegalArgumentException("Cannot draw a null bitmap");
+        }
+        if (bitmap.isRecycled()) {
+            throw new RuntimeException("Canvas: trying to use a recycled bitmap");
+        }
     }
 
     public void drawBitmap(int[] arg0, int arg1, int arg2, float arg3, float arg4, int arg5, int arg6, boolean arg7, Paint arg8) {

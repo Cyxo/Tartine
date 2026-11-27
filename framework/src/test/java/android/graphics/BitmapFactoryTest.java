@@ -1,0 +1,174 @@
+package android.graphics;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import android.content.res.Resources;
+import android.util.TypedValue;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tartine.gfx.GfxBackend;
+import tartine.gfx.testing.RecordingBackend;
+
+/** APK-independent bitmap decoding, pixel access, and native lifetime tests. */
+class BitmapFactoryTest {
+
+    private static final byte[] PNG = {
+        (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'
+    };
+
+    private RecordingBackend backend;
+
+    @BeforeEach
+    void installBackend() {
+        GfxBackend.uninstall();
+        backend = new RecordingBackend();
+        GfxBackend.install(backend);
+    }
+
+    @AfterEach
+    void uninstallBackend() {
+        GfxBackend.uninstall();
+    }
+
+    @Test
+    void streamDecodeExposesDimensionsPixelsAndByteCount() {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+
+        Bitmap bitmap = BitmapFactory.decodeStream(
+                new ByteArrayInputStream(PNG), null, options);
+
+        assertEquals(2, bitmap.getWidth());
+        assertEquals(2, bitmap.getHeight());
+        assertEquals(Bitmap.Config.ARGB_8888, bitmap.getConfig());
+        assertEquals(8, bitmap.getRowBytes());
+        assertEquals(16, bitmap.getByteCount());
+        assertEquals(16, bitmap.getAllocationByteCount());
+        assertEquals(2, options.outWidth);
+        assertEquals(2, options.outHeight);
+        assertEquals(Bitmap.Config.ARGB_8888, options.outConfig);
+        assertEquals("image/png", options.outMimeType);
+        assertEquals(0xFF000000, bitmap.getPixel(0, 0));
+        assertEquals(0xFF000003, bitmap.getPixel(1, 1));
+
+        int[] pixels = new int[6];
+        bitmap.getPixels(pixels, 1, 3, 0, 0, 2, 2);
+        assertArrayEquals(new int[] {
+                0, 0xFF000000, 0xFF000001, 0, 0xFF000002, 0xFF000003
+        }, pixels);
+        assertThrows(IllegalArgumentException.class,
+                () -> bitmap.getPixel(2, 0));
+        assertThrows(ArrayIndexOutOfBoundsException.class,
+                () -> bitmap.getPixels(new int[3], 0, 2, 0, 0, 2, 2));
+        bitmap.recycle();
+    }
+
+    @Test
+    void byteArrayRangeIsIsolatedAndValidated() {
+        byte[] framed = new byte[PNG.length + 4];
+        System.arraycopy(PNG, 0, framed, 2, PNG.length);
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(framed, 2, PNG.length);
+
+        assertTrue(backend.calls.contains("decodeImage(" + PNG.length + ")"));
+        assertThrows(ArrayIndexOutOfBoundsException.class,
+                () -> BitmapFactory.decodeByteArray(framed, 5, PNG.length));
+        bitmap.recycle();
+    }
+
+    @Test
+    void boundsOnlyDecodeClosesTheNativeImage() {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(PNG, 0, PNG.length,
+                options);
+
+        assertNull(bitmap);
+        assertEquals(2, options.outWidth);
+        assertEquals(2, options.outHeight);
+        assertEquals("image/png", options.outMimeType);
+        assertTrue(backend.lastImage.isClosed());
+    }
+
+    @Test
+    void invalidBytesAndIoFailuresReturnNull() throws IOException {
+        backend.rejectImages = true;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.outWidth = 9;
+        options.outHeight = 9;
+
+        assertNull(BitmapFactory.decodeByteArray(PNG, 0, PNG.length, options));
+        assertEquals(-1, options.outWidth);
+        assertEquals(-1, options.outHeight);
+        assertNull(options.outMimeType);
+
+        try (InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("broken test stream");
+            }
+
+            @Override
+            public int read(byte[] bytes, int offset, int length)
+                    throws IOException {
+                throw new IOException("broken test stream");
+            }
+        }) {
+            assertNull(BitmapFactory.decodeStream(broken));
+        }
+        assertNull(BitmapFactory.decodeStream(null));
+    }
+
+    @Test
+    void resourceStreamDecodeRetainsSourceAndTargetDensity() {
+        Resources resources = new Resources();
+        TypedValue value = new TypedValue();
+        value.density = 240;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+
+        Bitmap bitmap = BitmapFactory.decodeResourceStream(resources, value,
+                new ByteArrayInputStream(PNG), null, options);
+
+        assertEquals(240, bitmap.getDensity());
+        assertEquals(240, options.inDensity);
+        assertEquals(resources.getDisplayMetrics().densityDpi,
+                options.inTargetDensity);
+        bitmap.recycle();
+    }
+
+    @Test
+    void cancellationSkipsNativeDecoding() {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.requestCancelDecode();
+
+        assertNull(BitmapFactory.decodeByteArray(PNG, 0, PNG.length, options));
+        assertTrue(backend.calls.isEmpty());
+    }
+
+    @Test
+    void recyclingReleasesOnceAndRejectsLaterAccess() {
+        Bitmap bitmap = BitmapFactory.decodeByteArray(PNG, 0, PNG.length);
+        final RecordingBackend.FakeImage image = backend.lastImage;
+        assertFalse(bitmap.isRecycled());
+
+        bitmap.recycle();
+        bitmap.recycle();
+
+        assertTrue(bitmap.isRecycled());
+        assertTrue(image.isClosed());
+        assertEquals(1, backend.calls.stream()
+                .filter("image.close"::equals).count());
+        assertThrows(IllegalStateException.class, bitmap::getWidth);
+        assertThrows(IllegalStateException.class,
+                () -> bitmap.getPixel(0, 0));
+    }
+}

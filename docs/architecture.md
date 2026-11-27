@@ -30,10 +30,10 @@ GitLab `android_translation_layer/android_translation_layer`
   ported (ADR-0015): `LinearLayout`/`FrameLayout`/`ScrollView`/`TextView`/
   `ImageView`/`Button`/progress bars and friends inflate, measure, layout
   and draw, so `apks/app-debug-layout-xml.apk` renders end to end.
-  Drawables without bitmaps (color/shape/gradient/inset/layer/state-list/
-  ripple/vector shells) load from XML; bitmap-backed drawables degrade to a
-  logged `framework drawable unavailable (bitmap boundary)` warning rather
-  than a hard wall (no `BitmapFactory`/`Canvas.drawBitmap` yet).
+  Drawables (color/shape/gradient/inset/layer/state-list/ripple/vector and
+  bitmap-backed assets) load from XML or encoded resources. `BitmapFactory`
+  decodes through the renderer seam and `Canvas.drawBitmap` replays the image
+  with source/destination rectangles and paint sampling.
 - DEX != JVM bytecode, never load it directly: register-based (frames
   fixed at creation, up to v65535, typically <16), 16-bit code units,
   whole-app shared pools (string/type/proto/field/method); JVM is

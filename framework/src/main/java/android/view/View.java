@@ -68,7 +68,8 @@ import java.util.function.Consumer;
     public static final int ACCESSIBILITY_LIVE_REGION_ASSERTIVE = 2;
     public static final int ACCESSIBILITY_LIVE_REGION_NONE = 0;
     public static final int ACCESSIBILITY_LIVE_REGION_POLITE = 1;
-    public static Property ALPHA;
+    /** AOSP View.ALPHA: reflective accessor over getAlpha/setAlpha. */
+    public static Property ALPHA = Property.of(View.class, Float.class, "alpha");
     public static final int AUTOFILL_FLAG_INCLUDE_NOT_IMPORTANT_VIEWS = 1;
     public static final String AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DATE = "creditCardExpirationDate";
     public static final String AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DAY = "creditCardExpirationDay";
@@ -184,11 +185,11 @@ import java.util.function.Consumer;
     public static final float REQUESTED_FRAME_RATE_CATEGORY_LOW = -2.0f;
     public static final float REQUESTED_FRAME_RATE_CATEGORY_NORMAL = -3.0f;
     public static final float REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE = -1.0f;
-    public static Property ROTATION;
-    public static Property ROTATION_X;
-    public static Property ROTATION_Y;
-    public static Property SCALE_X;
-    public static Property SCALE_Y;
+    public static Property ROTATION = Property.of(View.class, Float.class, "rotation");
+    public static Property ROTATION_X = Property.of(View.class, Float.class, "rotationX");
+    public static Property ROTATION_Y = Property.of(View.class, Float.class, "rotationY");
+    public static Property SCALE_X = Property.of(View.class, Float.class, "scaleX");
+    public static Property SCALE_Y = Property.of(View.class, Float.class, "scaleY");
     public static final int SCREEN_STATE_OFF = 0;
     public static final int SCREEN_STATE_ON = 1;
     public static final int SCROLLBARS_INSIDE_INSET = 16777216;
@@ -243,15 +244,18 @@ import java.util.function.Consumer;
     public static final int TEXT_DIRECTION_LOCALE = 5;
     public static final int TEXT_DIRECTION_LTR = 3;
     public static final int TEXT_DIRECTION_RTL = 4;
-    public static Property TRANSLATION_X;
-    public static Property TRANSLATION_Y;
-    public static Property TRANSLATION_Z;
+    public static Property TRANSLATION_X =
+            Property.of(View.class, Float.class, "translationX");
+    public static Property TRANSLATION_Y =
+            Property.of(View.class, Float.class, "translationY");
+    public static Property TRANSLATION_Z =
+            Property.of(View.class, Float.class, "translationZ");
     protected static final String VIEW_LOG_TAG = "View";
     public static final int VISIBLE = 0;
     protected static int[] WINDOW_FOCUSED_STATE_SET;
-    public static Property X;
-    public static Property Y;
-    public static Property Z;
+    public static Property X = Property.of(View.class, Float.class, "x");
+    public static Property Y = Property.of(View.class, Float.class, "y");
+    public static Property Z = Property.of(View.class, Float.class, "z");
 
     /**
      * AOSP View.View(Context) (lines 5853-5855): stores the context and
@@ -1097,9 +1101,13 @@ import java.util.function.Consumer;
     }
 
     protected void drawableStateChanged() {
+        int[] state = getDrawableState();
         if (mBackground != null && mBackground.isStateful()) {
-            mBackground.setState(getDrawableState());
+            mBackground.setState(state);
             invalidate();
+        }
+        if (mStateListAnimator != null) {
+            mStateListAnimator.setState(state);
         }
     }
 
@@ -2001,6 +2009,9 @@ import java.util.function.Consumer;
     protected RenderNode mRenderNode =
             new RenderNode(getClass().getName());
 
+    /** AOSP View.mStateListAnimator: state-driven property animations. */
+    private StateListAnimator mStateListAnimator;
+
     /**
      * Ported from aosp-mirror/platform_frameworks_base
      * core/java/android/view/View.java ({@code mOutlineProvider}, default
@@ -2188,8 +2199,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getStateDescription()Ljava/lang/CharSequence;");
     }
 
+    /** AOSP View.getStateListAnimator: the currently attached animator. */
     public StateListAnimator getStateListAnimator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getStateListAnimator()Landroid/animation/StateListAnimator;");
+        return mStateListAnimator;
     }
 
     protected int getSuggestedMinimumHeight() {
@@ -2535,16 +2547,19 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getWindowVisibleDisplayFrame(Landroid/graphics/Rect;)V");
     }
 
+    /** AOSP View.getX: layout left plus horizontal translation. */
     public float getX() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getX()F");
+        return mLeft + getTranslationX();
     }
 
+    /** AOSP View.getY: layout top plus vertical translation. */
     public float getY() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getY()F");
+        return mTop + getTranslationY();
     }
 
+    /** AOSP View.getZ: base elevation plus translationZ. */
     public float getZ() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getZ()F");
+        return getElevation() + getTranslationZ();
     }
 
     public boolean hasFocus() {
@@ -2796,6 +2811,9 @@ import java.util.function.Consumer;
         if (visibility != VISIBLE) {
             dispatchWindowVisibilityChanged(visibility);
         }
+        // AOSP marks drawable state dirty on attach and evaluates it after
+        // the attach callbacks; this also selects the initial animator state.
+        refreshDrawableState();
     }
 
     /**
@@ -3102,6 +3120,9 @@ import java.util.function.Consumer;
     public void jumpDrawablesToCurrentState() {
         if (mBackground != null) {
             mBackground.jumpToCurrentState();
+        }
+        if (mStateListAnimator != null) {
+            mStateListAnimator.jumpToCurrentState();
         }
     }
 
@@ -4951,8 +4972,24 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setStateDescription(Ljava/lang/CharSequence;)V");
     }
 
-    public void setStateListAnimator(StateListAnimator arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setStateListAnimator(Landroid/animation/StateListAnimator;)V");
+    /**
+     * AOSP View.setStateListAnimator: detach the old target, attach the new
+     * one, and select its current state immediately when already attached.
+     */
+    public void setStateListAnimator(StateListAnimator stateListAnimator) {
+        if (mStateListAnimator == stateListAnimator) {
+            return;
+        }
+        if (mStateListAnimator != null) {
+            mStateListAnimator.setTarget(null);
+        }
+        mStateListAnimator = stateListAnimator;
+        if (stateListAnimator != null) {
+            stateListAnimator.setTarget(this);
+            if (isAttachedToWindow()) {
+                stateListAnimator.setState(getDrawableState());
+            }
+        }
     }
 
     public void setSupplementalDescription(CharSequence arg0) {
@@ -5153,16 +5190,19 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setWindowInsetsAnimationCallback(Landroid/view/WindowInsetsAnimation$Callback;)V");
     }
 
-    public void setX(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setX(F)V");
+    /** AOSP View.setX: preserve layout left and adjust translationX. */
+    public void setX(float x) {
+        setTranslationX(x - mLeft);
     }
 
-    public void setY(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setY(F)V");
+    /** AOSP View.setY: preserve layout top and adjust translationY. */
+    public void setY(float y) {
+        setTranslationY(y - mTop);
     }
 
-    public void setZ(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setZ(F)V");
+    /** AOSP View.setZ: preserve elevation and adjust translationZ. */
+    public void setZ(float z) {
+        setTranslationZ(z - getElevation());
     }
 
     public boolean showContextMenu() {

@@ -19,6 +19,10 @@ final class SkijaImage implements GfxImage {
         this.image = image;
     }
 
+    Image image() {
+        return image;
+    }
+
     @Override
     public int getWidth() {
         return image.getWidth();

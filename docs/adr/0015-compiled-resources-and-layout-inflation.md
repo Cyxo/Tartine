@@ -89,16 +89,23 @@ the view side they need (`Gravity`, the animation interpolators,
 Platform base classes are ported faithfully and stay host framework code;
 androidx/material classes remain guest DEX running over the framework.
 Measure/layout reuse the Compose-path `View` pipeline, and draw maps onto
-the existing `Canvas`/`Paint` seam. `Resources.getDrawable` now parses
-drawable XML into the no-bitmap family (color/shape/gradient/inset/layer/
+the existing `Canvas`/`Paint` seam. At that stage `Resources.getDrawable`
+parsed only the no-bitmap family (color/shape/gradient/inset/layer/
 state-list/ripple/vector shells, plus `Shape`/`RectShape`/`OvalShape`);
-bitmap-backed framework drawables degrade to a logged
-`framework drawable unavailable (bitmap boundary)` warning instead of a
-hard wall — `BitmapFactory`/`Canvas.drawBitmap` remain future work — and
-framework state-list *colors* stay unresolved because androidx inflates its
-own XML selectors. The probe (`apks/app-debug-layout-xml.apk` via
-`mise run run`/`gui ... --activity`) now completes `onCreate`, measure,
-layout, draw and one presented frame with no uncaught exception.
+bitmap-backed framework drawables degraded to a logged warning instead of a
+hard wall, and framework state-list *colors* stayed unresolved because
+androidx inflates its own XML selectors. The probe
+(`apks/app-debug-layout-xml.apk` via `mise run run`/`gui ... --activity`)
+completed `onCreate`, measure, layout, draw and one presented frame with no
+uncaught exception.
+
+**Bitmap transport follow-up (2026-11-27).** `BitmapFactory` now decodes
+encoded resources and streams through `GfxBackend`/`GfxImage`; `Bitmap`
+retains the native image, and `Canvas.drawBitmap`/`BitmapDrawable` draw it
+with source/destination rectangles and paint-controlled sampling. Encoded
+bitmap resources therefore use the general drawable path rather than the
+icon-only decoder. Unresolved platform drawable ids retain their logged
+warning, and framework state-list colors remain unresolved.
 
 **Non-launcher activities can be probed.** `Main` accepts
 `--activity/-a <name>` (and `run`/`gui` take an optional `[activity]`
@@ -126,8 +133,8 @@ isolating layout work from that background request.
   selector/drawable XML), none of which is implemented here.
 - Known limits carried by this decision: no `<include>` resolution, no
   namespace prefixes (compiled documents carry URIs), no resource text
-  events, no configuration selection beyond density/platform, no bitmap
-  rendering (framework drawables degrade with a warning), and framework
-  state-list colors unresolved. `--activity` remains a probe flag, not a
+  events, no configuration selection beyond density/platform, and framework
+  state-list colors unresolved. Unresolved platform drawable ids degrade
+  with a warning. `--activity` remains a probe flag, not a
   manifest behavior; it can isolate a non-launcher activity from unrelated
   launcher work such as the fixture's background request.
