@@ -239,11 +239,12 @@ import tartine.gfx.GfxImage;
     }
 
     public int getScaledHeight(DisplayMetrics arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getScaledHeight(Landroid/util/DisplayMetrics;)I");
+        return scaleFromDensity(getHeight(), mDensity,
+                arg0 == null ? DENSITY_NONE : arg0.densityDpi);
     }
 
     public int getScaledHeight(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getScaledHeight(I)I");
+        return scaleFromDensity(getHeight(), mDensity, arg0);
     }
 
     public int getScaledWidth(Canvas arg0) {
@@ -251,11 +252,22 @@ import tartine.gfx.GfxImage;
     }
 
     public int getScaledWidth(DisplayMetrics arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getScaledWidth(Landroid/util/DisplayMetrics;)I");
+        return scaleFromDensity(getWidth(), mDensity,
+                arg0 == null ? DENSITY_NONE : arg0.densityDpi);
     }
 
     public int getScaledWidth(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Bitmap;->getScaledWidth(I)I");
+        return scaleFromDensity(getWidth(), mDensity, arg0);
+    }
+
+    /** AOSP Bitmap.scaleFromDensity, including its nearest-integer rounding. */
+    private static int scaleFromDensity(int size, int sourceDensity,
+            int targetDensity) {
+        if (sourceDensity == DENSITY_NONE || sourceDensity == targetDensity
+                || targetDensity == DENSITY_NONE) {
+            return size;
+        }
+        return (size * targetDensity + sourceDensity / 2) / sourceDensity;
     }
 
     public int getWidth() {

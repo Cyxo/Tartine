@@ -24,11 +24,19 @@ public final class ResValue {
     public final String string;
     /** Resource id the value came from, or 0. */
     public final int sourceId;
+    /** Density of the selected resource configuration; 0 means default. */
+    public final int density;
 
     public ResValue(int type, int data, String string, int sourceId) {
+        this(type, data, string, sourceId, 0);
+    }
+
+    public ResValue(int type, int data, String string, int sourceId,
+            int density) {
         this.type = type;
         this.data = data;
         this.string = string;
         this.sourceId = sourceId;
+        this.density = density;
     }
 }

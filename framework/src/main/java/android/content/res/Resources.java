@@ -400,6 +400,7 @@ import tartine.fw.ThemeMode;
                 arg1.data = 0;
                 arg1.string = null;
                 arg1.resourceId = arg0;
+                arg1.density = 0;
                 return;
             }
             throw gap("getValue(ILandroid/util/TypedValue;Z)V", arg0);
@@ -408,6 +409,7 @@ import tartine.fw.ThemeMode;
         arg1.data = value.data;
         arg1.string = value.string;
         arg1.resourceId = value.sourceId;
+        arg1.density = value.density;
     }
 
     public void getValue(String arg0, TypedValue arg1, boolean arg2) {
@@ -473,6 +475,8 @@ import tartine.fw.ThemeMode;
                 arg1.type = value.type;
                 arg1.data = value.data;
                 arg1.string = value.string;
+                arg1.resourceId = value.sourceId;
+                arg1.density = value.density;
                 return new ByteArrayInputStream(bytes);
             }
         }

@@ -19,6 +19,10 @@ public interface GfxCanvas {
 
     void save();
 
+    /** Saves a compositing layer whose restore applies {@code alpha} (0-255). */
+    void saveLayerAlpha(float left, float top, float right, float bottom,
+            int alpha);
+
     void restore();
 
     void translate(float dx, float dy);

@@ -1069,8 +1069,26 @@ import java.util.function.Consumer;
         int restoreTo = canvas.save(); // offsetForScroll = true
         canvas.translate(getLeft() - mScrollX, getTop() - mScrollY);
 
-        // Alpha block (AOSP:24844-24884) collapses: no transformation state,
-        // alpha 1. mClipBounds clip (AOSP:24907-24910) has no port state yet.
+        // AOSP software child compositing: concatenate T(translation) *
+        // T(pivot) * R * S * T(-pivot), then apply alpha to the transformed
+        // subtree. rotationX/rotationY remain outside this 2D raster path.
+        if (!childHasIdentityMatrix) {
+            canvas.translate(getTranslationX(), getTranslationY());
+            float pivotX = getPivotX();
+            float pivotY = getPivotY();
+            canvas.translate(pivotX, pivotY);
+            canvas.rotate(getRotation());
+            canvas.scale(getScaleX(), getScaleY());
+            canvas.translate(-pivotX, -pivotY);
+        }
+        float alpha = getAlpha();
+        if (alpha < 1.0f) {
+            canvas.saveLayerAlpha(mScrollX, mScrollY,
+                    mScrollX + getWidth(), mScrollY + getHeight(),
+                    (int) (alpha * 255));
+        }
+
+        // mClipBounds clip (AOSP:24907-24910) has no port state yet.
         if ((parentFlags & ViewGroup.FLAG_CLIP_CHILDREN) != 0) {
             canvas.clipRect(mScrollX, mScrollY,
                     mScrollX + getWidth(), mScrollY + getHeight());
@@ -4096,8 +4114,8 @@ import java.util.function.Consumer;
     public void setAlpha(float arg0) {
         // AOSP View.setAlpha: the transformation info holds the value and
         // syncs it to the render node. The shell has no transformation-info
-        // object; the node itself is the single store, and the host raster
-        // path does not consume node alpha yet (see RenderNode.mAlpha).
+        // object; the node itself is the single store consumed by the child
+        // software draw path.
         if (arg0 != getAlpha()) {
             mRenderNode.setAlpha(arg0);
             invalidate();

@@ -66,7 +66,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
             return resolve(data, depth + 1);
         }
         String text = type == TYPE_STRING ? table.string(data) : null;
-        return new ResValue(type, data, text, resId);
+        return new ResValue(type, data, text, resId, conf.density());
     }
 
     /**

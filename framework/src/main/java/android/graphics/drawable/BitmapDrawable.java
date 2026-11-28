@@ -79,12 +79,12 @@ public class BitmapDrawable extends Drawable {
 
     @Override
     public int getIntrinsicWidth() {
-        return mBitmap == null ? -1 : mBitmap.getWidth();
+        return mBitmap == null ? -1 : mBitmap.getScaledWidth(mTargetDensity);
     }
 
     @Override
     public int getIntrinsicHeight() {
-        return mBitmap == null ? -1 : mBitmap.getHeight();
+        return mBitmap == null ? -1 : mBitmap.getScaledHeight(mTargetDensity);
     }
 
     @Override

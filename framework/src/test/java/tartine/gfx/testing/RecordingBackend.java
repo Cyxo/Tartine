@@ -50,6 +50,10 @@ public final class RecordingBackend implements GfxBackend {
     /** Set by decoder-failure tests; real backends answer null for bad bytes. */
     public boolean rejectImages;
 
+    /** Dimensions returned by the next decode (and every later decode). */
+    public int decodedImageWidth = 2;
+    public int decodedImageHeight = 2;
+
     /** Most recently created objects, for assertions. */
     public FakeSurface lastSurface;
     public FakePictureRecorder lastRecorder;
@@ -96,7 +100,7 @@ public final class RecordingBackend implements GfxBackend {
             lastImage = null;
             return null;
         }
-        lastImage = new FakeImage(2, 2, calls);
+        lastImage = new FakeImage(decodedImageWidth, decodedImageHeight, calls);
         return lastImage;
     }
 
@@ -195,6 +199,15 @@ public final class RecordingBackend implements GfxBackend {
             clipStack.push(clip);
             saveDepth++;
             record("save");
+        }
+
+        @Override
+        public void saveLayerAlpha(float left, float top, float right,
+                float bottom, int alpha) {
+            clipStack.push(clip);
+            saveDepth++;
+            record("saveLayerAlpha(" + left + "," + top + "," + right + ","
+                    + bottom + "," + alpha + ")");
         }
 
         @Override
@@ -477,6 +490,13 @@ public final class RecordingBackend implements GfxBackend {
                 pixels[i] = 0xFF000000 | i;
             }
             return pixels;
+        }
+
+        @Override
+        public GfxImage resize(int width, int height, boolean filter) {
+            calls.add("image.resize(" + width + "x" + height + ",filter="
+                    + filter + ")");
+            return new FakeImage(width, height, calls);
         }
 
         @Override

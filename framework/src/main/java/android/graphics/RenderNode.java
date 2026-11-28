@@ -65,9 +65,8 @@ import tartine.gfx.GfxPicture;
 
     /**
      * Alpha state ported from AOSP {@code RenderNode#getAlpha/setAlpha}
-     * (native-backed there); 1.0 is the identity default. The raster draw
-     * path does not consume it yet, but the property round-trips so Compose's
-     * ViewLayer stays live.
+     * (native-backed there); 1.0 is the identity default. The software draw
+     * path consumes this as a compositing-layer alpha.
      */
     protected float mAlpha = 1.0f;
 
@@ -200,12 +199,14 @@ import tartine.gfx.GfxPicture;
      * ignored (identity-axis), which matches a view with no 3D rotation.
      */
     public void getMatrix(Matrix arg0) {
+        float pivotX = getPivotX();
+        float pivotY = getPivotY();
         arg0.reset();
         arg0.setTranslate(mTranslationX, mTranslationY);
-        arg0.preTranslate(mPivotX, mPivotY);
+        arg0.preTranslate(pivotX, pivotY);
         arg0.preRotate(mRotationZ);
         arg0.preScale(mScaleX, mScaleY);
-        arg0.preTranslate(-mPivotX, -mPivotY);
+        arg0.preTranslate(-pivotX, -pivotY);
     }
 
     /**
@@ -235,13 +236,13 @@ import tartine.gfx.GfxPicture;
         return mLeft;
     }
 
-    /** Ported from AOSP {@code RenderNode#getPivotX} (same file). */
+    /** AOSP pivot: an unset pivot follows the node's center on size changes. */
     public float getPivotX() {
-        return mPivotX;
+        return mPivotExplicitlySet ? mPivotX : getWidth() / 2.0f;
     }
 
     public float getPivotY() {
-        return mPivotY;
+        return mPivotExplicitlySet ? mPivotY : getHeight() / 2.0f;
     }
 
     /** Ported from AOSP {@code RenderNode#getRight} (native-backed there). */
@@ -449,14 +450,14 @@ import tartine.gfx.GfxPicture;
      * nSetPivotX semantics).
      */
     public boolean setPivotX(float arg0) {
-        boolean changed = arg0 != mPivotX;
+        boolean changed = !mPivotExplicitlySet || arg0 != mPivotX;
         mPivotX = arg0;
         mPivotExplicitlySet = true;
         return changed;
     }
 
     public boolean setPivotY(float arg0) {
-        boolean changed = arg0 != mPivotY;
+        boolean changed = !mPivotExplicitlySet || arg0 != mPivotY;
         mPivotY = arg0;
         mPivotExplicitlySet = true;
         return changed;

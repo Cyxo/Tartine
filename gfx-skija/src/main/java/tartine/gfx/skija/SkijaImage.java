@@ -2,7 +2,9 @@ package tartine.gfx.skija;
 
 import io.github.humbleui.skija.Bitmap;
 import io.github.humbleui.skija.Image;
+import io.github.humbleui.skija.ImageInfo;
 import io.github.humbleui.skija.Pixmap;
+import io.github.humbleui.skija.SamplingMode;
 import java.nio.ByteBuffer;
 import tartine.gfx.GfxImage;
 
@@ -71,6 +73,18 @@ final class SkijaImage implements GfxImage {
         } finally {
             bitmap.close();
         }
+    }
+
+    @Override
+    public GfxImage resize(int width, int height, boolean filter) {
+        SamplingMode sampling = filter ? SamplingMode.LINEAR
+                : SamplingMode.DEFAULT;
+        ImageInfo info = image.getImageInfo().withWidthHeight(width, height);
+        Image scaled = image.makeScaled(info, sampling);
+        if (scaled == null) {
+            throw new IllegalStateException("image resize failed");
+        }
+        return new SkijaImage(scaled);
     }
 
     @Override

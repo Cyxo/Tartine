@@ -13,6 +13,12 @@ public interface GfxImage extends AutoCloseable {
     /** Pixels in row-major order as straight-alpha packed ARGB ints. */
     int[] readPixels();
 
+    /**
+     * Returns a new independently owned image resized to the given dimensions.
+     * {@code filter} selects linear rather than nearest-neighbor sampling.
+     */
+    GfxImage resize(int width, int height, boolean filter);
+
     @Override
     void close();
 }

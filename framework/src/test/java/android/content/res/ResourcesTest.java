@@ -6,10 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.util.DisplayMetrics;
+import android.util.TypedValue;
+import java.io.InputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
+import tartine.fw.FakeAppResourceHost;
+import tartine.fw.ResValue;
 import tartine.fw.ThemeMode;
 
 /**
@@ -26,6 +31,7 @@ class ResourcesTest {
     @AfterEach
     void resetDisplayConfig() {
         DisplayConfig.reset();
+        AppResources.install(null);
     }
 
     @Test
@@ -145,6 +151,29 @@ class ResourcesTest {
         assertEquals(480, config.screenHeightDp);
         assertEquals(480, config.smallestScreenWidthDp);
         assertEquals(Configuration.ORIENTATION_LANDSCAPE, config.orientation);
+    }
+
+    @Test
+    void rawResourceValueCarriesSelectedConfigurationDensity()
+            throws Exception {
+        int icon = 0x7F040000;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(icon, new ResValue(TypedValue.TYPE_STRING, 0,
+                "res/drawable-hdpi/icon.png", icon, 240));
+        host.putAsset("res/drawable-hdpi/icon.png", new byte[] {1, 2, 3});
+        AppResources.install(host);
+        Resources resources = new Resources();
+        TypedValue opened = new TypedValue();
+
+        try (InputStream stream = resources.openRawResource(icon, opened)) {
+            assertEquals(3, stream.available());
+        }
+        TypedValue resolved = new TypedValue();
+        resources.getValue(icon, resolved, true);
+
+        assertEquals(240, opened.density);
+        assertEquals(icon, opened.resourceId);
+        assertEquals(240, resolved.density);
     }
 
     @Test

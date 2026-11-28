@@ -30,6 +30,7 @@ class ResourceHostAdapterTest {
     private static final int STYLE_NULL_OVERRIDE = 0x7F010004;
     private static final int COLOR_PRIMARY = 0x7F020000;
     private static final int LAYOUT_MAIN = 0x7F030000;
+    private static final int DRAWABLE_ICON = 0x7F040000;
     private static final int ATTR_TEXT = 0x0101014F;
     private static final int ATTR_LAYOUT_WIDTH = 0x010100F4;
     private static final int ATTR_BACKGROUND = 0x01010031;
@@ -40,6 +41,7 @@ class ResourceHostAdapterTest {
     Path dir;
 
     private ApkReader reader;
+    private ResourceTable table;
     private ResourceHostAdapter adapter;
 
     @BeforeEach
@@ -72,7 +74,13 @@ class ResourceHostAdapterTest {
                                         0xFF00FF00))))),
                 new Fixtures.ArscType("layout", List.of(
                         new Fixtures.ArscEntry("main", List.of(
-                                Fixtures.Row.file(0, "res/layout/main.xml")))))));
+                                Fixtures.Row.file(0, "res/layout/main.xml"))))),
+                new Fixtures.ArscType("drawable", List.of(
+                        new Fixtures.ArscEntry("icon", List.of(
+                                Fixtures.Row.file(160,
+                                        "res/drawable-mdpi/icon.png"),
+                                Fixtures.Row.file(640,
+                                        "res/drawable-xxxhdpi/icon.png")))))));
         byte[] layout = Fixtures.axml(Fixtures.AxNode.leaf("TextView",
                         Fixtures.AxAttr.android("layout_width",
                                 BinaryXml.TYPE_DIMENSION, 0x00000001)),
@@ -81,9 +89,11 @@ class ResourceHostAdapterTest {
         Fixtures.zip(apk, Map.of(
                 "resources.arsc", arsc,
                 "res/layout/main.xml", layout,
+                "res/drawable-mdpi/icon.png", new byte[] {1},
+                "res/drawable-xxxhdpi/icon.png", new byte[] {2},
                 "assets/note.txt", "hi".getBytes(StandardCharsets.UTF_8)));
         reader = ApkReader.open(apk);
-        ResourceTable table = ResourceTable.parse(reader.readEntry("resources.arsc"));
+        table = ResourceTable.parse(reader.readEntry("resources.arsc"));
         adapter = new ResourceHostAdapter(table, reader,
                 ResourceTable.DeviceConfig.any());
     }
@@ -102,6 +112,19 @@ class ResourceHostAdapterTest {
         assertEquals(BinaryXml.TYPE_COLOR_ARGB8, color.type);
         assertEquals(0xFF00FF00, color.data);
         assertNull(adapter.value(0x7F0200FF));
+    }
+
+    @Test
+    void selectedConfigurationDensityTravelsWithTheValue() {
+        ResourceHostAdapter xxxhdpi = new ResourceHostAdapter(table, reader,
+                new ResourceTable.DeviceConfig(640, 35));
+
+        ResValue value = xxxhdpi.value(DRAWABLE_ICON);
+
+        assertNotNull(value);
+        assertEquals("res/drawable-xxxhdpi/icon.png", value.string);
+        assertEquals(DRAWABLE_ICON, value.sourceId);
+        assertEquals(640, value.density);
     }
 
     @Test

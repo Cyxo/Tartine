@@ -46,12 +46,41 @@ public class BitmapFactory {
             failedDecode(opts);
             return null;
         }
-        fillOptions(opts, image, encoded);
-        if (opts != null && opts.inJustDecodeBounds) {
+        try {
+            int sampleSize = sampleSize(opts);
+            int outWidth = sampledDimension(image.getWidth(), sampleSize);
+            int outHeight = sampledDimension(image.getHeight(), sampleSize);
+            boolean densityScaled = isDensityScaled(opts);
+            if (densityScaled) {
+                float scale = (float) opts.inTargetDensity / opts.inDensity;
+                outWidth = scaledDimension(outWidth, scale);
+                outHeight = scaledDimension(outHeight, scale);
+            }
+            if (opts != null && opts.inJustDecodeBounds) {
+                // Bounds mode reports the input dimensions before sampling or
+                // density scaling; no output pixels are produced.
+                fillOptions(opts, image.getWidth(), image.getHeight(), encoded);
+                image.close();
+                return null;
+            }
+            if (outWidth != image.getWidth()
+                    || outHeight != image.getHeight()) {
+                GfxImage resized = image.resize(outWidth, outHeight,
+                        densityScaled);
+                image.close();
+                image = resized;
+            }
+            fillOptions(opts, image.getWidth(), image.getHeight(), encoded);
+            Bitmap bitmap = new Bitmap(image);
+            if (opts != null && opts.inDensity != 0) {
+                bitmap.setDensity(densityScaled ? opts.inTargetDensity
+                        : opts.inDensity);
+            }
+            return bitmap;
+        } catch (RuntimeException | Error failure) {
             image.close();
-            return null;
+            throw failure;
         }
-        return new Bitmap(image);
     }
 
     public static Bitmap decodeFile(String pathName) {
@@ -98,7 +127,7 @@ public class BitmapFactory {
         }
     }
 
-    /** Decodes a resource stream and retains its source density when known. */
+    /** Decodes a resource stream with its source and target densities. */
     public static Bitmap decodeResourceStream(Resources res, TypedValue value,
             InputStream stream, Rect pad, BitmapFactory.Options opts) {
         Options effective = opts == null ? new Options() : opts;
@@ -111,11 +140,7 @@ public class BitmapFactory {
                 effective.inTargetDensity = res.getDisplayMetrics().densityDpi;
             }
         }
-        Bitmap bitmap = decodeStream(stream, pad, effective);
-        if (bitmap != null && effective.inDensity != 0) {
-            bitmap.setDensity(effective.inDensity);
-        }
-        return bitmap;
+        return decodeStream(stream, pad, effective);
     }
 
     public static Bitmap decodeStream(InputStream stream) {
@@ -138,16 +163,39 @@ public class BitmapFactory {
         }
     }
 
-    /** Records the native decoder's dimensions even for bounds-only mode. */
-    private static void fillOptions(Options opts, GfxImage image,
+    /** Records dimensions and encoded-format metadata in the options. */
+    private static void fillOptions(Options opts, int width, int height,
             byte[] encoded) {
         if (opts == null) {
             return;
         }
-        opts.outWidth = image.getWidth();
-        opts.outHeight = image.getHeight();
+        opts.outWidth = width;
+        opts.outHeight = height;
         opts.outConfig = Bitmap.Config.ARGB_8888;
         opts.outMimeType = mimeType(encoded);
+    }
+
+    /** Android rounds a requested sample down to a power of two. */
+    private static int sampleSize(Options opts) {
+        if (opts == null || opts.inSampleSize <= 1) {
+            return 1;
+        }
+        return Integer.highestOneBit(opts.inSampleSize);
+    }
+
+    private static int sampledDimension(int size, int sampleSize) {
+        return Math.max(1, (int) (((long) size + sampleSize - 1)
+                / sampleSize));
+    }
+
+    private static boolean isDensityScaled(Options opts) {
+        return opts != null && opts.inScaled && opts.inDensity > 0
+                && opts.inTargetDensity > 0
+                && opts.inDensity != opts.inTargetDensity;
+    }
+
+    private static int scaledDimension(int size, float scale) {
+        return Math.max(1, Math.round(size * scale));
     }
 
     private static void failedDecode(Options opts) {

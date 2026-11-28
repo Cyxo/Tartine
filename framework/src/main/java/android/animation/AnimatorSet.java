@@ -56,10 +56,15 @@ public class AnimatorSet extends Animator {
         }
     }
 
-    /** AOSP AnimatorSet.play: opens a new group and returns its builder. */
+    /** AOSP AnimatorSet.play: reuse the one graph node for this identity. */
     public Builder play(Animator anim) {
         if (anim == null) {
             return null;
+        }
+        for (int i = 0; i < mStages.size(); i++) {
+            if (mStages.get(i).animators.contains(anim)) {
+                return new Builder(i);
+            }
         }
         Stage stage = new Stage();
         stage.animators.add(anim);

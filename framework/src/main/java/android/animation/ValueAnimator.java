@@ -130,12 +130,16 @@ import java.util.List;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/ValueAnimator;->getRepeatMode()I");
     }
 
+    /** No start delay is scheduled by this port yet, so its value is zero. */
+    @Override
     public long getStartDelay() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/ValueAnimator;->getStartDelay()J");
+        return 0;
     }
 
+    /** AOSP total duration: start delay plus the finite child duration. */
+    @Override
     public long getTotalDuration() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/animation/ValueAnimator;->getTotalDuration()J");
+        return super.getTotalDuration();
     }
 
     public PropertyValuesHolder[] getValues() {

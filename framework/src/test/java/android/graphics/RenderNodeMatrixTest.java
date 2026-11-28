@@ -62,6 +62,40 @@ class RenderNodeMatrixTest {
     }
 
     @Test
+    void unsetPivotDefaultsToTheNodeCenter() {
+        RenderNode node = new RenderNode("test");
+        node.setLeftTopRightBottom(0, 0, 20, 10);
+        node.setScaleX(2f);
+        node.setScaleY(2f);
+        Matrix matrix = new Matrix();
+        float[] point = {0f, 0f};
+
+        node.getMatrix(matrix);
+        matrix.mapPoints(point);
+
+        assertArrayEquals(new float[] {10f, 5f},
+                new float[] {node.getPivotX(), node.getPivotY()}, 0f);
+        assertArrayEquals(new float[] {-10f, -5f}, point, 1e-5f);
+    }
+
+    @Test
+    void firstExplicitPivotChangeIsReportedEvenForRawDefaultValues() {
+        RenderNode nodeX = new RenderNode("testX");
+        RenderNode nodeY = new RenderNode("testY");
+        nodeX.setLeftTopRightBottom(0, 0, 20, 10);
+        nodeY.setLeftTopRightBottom(0, 0, 20, 10);
+
+        assertTrue(nodeX.setPivotX(0f));
+        assertTrue(nodeY.setPivotY(0f));
+        assertFalse(nodeX.setPivotX(0f));
+        assertFalse(nodeY.setPivotY(0f));
+        assertArrayEquals(new float[] {0f},
+                new float[] {nodeX.getPivotX()}, 0f);
+        assertArrayEquals(new float[] {0f},
+                new float[] {nodeY.getPivotY()}, 0f);
+    }
+
+    @Test
     void inverseMatrixRoundTripsPoint() {
         RenderNode node = new RenderNode("test");
         node.setPivotX(5f);

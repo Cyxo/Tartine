@@ -28,6 +28,7 @@ public final class FakeAppResourceHost implements AppResourceHost {
     private final Map<Integer, List<ResValue>> arrays = new LinkedHashMap<>();
     private final Map<Integer, Name> names = new LinkedHashMap<>();
     private final Map<String, Integer> identifiers = new LinkedHashMap<>();
+    private final Map<String, byte[]> assets = new LinkedHashMap<>();
 
     /** A value that carries no resolved text (int, color, dimension, ...). */
     public static ResValue typed(int type, int data) {
@@ -70,6 +71,11 @@ public final class FakeAppResourceHost implements AppResourceHost {
         names.put(resId, new Name(pkg, type, entry));
     }
 
+    /** Declares one raw resource asset. */
+    public void putAsset(String path, byte[] bytes) {
+        assets.put(path, bytes.clone());
+    }
+
     /** Declares the id {@link #identifier} answers for a name triplet. */
     public void putIdentifier(String name, String type, String pkg, int resId) {
         identifiers.put(pkg + ":" + type + "/" + name, resId);
@@ -107,7 +113,8 @@ public final class FakeAppResourceHost implements AppResourceHost {
 
     @Override
     public byte[] asset(String path) {
-        return null;
+        byte[] bytes = assets.get(path);
+        return bytes == null ? null : bytes.clone();
     }
 
     @Override

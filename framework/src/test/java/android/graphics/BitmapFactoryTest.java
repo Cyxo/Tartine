@@ -100,6 +100,27 @@ class BitmapFactoryTest {
     }
 
     @Test
+    void boundsOnlyDecodeIgnoresSamplingAndDensityScaling() {
+        backend.decodedImageWidth = 8;
+        backend.decodedImageHeight = 4;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        options.inSampleSize = 2;
+        options.inDensity = 160;
+        options.inTargetDensity = 320;
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(PNG, 0, PNG.length,
+                options);
+
+        assertNull(bitmap);
+        assertEquals(8, options.outWidth);
+        assertEquals(4, options.outHeight);
+        assertFalse(backend.calls.stream()
+                .anyMatch(call -> call.startsWith("image.resize(")));
+        assertTrue(backend.lastImage.isClosed());
+    }
+
+    @Test
     void invalidBytesAndIoFailuresReturnNull() throws IOException {
         backend.rejectImages = true;
         BitmapFactory.Options options = new BitmapFactory.Options();
@@ -129,7 +150,27 @@ class BitmapFactoryTest {
     }
 
     @Test
-    void resourceStreamDecodeRetainsSourceAndTargetDensity() {
+    void sampleSizeRoundsDownAndResizeClosesTheDecodedImage() {
+        backend.decodedImageWidth = 8;
+        backend.decodedImageHeight = 4;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 3;
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(PNG, 0, PNG.length,
+                options);
+
+        assertEquals(4, bitmap.getWidth());
+        assertEquals(2, bitmap.getHeight());
+        assertEquals(4, options.outWidth);
+        assertEquals(2, options.outHeight);
+        assertTrue(backend.lastImage.isClosed());
+        assertTrue(backend.calls.contains(
+                "image.resize(4x2,filter=false)"));
+        bitmap.recycle();
+    }
+
+    @Test
+    void resourceStreamDecodeScalesToTargetDensity() {
         Resources resources = new Resources();
         TypedValue value = new TypedValue();
         value.density = 240;
@@ -138,10 +179,49 @@ class BitmapFactoryTest {
         Bitmap bitmap = BitmapFactory.decodeResourceStream(resources, value,
                 new ByteArrayInputStream(PNG), null, options);
 
-        assertEquals(240, bitmap.getDensity());
+        assertEquals(1, bitmap.getWidth());
+        assertEquals(1, bitmap.getHeight());
+        assertEquals(160, bitmap.getDensity());
         assertEquals(240, options.inDensity);
         assertEquals(resources.getDisplayMetrics().densityDpi,
                 options.inTargetDensity);
+        assertEquals(1, options.outWidth);
+        assertEquals(1, options.outHeight);
+        bitmap.recycle();
+    }
+
+    @Test
+    void sourceAndTargetDensityScaleTheDecodedPixels() {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inDensity = 160;
+        options.inTargetDensity = 320;
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(PNG, 0, PNG.length,
+                options);
+
+        assertEquals(4, bitmap.getWidth());
+        assertEquals(4, bitmap.getHeight());
+        assertEquals(320, bitmap.getDensity());
+        assertTrue(backend.calls.contains(
+                "image.resize(4x4,filter=true)"));
+        bitmap.recycle();
+    }
+
+    @Test
+    void disabledDensityScalingRetainsSourceDimensionsAndDensity() {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inDensity = 160;
+        options.inTargetDensity = 320;
+        options.inScaled = false;
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(PNG, 0, PNG.length,
+                options);
+
+        assertEquals(2, bitmap.getWidth());
+        assertEquals(2, bitmap.getHeight());
+        assertEquals(160, bitmap.getDensity());
+        assertFalse(backend.calls.stream()
+                .anyMatch(call -> call.startsWith("image.resize(")));
         bitmap.recycle();
     }
 

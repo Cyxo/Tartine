@@ -79,6 +79,36 @@ class AnimatorSetTest {
     }
 
     @Test
+    void durationIncludesTheLongestChildOfEachStage() {
+        List<String> events = new ArrayList<>();
+        ValueAnimator first = animator("first", 100, events);
+        ValueAnimator concurrent = animator("concurrent", 50, events);
+        ValueAnimator last = animator("last", 75, events);
+        AnimatorSet set = new AnimatorSet();
+        set.play(first).with(concurrent).before(last);
+
+        assertEquals(175, set.getDuration());
+        assertEquals(175, set.getTotalDuration());
+        assertEquals(100, first.getTotalDuration());
+    }
+
+    @Test
+    void repeatedPlayReusesTheExistingChildAndStage() {
+        List<String> events = new ArrayList<>();
+        ValueAnimator first = animator("first", 100, events);
+        ValueAnimator concurrent = animator("concurrent", 50, events);
+        ValueAnimator last = animator("last", 75, events);
+        AnimatorSet set = new AnimatorSet();
+        set.play(first).with(concurrent);
+
+        set.play(first).before(last);
+
+        assertEquals(List.of(first, concurrent, last),
+                set.getChildAnimations());
+        assertEquals(175, set.getDuration());
+    }
+
+    @Test
     void cancellationStopsActiveChildrenWithoutStartingLaterStages() {
         List<String> events = new ArrayList<>();
         ValueAnimator first = animator("first", 100, events);

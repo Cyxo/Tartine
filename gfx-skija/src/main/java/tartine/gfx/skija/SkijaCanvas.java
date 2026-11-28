@@ -46,6 +46,12 @@ final class SkijaCanvas implements GfxCanvas {
     }
 
     @Override
+    public void saveLayerAlpha(float left, float top, float right,
+            float bottom, int alpha) {
+        canvas.saveLayerAlpha(Rect.makeLTRB(left, top, right, bottom), alpha);
+    }
+
+    @Override
     public void restore() {
         canvas.restore();
     }

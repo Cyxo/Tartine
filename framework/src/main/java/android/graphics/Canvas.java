@@ -707,19 +707,30 @@ import tartine.gfx.GfxRect;
     }
 
     public int saveLayerAlpha(RectF arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayerAlpha(Landroid/graphics/RectF;I)I");
+        // AOSP's null bounds mean the current canvas extent.
+        if (arg0 == null) {
+            return saveLayerAlpha(0, 0, getWidth(), getHeight(), arg1);
+        }
+        return saveLayerAlpha(arg0.left, arg0.top, arg0.right, arg0.bottom,
+                arg1);
     }
 
     public int saveLayerAlpha(RectF arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayerAlpha(Landroid/graphics/RectF;II)I");
+        // saveFlags are deprecated and have no effect on current Android.
+        return saveLayerAlpha(arg0, arg1);
     }
 
     public int saveLayerAlpha(float arg0, float arg1, float arg2, float arg3, int arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayerAlpha(FFFFI)I");
+        // Like save(), answer the previous count for restoreToCount().
+        if (gfx != null) {
+            gfx.saveLayerAlpha(arg0, arg1, arg2, arg3,
+                    Math.max(0, Math.min(255, arg4)));
+        }
+        return saveStack++;
     }
 
     public int saveLayerAlpha(float arg0, float arg1, float arg2, float arg3, int arg4, int arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayerAlpha(FFFFII)I");
+        return saveLayerAlpha(arg0, arg1, arg2, arg3, arg4);
     }
 
     public void scale(float arg0, float arg1) {
