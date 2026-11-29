@@ -25,6 +25,7 @@ public final class Sdk {
      * API 36.
      */
     public static final int TARGET_API = 36;
+    private static final String BUILD_TOOLS_VERSION = "36.0.0";
 
     private Sdk() {
     }
@@ -59,6 +60,24 @@ public final class Sdk {
             }
         }
         return best;
+    }
+
+    /** API-matched aapt2 used only to regenerate the framework bitmap index. */
+    public static Path findAapt2() {
+        return findAapt2(defaultRoots());
+    }
+
+    static Path findAapt2(List<Path> roots) {
+        String executable = System.getProperty("os.name", "")
+                .toLowerCase(Locale.ROOT).contains("win") ? "aapt2.exe" : "aapt2";
+        for (Path root : roots) {
+            Path candidate = root.resolve("build-tools").resolve(BUILD_TOOLS_VERSION)
+                    .resolve(executable);
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     static int apiLevel(String name) {

@@ -44,6 +44,21 @@ tasks.register('fwGen', JavaExec) {
     environment 'ANDROID_HOME': (System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT') ?: '')
 }
 
+// Rebuild the complete AOSP bitmap baseline: stable ids from aapt2's linked
+// API 36 table, original encoded assets and density qualifiers from data/res.
+// aapt2 and the SDK stay dev-time inputs; only the generated files ship.
+tasks.register('fwBitmaps', JavaExec) {
+    group = 'framework'
+    description = 'Import every API 36 framework bitmap into framework resources'
+    mainClass = 'tartine.sdk.FrameworkBitmaps'
+    classpath = sourceSets.main.runtimeClasspath
+    args = [
+        rootProject.file('framework/src/main/resources/tartine/framework-bitmaps').path,
+        rootProject.file('fw-tools/build/framework-bitmaps').path,
+    ]
+    environment 'ANDROID_HOME': (System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT') ?: '')
+}
+
 // One-time (and repeatable) import cleanup: replace needless fully-qualified
 // names with imports across the committed sources. Idempotent; the generator
 // runs the same transform on its output.

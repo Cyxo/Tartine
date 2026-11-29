@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.TreeSet;
 import tartine.fw.AppResourceHost;
 import tartine.fw.ResValue;
+import tartine.fw.SystemBitmaps;
 import tartine.fw.SystemColors;
 import tartine.fw.SystemStyles;
 import tartine.fw.XmlNode;
@@ -52,13 +53,23 @@ public final class ResourceHostAdapter implements AppResourceHost {
         return resolve(resId, 0);
     }
 
+    @Override
+    public ResValue value(int resId, int densityDpi) {
+        if (densityDpi <= 0) {
+            return value(resId);
+        }
+        ResourceTable.DeviceConfig densityDevice = new ResourceTable.DeviceConfig(
+                densityDpi, device.sdkVersion());
+        return new ResourceHostAdapter(table, apk, densityDevice).resolve(resId, 0);
+    }
+
     private ResValue resolve(int resId, int depth) {
         if (resId <= 0 || depth > MAX_DEPTH) {
             return null;
         }
         ResourceTable.ConfValue conf = table.value(resId & 0xFFFFFFFFL, device);
         if (conf == null) {
-            return systemColor(resId);
+            return systemValue(resId);
         }
         int type = conf.dataType();
         int data = conf.data();
@@ -71,18 +82,19 @@ public final class ResourceHostAdapter implements AppResourceHost {
 
     /**
      * The {@code android} package ({@code 0x01}) is not part of the installed
-     * APK's table. The generated {@link SystemColors} baseline answers its
-     * flat color ids, which framework themes (and androidx theme readers)
-     * reference directly; every other android-package id stays absent so it
-     * surfaces as the framework's named gap instead of a silent zero.
+     * APK's table. Generated baselines answer its flat colors and complete
+     * bitmap inventory; other android-package ids stay absent so they surface
+     * as the framework's named gap instead of a silent zero.
      */
-    private static ResValue systemColor(int resId) {
+    private ResValue systemValue(int resId) {
         if ((resId >>> 24) != 0x01) {
             return null;
         }
         Integer argb = SystemColors.get(resId);
-        return argb == null ? null
-                : new ResValue(BinaryXml.TYPE_COLOR_ARGB8, argb, null, resId);
+        if (argb != null) {
+            return new ResValue(BinaryXml.TYPE_COLOR_ARGB8, argb, null, resId);
+        }
+        return SystemBitmaps.value(resId, device.densityDpi());
     }
 
     @Override

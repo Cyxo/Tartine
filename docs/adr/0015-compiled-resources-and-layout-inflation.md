@@ -104,8 +104,25 @@ encoded resources and streams through `GfxBackend`/`GfxImage`; `Bitmap`
 retains the native image, and `Canvas.drawBitmap`/`BitmapDrawable` draw it
 with source/destination rectangles and paint-controlled sampling. Encoded
 bitmap resources therefore use the general drawable path rather than the
-icon-only decoder. Unresolved platform drawable ids retain their logged
-warning, and framework state-list colors remain unresolved.
+icon-only decoder. At that stage unresolved platform drawable ids retained
+their logged warning, and framework state-list colors remained unresolved.
+
+**Complete framework bitmap baseline (2026-11-29).** A repeatable `fw-tools`
+generator links the API 36 SDK resource tree with its API-matched `aapt2`,
+then commits every public and private file-backed framework drawable/mipmap
+bitmap and every exact alias to one: 1,650 resolvable ids (1,639 file-backed
+names plus 11 aliases) across 6,238 original PNG variants. The runtime index
+applies the shipped English, smallest-width, landscape and density qualifiers,
+then routes the selected value through `ResValue`/`TypedValue`, so the existing
+`BitmapFactory` path performs density scaling without an SDK at runtime.
+Explicit-density value/drawable calls select and scale at their requested
+density. App resources keep precedence; the three hand-written widget vector
+icons stay ahead of bitmap fallbacks. Original `.9.png` bytes and `nodpi`
+metadata are preserved, but nine-patch stretch-chunk interpretation remains
+unimplemented. XML `<bitmap>` wrappers are not degraded to plain aliases;
+their tint/auto-mirror behavior remains a separate drawable-XML limitation.
+Unknown framework ids and non-bitmap drawables retain their warning/default paths
+rather than resolving to silent blanks.
 
 **Non-launcher activities can be probed.** `Main` accepts
 `--activity/-a <name>` (and `run`/`gui` take an optional `[activity]`

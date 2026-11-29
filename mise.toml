@@ -82,6 +82,11 @@ description = "Regenerate framework skeletons from the local android-36 android.
 depends = ["build"]
 run = "gradle :fw-tools:fwGen"
 
+[tasks.'fw-bitmaps']
+description = "Regenerate the complete AOSP API 36 framework bitmap assets and index"
+depends = ["build"]
+run = "gradle :fw-tools:fwBitmaps"
+
 [tasks.shorten]
 description = "Rewrite needless fully-qualified names to imports (idempotent; add --check via -PshortenCheck)"
 run = "gradle :fw-tools:fwShorten"

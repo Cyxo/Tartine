@@ -1,0 +1,16 @@
+AOSP framework bitmap resources
+Copyright The Android Open Source Project
+
+The PNG files and framework resource identifiers in this directory were
+imported from Android SDK Platform 36, revision 2 (Android 16), corresponding
+to AOSP frameworks/base core/res. Source files came from the local SDK's
+platforms/android-36/data/res tree; resource identifiers were reproduced by
+linking that tree with build-tools 36.0.0 aapt2. Encoded PNG bytes, nine-patch
+source borders, density qualifiers, and configuration variants are preserved.
+
+These materials are licensed under the Apache License, Version 2.0. See
+LICENSE.txt in this directory. The repository's LGPL-3.0 license does not
+cover these AOSP materials.
+
+Regenerate the assets and index with `mise run fw-bitmaps`. The SDK and aapt2
+are generation-time inputs only and are not used by the runtime.

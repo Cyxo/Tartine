@@ -3,6 +3,7 @@ package android.graphics;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,6 +16,8 @@ import java.io.InputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tartine.fw.AppResources;
+import tartine.fw.DisplayConfig;
 import tartine.gfx.GfxBackend;
 import tartine.gfx.testing.RecordingBackend;
 
@@ -30,6 +33,8 @@ class BitmapFactoryTest {
     @BeforeEach
     void installBackend() {
         GfxBackend.uninstall();
+        AppResources.install(null);
+        DisplayConfig.reset();
         backend = new RecordingBackend();
         GfxBackend.install(backend);
     }
@@ -37,6 +42,8 @@ class BitmapFactoryTest {
     @AfterEach
     void uninstallBackend() {
         GfxBackend.uninstall();
+        AppResources.install(null);
+        DisplayConfig.reset();
     }
 
     @Test
@@ -167,6 +174,54 @@ class BitmapFactoryTest {
         assertTrue(backend.calls.contains(
                 "image.resize(4x2,filter=false)"));
         bitmap.recycle();
+    }
+
+    @Test
+    void generatedFrameworkResourceDecodesAndScalesFromItsSourceDensity() {
+        backend.decodedImageWidth = 12;
+        backend.decodedImageHeight = 8;
+        DisplayConfig.set(480, 960, 1.25f);
+        Resources resources = new Resources();
+        TypedValue selected = new TypedValue();
+        int info = 0x01080041;
+        resources.getValue(info, selected, true);
+
+        Bitmap bitmap = BitmapFactory.decodeResource(resources, info);
+
+        assertNotNull(bitmap);
+        assertEquals(240, selected.density);
+        assertEquals(10, bitmap.getWidth());
+        assertEquals(7, bitmap.getHeight());
+        assertEquals(200, bitmap.getDensity());
+        assertTrue(backend.calls.contains("image.resize(10x7,filter=true)"));
+        bitmap.recycle();
+    }
+
+    @Test
+    void explicitDensityDrawableUsesRequestedSourceAndTargetDensity() {
+        int info = 0x01080041;
+        backend.decodedImageWidth = 12;
+        backend.decodedImageHeight = 8;
+        Resources resources = new Resources();
+
+        android.graphics.drawable.BitmapDrawable drawable =
+                (android.graphics.drawable.BitmapDrawable)
+                        resources.getDrawableForDensity(info, 240);
+        Bitmap bitmap = drawable.getBitmap();
+
+        assertEquals(12, bitmap.getWidth());
+        assertEquals(8, bitmap.getHeight());
+        assertEquals(240, bitmap.getDensity());
+        assertEquals(240, drawable.getTargetDensity());
+        assertFalse(backend.calls.stream()
+                .anyMatch(call -> call.startsWith("image.resize(")));
+        bitmap.recycle();
+
+        android.graphics.drawable.BitmapDrawable themed =
+                (android.graphics.drawable.BitmapDrawable)
+                        resources.getDrawableForDensity(info, 240, null);
+        assertEquals(240, themed.getBitmap().getDensity());
+        themed.getBitmap().recycle();
     }
 
     @Test

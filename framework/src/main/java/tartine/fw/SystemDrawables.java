@@ -1,16 +1,15 @@
-// Platform baseline for framework drawable ids (android.R.drawable, 0x0108xxxx).
-// A real device serves these from the framework's compiled resource table;
-// Tartine has no platform resources.arsc, so the handful of platform icons the
-// supported widget set can reference are carried here as their AOSP vector
-// paths. Path data is the Material Design icon artwork shipped with AOSP
-// (Apache-2.0); each entry keeps the platform drawable id and its 24dp
-// viewport. A missing id stays absent, so the existing named-gap/warning path
-// still reports it instead of drawing a silent blank.
+// Vector baseline for three framework drawable ids (android.R.drawable).
+// SystemBitmaps serves the complete generated AOSP bitmap inventory; these
+// path-data versions intentionally keep precedence for the supported widget
+// set. Path data is the Material Design icon artwork shipped with AOSP
+// (Apache-2.0), sized at a 24dp viewport. A missing id stays absent so XML
+// drawables and genuinely unknown ids keep their existing warning path.
 package tartine.fw;
 
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.VectorDrawable;
+import android.util.DisplayMetrics;
 
 /** AOSP-compatible baseline for framework drawables referenced by widgets. */
 public final class SystemDrawables {
@@ -56,6 +55,11 @@ public final class SystemDrawables {
      * density, or {@code null} when the baseline has no entry.
      */
     public static Drawable get(Resources resources, int id) {
+        return get(resources, id, resources.getDisplayMetrics().densityDpi);
+    }
+
+    /** Explicit-density form used by Resources.getDrawableForDensity. */
+    public static Drawable get(Resources resources, int id, int densityDpi) {
         String path;
         switch (id) {
             case IC_MENU_DELETE:
@@ -70,8 +74,8 @@ public final class SystemDrawables {
             default:
                 return null;
         }
-        int size = Math.round(ICON_DP
-                * resources.getDisplayMetrics().density);
+        int size = Math.round(ICON_DP * densityDpi
+                / (float) DisplayMetrics.DENSITY_DEFAULT);
         return VectorDrawable.fromPathData(size, size, ICON_DP, ICON_DP,
                 ICON_FILL, path);
     }

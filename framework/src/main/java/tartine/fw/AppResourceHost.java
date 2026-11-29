@@ -27,6 +27,11 @@ public interface AppResourceHost {
      */
     ResValue value(int resId);
 
+    /** Resolves at an explicit density; hosts without that support use their device value. */
+    default ResValue value(int resId, int densityDpi) {
+        return value(resId);
+    }
+
     /**
      * Resolves a themed attribute against an ordered list of style/theme
      * resource ids (last one applied wins, as in AOSP {@code Theme}).

@@ -10,6 +10,7 @@ import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,7 @@ import tartine.fw.AppResourceHost;
 import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
 import tartine.fw.ResValue;
+import tartine.fw.SystemBitmaps;
 import tartine.fw.SystemColors;
 import tartine.fw.SystemDrawables;
 import tartine.fw.ThemeMode;
@@ -207,22 +209,27 @@ import tartine.fw.ThemeMode;
     }
 
     public Drawable getDrawable(int arg0, Resources.Theme arg1) {
+        return getDrawable(arg0, arg1, 0);
+    }
+
+    private Drawable getDrawable(int arg0, Resources.Theme arg1, int densityDpi) {
         if (arg0 == 0) {
             return null;
         }
-        ResValue value = hostValue(arg0);
+        if (isSystemResource(arg0)) {
+            // Keep the widget-compatible vector versions ahead of the generic
+            // bitmap baseline; all other catalog ids decode below.
+            Drawable vector = SystemDrawables.get(this, arg0,
+                    densityDpi > 0 ? densityDpi : mMetrics.densityDpi);
+            if (vector != null) {
+                return vector;
+            }
+        }
+        ResValue value = hostValue(arg0, densityDpi);
         if (value == null) {
             if (isSystemResource(arg0)) {
-                // Platform drawables have no compiled table in the shell; the
-                // AOSP path-data baseline fills the ids the supported widget
-                // set references. Anything absent keeps the visible warning.
-                Drawable system = SystemDrawables.get(this, arg0);
-                if (system != null) {
-                    return system;
-                }
                 android.util.Log.w(Resources.class.getName(),
-                        "framework drawable unavailable"
-                        + " (bitmap boundary): 0x"
+                        "framework drawable unavailable: 0x"
                         + Integer.toHexString(arg0));
                 return null;
             }
@@ -236,23 +243,42 @@ import tartine.fw.ThemeMode;
             if (value.string.endsWith(".xml")) {
                 return Drawable.createFromXml(this, getXml(arg0), arg1);
             }
-            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory
-                    .decodeResource(this, arg0);
-            if (bitmap == null) {
-                throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;",
-                        arg0);
+            try (InputStream stream = openAsset(value)) {
+                if (stream == null) {
+                    throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;",
+                            arg0);
+                }
+                TypedValue typed = typedValue(value);
+                android.graphics.BitmapFactory.Options options =
+                        new android.graphics.BitmapFactory.Options();
+                if (densityDpi > 0) {
+                    options.inTargetDensity = densityDpi;
+                }
+                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory
+                        .decodeResourceStream(this, typed, stream, null, options);
+                if (bitmap == null) {
+                    throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;",
+                            arg0);
+                }
+                android.graphics.drawable.BitmapDrawable drawable =
+                        new android.graphics.drawable.BitmapDrawable(this, bitmap);
+                if (densityDpi > 0) {
+                    drawable.setTargetDensity(densityDpi);
+                }
+                return drawable;
+            } catch (IOException unavailable) {
+                throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;", arg0);
             }
-            return new android.graphics.drawable.BitmapDrawable(this, bitmap);
         }
         throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;", arg0);
     }
 
     public Drawable getDrawableForDensity(int arg0, int arg1) {
-        return getDrawable(arg0);
+        return getDrawable(arg0, null, arg1);
     }
 
     public Drawable getDrawableForDensity(int arg0, int arg1, Resources.Theme arg2) {
-        return getDrawable(arg0);
+        return getDrawable(arg0, arg2, arg1);
     }
 
     public float getFloat(int arg0) {
@@ -271,7 +297,8 @@ import tartine.fw.ThemeMode;
 
     public int getIdentifier(String arg0, String arg1, String arg2) {
         AppResourceHost host = AppResources.host();
-        return host == null ? 0 : host.identifier(arg0, arg1, arg2);
+        int id = host == null ? 0 : host.identifier(arg0, arg1, arg2);
+        return id != 0 ? id : SystemBitmaps.identifier(arg0, arg1, arg2);
     }
 
     public int[] getIntArray(int arg0) {
@@ -334,10 +361,14 @@ import tartine.fw.ThemeMode;
 
     private String resourceNamePart(int arg0, int part) {
         AppResourceHost host = AppResources.host();
-        if (host == null) {
+        String name = host == null ? null : host.resourceName(arg0, part);
+        if (name == null) {
+            name = SystemBitmaps.resourceName(arg0, part);
+        }
+        if (name == null) {
             throw gap("getResourceName(I)Ljava/lang/String;", arg0);
         }
-        return host.resourceName(arg0, part);
+        return name;
     }
 
     public String getString(int arg0) {
@@ -388,13 +419,16 @@ import tartine.fw.ThemeMode;
     }
 
     public void getValue(int arg0, TypedValue arg1, boolean arg2) {
-        ResValue value = hostValue(arg0);
+        getValue(arg0, arg1, 0);
+    }
+
+    private void getValue(int arg0, TypedValue arg1, int densityDpi) {
+        ResValue value = hostValue(arg0, densityDpi);
         if (value == null) {
-            // A framework resource is present on a device but not in the
-            // shell's host table (only colors have a generated baseline).
-            // Answer TYPE_NULL instead of the named gap so a caller like
-            // AndroidX's drawable cache can skip the asset; the unloadable
-            // asset boundary is reported when a drawable is asked for.
+            // A framework resource outside the generated bitmap/color
+            // baselines is present on a device but not in this shell. Answer
+            // TYPE_NULL so drawable caches can skip it; asking for its
+            // drawable still reports the visible unresolved-resource warning.
             if (isSystemResource(arg0)) {
                 arg1.type = TypedValue.TYPE_NULL;
                 arg1.data = 0;
@@ -405,11 +439,7 @@ import tartine.fw.ThemeMode;
             }
             throw gap("getValue(ILandroid/util/TypedValue;Z)V", arg0);
         }
-        arg1.type = value.type;
-        arg1.data = value.data;
-        arg1.string = value.string;
-        arg1.resourceId = value.sourceId;
-        arg1.density = value.density;
+        putValue(arg1, value);
     }
 
     public void getValue(String arg0, TypedValue arg1, boolean arg2) {
@@ -418,7 +448,7 @@ import tartine.fw.ThemeMode;
     }
 
     public void getValueForDensity(int arg0, int arg1, TypedValue arg2, boolean arg3) {
-        getValue(arg0, arg2, arg3);
+        getValue(arg0, arg2, arg1);
     }
 
     /**
@@ -467,20 +497,36 @@ import tartine.fw.ThemeMode;
 
     public InputStream openRawResource(int arg0, TypedValue arg1) {
         ResValue value = hostValue(arg0);
-        AppResourceHost host = AppResources.host();
         if (value != null && value.type == TypedValue.TYPE_STRING
-                && value.string != null && host != null) {
-            byte[] bytes = host.asset(value.string);
-            if (bytes != null) {
-                arg1.type = value.type;
-                arg1.data = value.data;
-                arg1.string = value.string;
-                arg1.resourceId = value.sourceId;
-                arg1.density = value.density;
-                return new ByteArrayInputStream(bytes);
+                && value.string != null) {
+            InputStream stream = openAsset(value);
+            if (stream != null) {
+                putValue(arg1, value);
+                return stream;
             }
         }
         throw gap("openRawResource(I)Ljava/io/InputStream;", arg0);
+    }
+
+    private InputStream openAsset(ResValue value) {
+        AppResourceHost host = AppResources.host();
+        byte[] bytes = host == null ? null : host.asset(value.string);
+        return bytes == null ? SystemBitmaps.open(value.string)
+                : new ByteArrayInputStream(bytes);
+    }
+
+    private static TypedValue typedValue(ResValue value) {
+        TypedValue typed = new TypedValue();
+        putValue(typed, value);
+        return typed;
+    }
+
+    private static void putValue(TypedValue target, ResValue value) {
+        target.type = value.type;
+        target.data = value.data;
+        target.string = value.string;
+        target.resourceId = value.sourceId;
+        target.density = value.density;
     }
 
     public AssetFileDescriptor openRawResourceFd(int arg0) {
@@ -515,8 +561,14 @@ import tartine.fw.ThemeMode;
     // ---- host value helpers ---------------------------------------------
 
     private ResValue hostValue(int resId) {
+        return hostValue(resId, 0);
+    }
+
+    private ResValue hostValue(int resId, int densityDpi) {
         AppResourceHost host = AppResources.host();
-        return host == null ? null : host.value(resId);
+        ResValue value = host == null ? null : host.value(resId, densityDpi);
+        int targetDensity = densityDpi > 0 ? densityDpi : mMetrics.densityDpi;
+        return value != null ? value : SystemBitmaps.value(resId, targetDensity);
     }
 
     /** Package {@code 0x01} ids are framework resources ({@code android.R}). */

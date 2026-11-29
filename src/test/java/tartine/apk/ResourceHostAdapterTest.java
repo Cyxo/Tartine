@@ -31,11 +31,13 @@ class ResourceHostAdapterTest {
     private static final int COLOR_PRIMARY = 0x7F020000;
     private static final int LAYOUT_MAIN = 0x7F030000;
     private static final int DRAWABLE_ICON = 0x7F040000;
+    private static final int DRAWABLE_FRAMEWORK_ALIAS = 0x7F040001;
     private static final int ATTR_TEXT = 0x0101014F;
     private static final int ATTR_LAYOUT_WIDTH = 0x010100F4;
     private static final int ATTR_BACKGROUND = 0x01010031;
     private static final int FRAMEWORK_WHITE = 0x0106000B;
     private static final int FRAMEWORK_BACKGROUND_DARK = 0x0106000E;
+    private static final int FRAMEWORK_INFO = 0x01080041;
 
     @TempDir
     Path dir;
@@ -80,7 +82,10 @@ class ResourceHostAdapterTest {
                                 Fixtures.Row.file(160,
                                         "res/drawable-mdpi/icon.png"),
                                 Fixtures.Row.file(640,
-                                        "res/drawable-xxxhdpi/icon.png")))))));
+                                        "res/drawable-xxxhdpi/icon.png"))),
+                        new Fixtures.ArscEntry("framework_info", List.of(
+                                Fixtures.Row.typed(0, BinaryXml.TYPE_REFERENCE,
+                                        FRAMEWORK_INFO)))))));
         byte[] layout = Fixtures.axml(Fixtures.AxNode.leaf("TextView",
                         Fixtures.AxAttr.android("layout_width",
                                 BinaryXml.TYPE_DIMENSION, 0x00000001)),
@@ -149,6 +154,31 @@ class ResourceHostAdapterTest {
         // Non-color framework ids stay absent (named-gap boundary).
         assertNull(adapter.value(ATTR_TEXT));
         // App-package misses are untouched by the baseline.
+        assertNull(adapter.value(0x7F0200FF));
+    }
+
+    @Test
+    void frameworkBitmapsAndApkAliasesResolveWithSourceDensity() {
+        ResValue direct = adapter.value(FRAMEWORK_INFO);
+        assertNotNull(direct);
+        assertEquals(BinaryXml.TYPE_STRING, direct.type);
+        assertEquals("tartine/framework-bitmaps/drawable-mdpi/"
+                + "ic_menu_info_details.png", direct.string);
+        assertEquals(FRAMEWORK_INFO, direct.sourceId);
+        assertEquals(160, direct.density);
+
+        ResValue alias = adapter.value(DRAWABLE_FRAMEWORK_ALIAS);
+        assertNotNull(alias);
+        assertEquals(direct.string, alias.string);
+        assertEquals(FRAMEWORK_INFO, alias.sourceId);
+        assertEquals(160, alias.density);
+        assertEquals(240, adapter.value(DRAWABLE_FRAMEWORK_ALIAS, 240).density);
+
+        // An app-owned value still wins over the generated system fallback.
+        assertEquals("res/drawable-mdpi/icon.png",
+                adapter.value(DRAWABLE_ICON).string);
+        assertEquals("res/drawable-xxxhdpi/icon.png",
+                adapter.value(DRAWABLE_ICON, 640).string);
         assertNull(adapter.value(0x7F0200FF));
     }
 

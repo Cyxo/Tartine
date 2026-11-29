@@ -59,8 +59,8 @@ class SystemDrawablesTest {
         Resources resources = new Resources();
         assertInstanceOf(VectorDrawable.class,
                 resources.getDrawable(IC_MENU_DELETE));
-        // An unmodelled framework drawable keeps its visible warning/null
+        // A genuinely unknown framework id keeps its visible warning/null
         // instead of failing the whole widget.
-        assertNull(resources.getDrawable(0x01080001));
+        assertNull(resources.getDrawable(0x01FFFFFF));
     }
 }

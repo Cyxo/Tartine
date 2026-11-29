@@ -403,6 +403,11 @@ public final class ResourceTable {
         return name == null ? null : name[1];
     }
 
+    /** Every packed id declared in the table, in declaration order. */
+    public List<Long> ids() {
+        return List.copyOf(byId.keySet());
+    }
+
     /** Packed id for a type/entry name pair, or 0 when unknown. */
     public long idFor(String type, String entry) {
         Long id = idsByName.get(type + "/" + entry);
