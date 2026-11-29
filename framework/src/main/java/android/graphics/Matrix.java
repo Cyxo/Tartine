@@ -319,9 +319,35 @@ import java.util.Arrays;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Matrix;->setPolyToPoly([FI[FII)Z");
     }
 
+    /** AOSP/Skia rectangle mapping with aspect-preserving alignment modes. */
     public boolean setRectToRect(RectF arg0, RectF arg1,
             Matrix.ScaleToFit arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Matrix;->setRectToRect(Landroid/graphics/RectF;Landroid/graphics/RectF;Landroid/graphics/Matrix$ScaleToFit;)Z");
+        if (arg0 == null || arg1 == null || arg2 == null) {
+            throw new NullPointerException();
+        }
+        if (arg0.isEmpty()) {
+            reset();
+            return false;
+        }
+        float sx = arg1.width() / arg0.width();
+        float sy = arg1.height() / arg0.height();
+        if (arg2 != Matrix.ScaleToFit.FILL) {
+            sx = sy = Math.min(sx, sy);
+        }
+        float tx = arg1.left - arg0.left * sx;
+        float ty = arg1.top - arg0.top * sy;
+        if (arg2 == Matrix.ScaleToFit.CENTER
+                || arg2 == Matrix.ScaleToFit.END) {
+            float alignment = arg2 == Matrix.ScaleToFit.CENTER ? 0.5f : 1f;
+            tx += (arg1.width() - arg0.width() * sx) * alignment;
+            ty += (arg1.height() - arg0.height() * sy) * alignment;
+        }
+        reset();
+        mValues[MSCALE_X] = sx;
+        mValues[MSCALE_Y] = sy;
+        mValues[MTRANS_X] = tx;
+        mValues[MTRANS_Y] = ty;
+        return true;
     }
 
     public void setRotate(float arg0) {

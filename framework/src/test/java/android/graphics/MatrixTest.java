@@ -92,6 +92,30 @@ class MatrixTest {
     }
 
     @Test
+    void rectToRectSupportsEveryScaleToFitAlignment() {
+        assertMappedRect(Matrix.ScaleToFit.FILL,
+                new float[] {10f, 20f, 26f, 32f});
+        assertMappedRect(Matrix.ScaleToFit.START,
+                new float[] {10f, 20f, 22f, 32f});
+        assertMappedRect(Matrix.ScaleToFit.CENTER,
+                new float[] {12f, 20f, 24f, 32f});
+        assertMappedRect(Matrix.ScaleToFit.END,
+                new float[] {14f, 20f, 26f, 32f});
+    }
+
+    @Test
+    void rectToRectRejectsAnEmptySourceWithIdentity() {
+        Matrix matrix = new Matrix();
+        matrix.setRotate(30f);
+
+        boolean mapped = matrix.setRectToRect(new RectF(1f, 1f, 1f, 2f),
+                new RectF(0f, 0f, 10f, 10f), Matrix.ScaleToFit.FILL);
+
+        assertFalse(mapped);
+        assertTrue(matrix.isIdentity());
+    }
+
+    @Test
     void setValuesRoundTripsThroughGetValues() {
         Matrix matrix = new Matrix();
         matrix.setRotate(30f);
@@ -102,6 +126,19 @@ class MatrixTest {
         assertEquals(matrix, copy);
         assertEquals(matrix.hashCode(), copy.hashCode());
         assertFalse(matrix.isIdentity());
+    }
+
+    private static void assertMappedRect(Matrix.ScaleToFit mode,
+            float[] expected) {
+        Matrix matrix = new Matrix();
+        RectF mapped = new RectF(1f, 2f, 3f, 4f);
+
+        assertTrue(matrix.setRectToRect(new RectF(1f, 2f, 3f, 4f),
+                new RectF(10f, 20f, 26f, 32f), mode));
+        assertTrue(matrix.mapRect(mapped));
+        assertArrayEquals(expected, new float[] {
+                mapped.left, mapped.top, mapped.right, mapped.bottom
+        }, 1e-5f);
     }
 
     private static float[] valuesOf(Matrix matrix) {
