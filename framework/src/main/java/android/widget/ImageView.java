@@ -43,6 +43,9 @@ public class ImageView extends View {
     private int mAlpha = 255;
     private final Matrix mMatrix = new Matrix();
     private ColorStateList mTint;
+    private PorterDuff.Mode mTintMode;
+    private boolean mHasTint;
+    private boolean mHasTintMode;
 
     public ImageView(Context context) {
         this(context, null);
@@ -83,13 +86,20 @@ public class ImageView extends View {
             mAdjustViewBounds = a.getBoolean(2, false);
             mMaxWidth = a.getDimensionPixelSize(3, Integer.MAX_VALUE);
             mMaxHeight = a.getDimensionPixelSize(4, Integer.MAX_VALUE);
-            mTint = a.getColorStateList(5);
+            if (a.hasValue(5)) {
+                mTint = a.getColorStateList(5);
+                mHasTint = true;
+                // AOSP preserves the pre-L XML default of SRC_ATOP.
+                mTintMode = PorterDuff.Mode.SRC_ATOP;
+                mHasTintMode = true;
+            }
             if (a.hasValue(6)) {
                 mAlpha = a.getInt(6, 255);
             }
         } finally {
             a.recycle();
         }
+        applyImageTint();
     }
 
     /** Sets the image from a drawable resource id. */
@@ -113,6 +123,7 @@ public class ImageView extends View {
             drawable.setCallback(this);
             drawable.setVisible(getVisibility() == VISIBLE, false);
         }
+        applyImageTint();
         requestLayout();
         invalidate();
     }
@@ -188,9 +199,8 @@ public class ImageView extends View {
     /** Sets the image tint list. */
     public void setImageTintList(ColorStateList tint) {
         mTint = tint;
-        if (mDrawable != null) {
-            mDrawable.setTintList(tint);
-        }
+        mHasTint = true;
+        applyImageTint();
     }
 
     /** Returns the image tint list. */
@@ -198,14 +208,33 @@ public class ImageView extends View {
         return mTint;
     }
 
-    /** Sets the image tint mode (stored only). */
+    /** Sets the image tint mode. */
     public void setImageTintMode(PorterDuff.Mode mode) {
-        // The drawable tint pipeline is not ported yet.
+        mTintMode = mode;
+        mHasTintMode = true;
+        applyImageTint();
     }
 
     /** Returns the image tint mode. */
     public PorterDuff.Mode getImageTintMode() {
-        return PorterDuff.Mode.SRC_IN;
+        return mTintMode == null ? PorterDuff.Mode.SRC_IN : mTintMode;
+    }
+
+    /** AOSP ImageView.applyImageTint: forward the view's tint state. */
+    private void applyImageTint() {
+        if (mDrawable == null || (!mHasTint && !mHasTintMode)) {
+            return;
+        }
+        mDrawable = mDrawable.mutate();
+        if (mHasTint) {
+            mDrawable.setTintList(mTint);
+        }
+        if (mHasTintMode) {
+            mDrawable.setTintMode(mTintMode);
+        }
+        if (mDrawable.isStateful()) {
+            mDrawable.setState(getDrawableState());
+        }
     }
 
     /** Sets a color filter on the hosted drawable. */
@@ -226,6 +255,14 @@ public class ImageView extends View {
         mMatrix.set(matrix);
         mScaleType = ScaleType.MATRIX;
         invalidate();
+    }
+
+    @Override
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        if (mDrawable != null && mDrawable.isStateful()) {
+            mDrawable.setState(getDrawableState());
+        }
     }
 
     @Override

@@ -10,6 +10,7 @@ import android.graphics.Insets;
 import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.util.AttributeSet;
@@ -23,6 +24,9 @@ import org.xmlpull.v1.XmlPullParser;
 
     /** AOSP Drawable.ZERO_BOUNDS_RECT: the "bounds never set" sentinel. */
     private static final Rect ZERO_BOUNDS_RECT = new Rect();
+
+    /** AOSP Drawable.DEFAULT_BLEND_MODE: tinting defaults to SRC_IN. */
+    static final BlendMode DEFAULT_BLEND_MODE = BlendMode.SRC_IN;
 
     private Rect mBounds = ZERO_BOUNDS_RECT;
     private Drawable.Callback mCallback;
@@ -384,9 +388,8 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public void setColorFilter(int arg0, PorterDuff.Mode arg1) {
-        // No color-filter model; Android's PorterDuff overload builds a
-        // ColorFilter on a device. Keeping the call inert preserves the
-        // drawable's own paint until filters land.
+        // AOSP: convenience for setColorFilter(new PorterDuffColorFilter(...)).
+        setColorFilter(new PorterDuffColorFilter(arg0, arg1));
     }
 
     public void setDither(boolean arg0) {
@@ -440,7 +443,10 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public void setTintBlendMode(BlendMode arg0) {
+        // AOSP keeps one mode; mirror it into the PorterDuff spelling the
+        // drawable's filter model uses.
         mTintBlendMode = arg0;
+        mTintMode = tartinePorterDuffMode(arg0);
     }
 
     public void setTintList(ColorStateList arg0) {
@@ -448,7 +454,40 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public void setTintMode(PorterDuff.Mode arg0) {
+        // AOSP's deprecated PorterDuff setter delegates to the BlendMode one,
+        // so the last call wins whichever spelling the guest used.
         mTintMode = arg0;
+        mTintBlendMode = tartineBlendMode(arg0);
+    }
+
+    /** Maps a PorterDuff operator onto the BlendMode spelling AOSP stores. */
+    static BlendMode tartineBlendMode(PorterDuff.Mode mode) {
+        if (mode == null) {
+            return DEFAULT_BLEND_MODE;
+        }
+        if (mode == PorterDuff.Mode.ADD) {
+            return BlendMode.PLUS;
+        }
+        return BlendMode.valueOf(mode.name());
+    }
+
+    /**
+     * Maps a BlendMode onto the PorterDuff operator the color-filter seam
+     * replays. Modes without a PorterDuff equivalent (COLOR_BURN, HUE, ...)
+     * fall back to SRC_IN, the tint default.
+     */
+    static PorterDuff.Mode tartinePorterDuffMode(BlendMode blendMode) {
+        if (blendMode == null) {
+            return PorterDuff.Mode.SRC_IN;
+        }
+        if (blendMode == BlendMode.PLUS) {
+            return PorterDuff.Mode.ADD;
+        }
+        try {
+            return PorterDuff.Mode.valueOf(blendMode.name());
+        } catch (IllegalArgumentException unsupported) {
+            return PorterDuff.Mode.SRC_IN;
+        }
     }
 
     public boolean setVisible(boolean arg0, boolean arg1) {
@@ -470,14 +509,14 @@ import org.xmlpull.v1.XmlPullParser;
         return mTintList;
     }
 
-    /** Current tint mode, for subclass painting. */
+    /** Current tint mode, for subclass painting (SRC_IN when unset). */
     protected PorterDuff.Mode getTintMode() {
-        return mTintMode;
+        return mTintMode == null ? PorterDuff.Mode.SRC_IN : mTintMode;
     }
 
-    /** Current tint blend mode, for subclass painting. */
+    /** Current tint blend mode, for subclass painting (SRC_IN when unset). */
     protected BlendMode getTintBlendMode() {
-        return mTintBlendMode;
+        return mTintBlendMode == null ? DEFAULT_BLEND_MODE : mTintBlendMode;
     }
 
         public static interface Callback {

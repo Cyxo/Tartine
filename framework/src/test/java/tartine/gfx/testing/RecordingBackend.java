@@ -177,6 +177,9 @@ public final class RecordingBackend implements GfxBackend {
         private GfxRect clip;
         private int saveDepth;
 
+        /** Paint supplied to the most recent image draw, for assertions. */
+        public GfxPaint lastPaint;
+
         FakeCanvas(int width, int height, List<String> calls) {
             this.width = width;
             this.height = height;
@@ -292,6 +295,7 @@ public final class RecordingBackend implements GfxBackend {
         @Override
         public void drawImage(GfxImage image, GfxRect source,
                 GfxRect destination, GfxPaint paint) {
+            lastPaint = paint;
             record("drawImage(" + source + "->" + destination + "," + paint
                     + ",filter=" + paint.filterBitmap + ")");
         }
