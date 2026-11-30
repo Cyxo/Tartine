@@ -29,7 +29,7 @@ public final class SystemBitmaps {
     /** Best bitmap value for one framework id at the requested display density. */
     public static ResValue value(int id, int densityDpi) {
         return value(id, densityDpi, DisplayConfig.smallestScreenWidthDp(),
-                DisplayConfig.screenWidthDp() > DisplayConfig.screenHeightDp(),
+                DisplayConfig.isLandscape(),
                 Locale.getDefault().getLanguage());
     }
 

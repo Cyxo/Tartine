@@ -358,8 +358,12 @@ GitLab `android_translation_layer/android_translation_layer`
   `DisplayMetrics` from it. `GuestSurface` owns the replaceable
   surface+canvas pair, the guest looper queues `Resized`, and `RenderLoop`
   reallocates its readback buffer and forces a redraw when the target's size
-  changes. Existing `Resources` snapshots keep their startup configuration;
-  qualifier resource-set selection awaits the general resource loader.
+  changes. A `DisplayConfig` revision refreshes each existing `Resources`'
+  stable `Configuration`/`DisplayMetrics` objects in place; `Main.resizeGuest`
+  dispatches activity/view `onConfigurationChanged` and requests a traversal,
+  while `View.sizeChange` invalidates background/foreground drawable bounds.
+  Landscape means physical framebuffer width > height. Qualifier resource-set
+  selection and manifest-driven activity recreation await the general loader.
 - Window icon landed: `tartine.apk.AppIcon` resolves
   `android:icon`/`roundIcon` through `ResourceTable` and renders 16/32/48
   RGBA buffers; `<adaptive-icon>`/`<vector>` convert to SVG via jsvg;

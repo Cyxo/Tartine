@@ -161,9 +161,14 @@ import tartine.fw.ThemeMode;
      * ResourcesImpl metrics; the desktop shell has no ResourcesImpl, so the
      * host window's metrics are owned here.
      */
-    private static DisplayMetrics probeDisplayMetrics(
-            float fontScale) {
+    private static DisplayMetrics probeDisplayMetrics(float fontScale) {
         DisplayMetrics metrics = new DisplayMetrics();
+        updateDisplayMetrics(metrics, fontScale);
+        return metrics;
+    }
+
+    private static void updateDisplayMetrics(DisplayMetrics metrics,
+            float fontScale) {
         metrics.widthPixels = DisplayConfig.widthPixels();
         metrics.heightPixels = DisplayConfig.heightPixels();
         metrics.density = DisplayConfig.density();
@@ -171,10 +176,10 @@ import tartine.fw.ThemeMode;
         metrics.scaledDensity = metrics.density * fontScale;
         metrics.xdpi = metrics.densityDpi;
         metrics.ydpi = metrics.densityDpi;
-        return metrics;
     }
 
     public Configuration getConfiguration() {
+        refreshFromDisplayConfig();
         return mConfiguration;
     }
 
@@ -194,6 +199,7 @@ import tartine.fw.ThemeMode;
     }
 
     public DisplayMetrics getDisplayMetrics() {
+        refreshFromDisplayConfig();
         return mMetrics;
     }
 
@@ -623,6 +629,19 @@ import tartine.fw.ThemeMode;
     private final DisplayMetrics mMetrics =
             probeDisplayMetrics(mConfiguration.fontScale);
 
+    private int mDisplayConfigRevision = DisplayConfig.revision();
+
+    /** Refreshes the stable objects after a host viewport/configuration edit. */
+    private void refreshFromDisplayConfig() {
+        int revision = DisplayConfig.revision();
+        if (mDisplayConfigRevision == revision) {
+            return;
+        }
+        mConfiguration.setTo(probeConfiguration());
+        updateDisplayMetrics(mMetrics, mConfiguration.fontScale);
+        mDisplayConfigRevision = revision;
+    }
+
     /**
      * Desktop device configuration built from the host window metrics.
      * Mirrors AOSP Configuration.setToDefaults() (fontScale = 1) and fills
@@ -642,7 +661,7 @@ import tartine.fw.ThemeMode;
         config.screenHeightDp = DisplayConfig.screenHeightDp();
         config.smallestScreenWidthDp =
                 DisplayConfig.smallestScreenWidthDp();
-        config.orientation = config.screenWidthDp > config.screenHeightDp
+        config.orientation = DisplayConfig.isLandscape()
                 ? Configuration.ORIENTATION_LANDSCAPE
                 : Configuration.ORIENTATION_PORTRAIT;
         // The window's dp size is the display's dp size here, so the

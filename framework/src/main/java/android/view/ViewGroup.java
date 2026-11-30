@@ -477,8 +477,12 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchCapturedPointerEvent(Landroid/view/MotionEvent;)Z");
     }
 
+    @Override
     public void dispatchConfigurationChanged(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchConfigurationChanged(Landroid/content/res/Configuration;)V");
+        super.dispatchConfigurationChanged(arg0);
+        for (int i = 0; i < getChildCount(); i++) {
+            getChildAt(i).dispatchConfigurationChanged(arg0);
+        }
     }
 
     public void dispatchCreateViewTranslationRequest(Map<AutofillId, long[]> arg0, int[] arg1, TranslationCapability arg2, List<ViewTranslationRequest> arg3) {

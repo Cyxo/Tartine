@@ -1,6 +1,7 @@
 package android.app;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.ActionMode;
@@ -160,6 +161,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback {
 
     /** AOSP Activity.onRestoreInstanceState default. */
     protected void onRestoreInstanceState(Bundle arg0) {
+    }
+
+    /** AOSP Activity.onConfigurationChanged default: subclasses opt in. */
+    public void onConfigurationChanged(Configuration configuration) {
     }
 
     /** AOSP Activity.onWindowFocusChanged default. */

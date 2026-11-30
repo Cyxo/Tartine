@@ -72,18 +72,25 @@ metrics before guest code launches; `Resources` builds both the device
 target; `GuestSurface` owns one `GfxSurface` plus the framework `Canvas`
 bound to it and swaps the pair together on resize (closing the old surface;
 `close()` is idempotent). `Main.postHostEvent` queues the resize onto the
-guest looper, updates `DisplayConfig.setSize`, and calls `GuestSurface.resize`
-on the guest thread. `RenderLoop` asks the target for its surface each tick,
+guest looper. On the guest thread `Main.resizeGuest` updates
+`DisplayConfig.setSize`, calls `GuestSurface.resize`, refreshes the activity's
+resources, dispatches configuration callbacks when the configuration changed,
+and requests a root traversal. `RenderLoop` asks the target for its surface each tick,
 detects a new identity or size, reallocates its readback array, and forces
 one draw even without a frame callback or dirty view. `txDrawFrame` reads
 width/height/canvas from the target every frame.
 
-**Snapshot semantics.** `Resources` snapshots the configuration and metrics
-when it is constructed; a live resize updates `DisplayConfig` (so future
-snapshots see the new viewport) but does not mutate an existing guest
-`Resources`. This mirrors a device delivering a configuration change rather
-than rewriting live metrics in place: with no relaunch/activity-recreate path
-yet, the running app keeps its startup configuration.
+**Live configuration semantics (updated 2026-11-30).** Each `Resources` owns
+stable `Configuration` and `DisplayMetrics` objects. A real viewport/density
+change advances `DisplayConfig.revision`; the resource getters refresh those
+objects in place, so references already retained by activities and views see
+the new viewport without replacing the `Resources`. Orientation is landscape
+iff physical framebuffer width > height (independent of dp rounding).
+`Main.resizeGuest` calls the activity's `onConfigurationChanged` and fans the
+same configuration out through the decor view tree. This is the desktop
+shell's non-recreating delivery policy, not full manifest `configChanges` or
+activity-recreation parity. `View.sizeChange` also marks background and
+foreground bounds dirty so their drawables follow the new layout size.
 
 **Defaults and qualifiers.** With no config knob, the window still opens at
 480x960 and scale 1.0, so behavior without a resize is unchanged. Qualifier
@@ -104,10 +111,10 @@ layout source of truth, as on a device where the app does not own the screen.
   proportions via content-scale density.
 - Startup no longer assumes 480x960: the initial frame is drawn at the real
   window size, and the default only applies when the host reports nothing.
-- `Resources`/`DisplayMetrics` agree with the window at construction and
-  `screenLayout`, dp sizes, and orientation now track it. Apps that wait for
-  `onConfigurationChanged` do not receive resize events yet; a relaunch picks
-  up the new snapshot.
+- Existing `Resources`/`DisplayMetrics` references keep agreeing with the
+  window after resize: `screenLayout`, dp sizes, and orientation track it, and
+  the activity plus decor view tree receive `onConfigurationChanged`. Duplicate
+  pixel-size events do not emit another configuration callback.
 - A monitor-scale change while the app is running is not re-read; density
   changes require a restart until the host reports scale changes as events.
 - Qualifier-based resource selection and manifest `<supports-screens>`

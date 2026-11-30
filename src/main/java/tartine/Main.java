@@ -2,6 +2,7 @@ package tartine;
 
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.os.Looper;
 import android.view.Choreographer;
@@ -732,7 +733,7 @@ public final class Main {
             HostInput input = new HostInput(root);
             ViewRootImpl attached = root;
             display.setEventListener(event -> postHostEvent(looper,
-                    windowClosed, target, attached, input, event));
+                    windowClosed, activity, target, attached, input, event));
             renderLoop(looper, display, root, target, windowClosed);
             log.info("gui: render loop stopped");
         } finally {
@@ -767,6 +768,30 @@ public final class Main {
     }
 
     /**
+     * Guest-thread resize transaction: replace the raster target, refresh the
+     * activity's live resources, notify the activity and decor when the
+     * configuration actually changed, and always schedule a new traversal.
+     * Package-private for headless resize regressions.
+     */
+    static boolean resizeGuest(Activity activity, GuestSurface target,
+            ViewRootImpl root, int width, int height) {
+        Configuration previous = new Configuration(
+                activity.getResources().getConfiguration());
+        DisplayConfig.setSize(width, height);
+        boolean changed = target.resize(width, height);
+        Configuration current = activity.getResources().getConfiguration();
+        if (!previous.equals(current)) {
+            activity.onConfigurationChanged(current);
+            View decor = root.getView();
+            if (decor != null) {
+                decor.dispatchConfigurationChanged(current);
+            }
+        }
+        root.requestLayout();
+        return changed;
+    }
+
+    /**
      * Posts one host event to the guest main-looper queue. Runs on the
      * display thread, so it must only enqueue. The queued action runs on the
      * guest thread: resize replaces the raster target and requests a new
@@ -774,8 +799,8 @@ public final class Main {
      * {@link ViewRootImpl} input entry points.
      */
     private static void postHostEvent(Looper looper, AtomicBoolean windowClosed,
-            GuestSurface target, ViewRootImpl root, HostInput input,
-            HostDisplay.Event event) {
+            Activity activity, GuestSurface target, ViewRootImpl root,
+            HostInput input, HostDisplay.Event event) {
         looper.getQueue().post(() -> {
             if (event instanceof HostDisplay.Closed) {
                 log.info("gui: window close event");
@@ -784,10 +809,8 @@ public final class Main {
                 return;
             }
             if (event instanceof HostDisplay.Resized resized) {
-                DisplayConfig.setSize(resized.width(), resized.height());
-                boolean changed = target.resize(resized.width(),
-                        resized.height());
-                root.requestLayout();
+                boolean changed = resizeGuest(activity, target, root,
+                        resized.width(), resized.height());
                 log.info("gui: window resized to "
                         + resized.width() + "x" + resized.height()
                         + (changed ? "" : " (unchanged)"));

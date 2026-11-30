@@ -675,7 +675,7 @@ import java.util.function.Consumer;
     }
 
     public void dispatchConfigurationChanged(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchConfigurationChanged(Landroid/content/res/Configuration;)V");
+        onConfigurationChanged(arg0);
     }
 
     public void dispatchCreateViewTranslationRequest(Map<AutofillId, long[]> arg0, int[] arg1, TranslationCapability arg2, List<ViewTranslationRequest> arg3) {
@@ -3184,8 +3184,7 @@ import java.util.function.Consumer;
      * Ported from the same file (setFrame): bounds-diff assignment pushing
      * into the RenderNode, plus sizeChange when the size differs. Omitted
      * legs: invalidate runs (invalidation machinery unported), ghost
-     * views, background/foreground size-change flags, accessibility
-     * subtree notification.
+     * views, accessibility subtree notification.
      */
     protected boolean setFrame(int arg0, int arg1, int arg2, int arg3) {
         boolean changed = false;
@@ -3326,8 +3325,8 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onCheckIsTextEditor()Z");
     }
 
+    /** AOSP View.onConfigurationChanged default: subclasses opt in. */
     protected void onConfigurationChanged(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onConfigurationChanged(Landroid/content/res/Configuration;)V");
     }
 
     protected void onCreateContextMenu(ContextMenu arg0) {
@@ -3621,11 +3620,18 @@ import java.util.function.Consumer;
     }
 
     /**
-     * Ported from the same file (sizeChange): calls the onSizeChanged hook.
-     * Omitted legs: frame-rate bookkeeping, size-change listeners.
+     * Ported from the same file (sizeChange): calls the onSizeChanged hook and
+     * invalidates drawable bounds so they follow the new view size on the next
+     * draw. Omitted legs: frame-rate bookkeeping, size-change listeners.
      */
     private void sizeChange(int newWidth, int newHeight, int oldWidth, int oldHeight) {
         onSizeChanged(newWidth, newHeight, oldWidth, oldHeight);
+        if (mBackground != null) {
+            mBackgroundSizeChanged = true;
+        }
+        if (mForegroundInfo != null) {
+            mForegroundInfo.mBoundsChanged = true;
+        }
     }
 
     public void onStartTemporaryDetach() {

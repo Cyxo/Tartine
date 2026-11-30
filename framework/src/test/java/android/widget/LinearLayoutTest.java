@@ -193,6 +193,60 @@ class LinearLayoutTest {
     }
 
     @Test
+    void weightedChildrenFollowChangedParentWidths() {
+        LinearLayout layout = horizontal();
+        layout.setPadding(10, 6, 10, 6);
+        FixedView clear = new FixedView(40, 50);
+        FixedView export = new FixedView(40, 50);
+        addWeighted(layout, clear, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addWeighted(layout, export, 0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        for (int width : new int[] {300, 600, 300}) {
+            layout.requestLayout();
+            layout.measure(exactly(width), atMost(1000));
+            layout.layout(0, 0, layout.getMeasuredWidth(),
+                    layout.getMeasuredHeight());
+
+            int expected = (width - 20) / 2;
+            assertEquals(expected, clear.getWidth());
+            assertEquals(expected, export.getWidth());
+            assertEquals(width - 10, export.getRight());
+        }
+    }
+
+    @Test
+    void deferredWeightedWidthCollapsesWhenResizeLeavesNoSpace() {
+        LinearLayout layout = horizontal();
+        layout.setPadding(10, 0, 10, 0);
+        FixedView child = new FixedView(40, 20);
+        addWeighted(layout, child, 0, 20, 1f);
+        layout.measure(exactly(300), exactly(20));
+        assertEquals(280, child.getMeasuredWidth());
+
+        layout.requestLayout();
+        layout.measure(exactly(20), exactly(20));
+
+        assertEquals(0, child.getMeasuredWidth());
+    }
+
+    @Test
+    void deferredWeightedHeightCollapsesWhenResizeLeavesNoSpace() {
+        LinearLayout layout = vertical();
+        layout.setPadding(0, 10, 0, 10);
+        FixedView child = new FixedView(20, 40);
+        addWeighted(layout, child, 20, 0, 1f);
+        layout.measure(exactly(20), exactly(300));
+        assertEquals(280, child.getMeasuredHeight());
+
+        layout.requestLayout();
+        layout.measure(exactly(20), exactly(20));
+
+        assertEquals(0, child.getMeasuredHeight());
+    }
+
+    @Test
     void repeatedMeasureDoesNotGrowZeroHeightWeightedChildren() {
         LinearLayout layout = vertical();
         FixedView list = new FixedView(10, 10);

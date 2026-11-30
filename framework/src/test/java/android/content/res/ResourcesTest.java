@@ -154,6 +154,44 @@ class ResourcesTest {
     }
 
     @Test
+    void existingResourcesRefreshAfterWindowResize() {
+        Resources resources = new Resources();
+        Configuration config = resources.getConfiguration();
+        DisplayMetrics metrics = resources.getDisplayMetrics();
+
+        DisplayConfig.setSize(960, 480);
+
+        assertSame(config, resources.getConfiguration());
+        assertSame(metrics, resources.getDisplayMetrics());
+        assertEquals(Configuration.ORIENTATION_LANDSCAPE, config.orientation);
+        assertEquals(960, config.screenWidthDp);
+        assertEquals(480, config.screenHeightDp);
+        assertEquals(960, metrics.widthPixels);
+        assertEquals(480, metrics.heightPixels);
+        assertEquals(1.0f, metrics.density);
+
+        DisplayConfig.setSize(480, 960);
+        assertSame(config, resources.getConfiguration());
+        assertEquals(Configuration.ORIENTATION_PORTRAIT, config.orientation);
+        assertEquals(480, metrics.widthPixels);
+        assertEquals(960, metrics.heightPixels);
+    }
+
+    @Test
+    void physicalWidthDecidesLandscapeWhenRoundedDpSizesTie() {
+        DisplayConfig.set(1000, 1000, 2.5f);
+        Resources resources = new Resources();
+        Configuration config = resources.getConfiguration();
+
+        DisplayConfig.setSize(1001, 1000);
+
+        assertSame(config, resources.getConfiguration());
+        assertEquals(400, config.screenWidthDp);
+        assertEquals(400, config.screenHeightDp);
+        assertEquals(Configuration.ORIENTATION_LANDSCAPE, config.orientation);
+    }
+
+    @Test
     void rawResourceValueCarriesSelectedConfigurationDensity()
             throws Exception {
         int icon = 0x7F040000;

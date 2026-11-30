@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -102,6 +103,33 @@ class DebugConsoleHeadlessTest {
             assertArrayEquals(first, second,
                     "a repeated traversal must not move or repaint the tree");
             assertEquals(631, console.list().getMeasuredHeight());
+        }
+    }
+
+    @Test
+    void resizeRelaysOutWeightedButtonsAndBackgrounds() {
+        try (ConsoleFixture console = new ConsoleFixture()) {
+            console.render();
+
+            console.resize(960, 480);
+            console.render();
+
+            assertEquals(960, console.decor().getWidth());
+            assertEquals(480, console.decor().getHeight());
+            assertEquals(460, console.clear().getWidth());
+            assertEquals(460, console.export().getWidth());
+            assertEquals(945, console.export().getRight());
+            assertEquals(new Rect(0, 0, 960, 480),
+                    console.decor().getBackground().getBounds());
+            assertEquals(new Rect(0, 0, 960, 81),
+                    console.actions().getBackground().getBounds());
+
+            console.resize(WIDTH, HEIGHT);
+            console.render();
+            assertEquals(220, console.clear().getWidth());
+            assertEquals(220, console.export().getWidth());
+            assertEquals(new Rect(0, 0, WIDTH, HEIGHT),
+                    console.decor().getBackground().getBounds());
         }
     }
 
@@ -561,13 +589,20 @@ class DebugConsoleHeadlessTest {
             root.requestLayout();
         }
 
+        void resize(int width, int height) {
+            surface.resize(width, height);
+            frame = null;
+            root.requestLayout();
+        }
+
         int[] render() {
             if (!needsTraversal() && frame != null) {
                 return frame;
             }
             android.graphics.Canvas canvas = surface.canvas();
             canvas.drawColor(BACKGROUND_COLOR);
-            root.performTraversals(canvas, WIDTH, HEIGHT);
+            root.performTraversals(canvas, surface.surface().getWidth(),
+                    surface.surface().getHeight());
             frame = surface.surface().readPixels();
             return frame;
         }

@@ -11,10 +11,10 @@ package tartine.fw;
  * is derived from the host content scale: a 2x window reports 320 dpi and
  * 2.0 density, leaving the dp size unchanged when the framebuffer doubles.
  *
- * <p>Resizes update the pixel viewport ({@link #setSize}); the guest's
- * existing {@code Resources} snapshot keeps its density and configuration
- * until it is rebuilt, matching how a real device delivers a configuration
- * change rather than mutating live metrics in place.
+ * <p>Resizes update the pixel viewport ({@link #setSize}) and advance a
+ * revision. Existing {@code Resources} refresh their stable configuration and
+ * metrics objects from that revision, so references already held by activities
+ * and views observe the new size and orientation.
  */
 public final class DisplayConfig {
 
@@ -28,6 +28,7 @@ public final class DisplayConfig {
     private static volatile int densityDpi =
             Math.round(DEFAULT_CONTENT_SCALE * 160f);
     private static volatile float refreshHz = DEFAULT_REFRESH_HZ;
+    private static volatile int revision;
 
     private DisplayConfig() {
     }
@@ -48,10 +49,16 @@ public final class DisplayConfig {
                     "content scale must be positive and finite: "
                             + contentScale);
         }
+        int newDensityDpi = Math.max(1, Math.round(contentScale * 160f));
+        boolean changed = DisplayConfig.widthPixels != widthPixels
+                || DisplayConfig.heightPixels != heightPixels
+                || DisplayConfig.densityDpi != newDensityDpi;
         DisplayConfig.widthPixels = widthPixels;
         DisplayConfig.heightPixels = heightPixels;
-        DisplayConfig.densityDpi = Math.max(1,
-                Math.round(contentScale * 160f));
+        DisplayConfig.densityDpi = newDensityDpi;
+        if (changed) {
+            revision++;
+        }
     }
 
     /** Updates the pixel viewport after a window resize; density is kept. */
@@ -61,8 +68,12 @@ public final class DisplayConfig {
                     "display size must be positive: "
                             + widthPixels + "x" + heightPixels);
         }
-        DisplayConfig.widthPixels = widthPixels;
-        DisplayConfig.heightPixels = heightPixels;
+        if (DisplayConfig.widthPixels != widthPixels
+                || DisplayConfig.heightPixels != heightPixels) {
+            DisplayConfig.widthPixels = widthPixels;
+            DisplayConfig.heightPixels = heightPixels;
+            revision++;
+        }
     }
 
     /**
@@ -112,11 +123,22 @@ public final class DisplayConfig {
         return Math.min(screenWidthDp(), screenHeightDp());
     }
 
+    /** Landscape whenever the physical framebuffer is wider than it is tall. */
+    public static boolean isLandscape() {
+        return widthPixels > heightPixels;
+    }
+
+    /** Revision consumed by live {@code Resources} snapshots. */
+    public static int revision() {
+        return revision;
+    }
+
     /** Test seam: restores the 480x960 mdpi default. */
     public static void reset() {
         widthPixels = DEFAULT_WIDTH_PIXELS;
         heightPixels = DEFAULT_HEIGHT_PIXELS;
         densityDpi = Math.round(DEFAULT_CONTENT_SCALE * 160f);
         refreshHz = DEFAULT_REFRESH_HZ;
+        revision++;
     }
 }

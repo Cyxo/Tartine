@@ -1,5 +1,6 @@
 package android.view;
 
+import android.content.res.Configuration;
 import android.graphics.ColorSpace;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
@@ -108,8 +109,10 @@ import tartine.fw.DisplayConfig;
 
     public int getOrientation() {
         // AOSP Display.getOrientation is deprecated in favour of
-        // Display.getRotation; the shell is always portrait.
-        return android.content.res.Configuration.ORIENTATION_PORTRAIT;
+        // Display.getRotation; both still follow the host window's shape.
+        return DisplayConfig.isLandscape()
+                ? Configuration.ORIENTATION_LANDSCAPE
+                : Configuration.ORIENTATION_PORTRAIT;
     }
 
     public OverlayProperties getOverlaySupport() {

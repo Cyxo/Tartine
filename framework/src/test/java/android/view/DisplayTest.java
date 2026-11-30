@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.content.res.Configuration;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.util.DisplayMetrics;
@@ -78,6 +79,21 @@ class DisplayTest {
         // Frame pacing follows the same rate (one frame per vsync).
         assertEquals(90.0f, display.getSuggestedFrameRate(0));
         assertEquals((long) (1_000_000_000.0 / 90.0), display.getPresentationDeadlineNanos());
+    }
+
+    @Test
+    void orientationFollowsThePhysicalWindowShape() {
+        Display display = new Display();
+        assertEquals(Configuration.ORIENTATION_PORTRAIT,
+                display.getOrientation());
+
+        DisplayConfig.setSize(960, 480);
+        assertEquals(Configuration.ORIENTATION_LANDSCAPE,
+                display.getOrientation());
+
+        DisplayConfig.setSize(480, 960);
+        assertEquals(Configuration.ORIENTATION_PORTRAIT,
+                display.getOrientation());
     }
 
     @Test

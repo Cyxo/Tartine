@@ -199,7 +199,9 @@ public class LinearLayout extends ViewGroup {
                 Math.max(totalLength, getSuggestedMinimumHeight()),
                 heightMeasureSpec, 0);
         int remaining = heightSize - totalLength;
-        if (totalWeight > 0.0f && remaining != 0) {
+        // The pass must also run at zero: a deferred child may still carry a
+        // nonzero measurement from the previous, larger traversal.
+        if (totalWeight > 0.0f) {
             if (mWeightSum > 0.0f) {
                 totalWeight = mWeightSum;
             }
@@ -283,7 +285,9 @@ public class LinearLayout extends ViewGroup {
         }
         totalLength += getPaddingLeft() + getPaddingRight();
         int remaining = widthSize - totalLength;
-        if (totalWeight > 0.0f && remaining != 0) {
+        // The pass must also run at zero: a deferred child may still carry a
+        // nonzero measurement from the previous, larger traversal.
+        if (totalWeight > 0.0f) {
             if (mWeightSum > 0.0f) {
                 totalWeight = mWeightSum;
             }
