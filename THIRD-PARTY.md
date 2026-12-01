@@ -1,7 +1,7 @@
 # Third-party components
 
 Reuse-first per `AGENTS.md`. Compile deps are declared in `build.gradle`
-and resolve from Maven Central. `tools/` holds dev-time CLI oracles
+and resolve from Maven Central and Google Maven. `tools/` holds dev-time CLI oracles
 (downloaded on demand via `mise run fetch-tools`, gitignored, never on
 the runtime classpath). `apks/` (gitignored) holds local test fixtures
 only. Build/test toolchain pins live in `mise.toml` (Java, Gradle) and
@@ -14,6 +14,7 @@ only. Build/test toolchain pins live in `mise.toml` (Java, Gradle) and
 | `com.android.tools.smali:smali-dexlib2` | 3.0.10 | DEX parse model (frontend for the translation path) | BSD 3-Clause |
 | `com.google.guava:guava` (android flavor) | 31.1-android | dexlib2 runtime dep | Apache-2.0 |
 | `com.google.code.findbugs:jsr305` | 3.0.2 | dexlib2 runtime dep (annotations) | Apache-2.0 |
+| `com.android.tools.build:apksig` | 8.13.2 | APK signature verification (v1/v2/v3/v3.1) for the install signer trust anchor | Apache-2.0 |
 | `org.lwjgl:lwjgl` + `lwjgl-glfw` + `lwjgl-opengl` (+ natives for windows/linux/macos/macos-arm64) | 3.4.3 | Desktop windowing (GLFW) + GL context for the GUI step | BSD-3-Clause |
 | `io.github.humbleui:skija-shared` + `skija-<platform>` (windows x64/arm64, linux x64/arm64, macos x64/arm64) | 0.143.18 | Skia engine backing `android.graphics.Canvas` UI drawing (window blit via LWJGL GL) | Apache-2.0 |
 | `com.github.weisj:jsvg` ([github.com/weisJ/jsvg](https://github.com/weisJ/jsvg)) | 2.2.0 | SVG renderer for Android vector drawables converted at icon resolution (window/taskbar icon) | MIT |
@@ -108,9 +109,6 @@ java -cp "tools/baksmali-2.5.2.jar;tools/util-2.5.2.jar;tools/jcommander-1.64.ja
 
 ## Deferred (do not include yet)
 
-- **`com.android.tools.build:apksig`** (Google Maven only, Apache-2.0;
-  stable 8.13.2 as of 2026-10-17) — APK signature verification (v2/v3,
-  v1 fallback) for the future install/daemon flow.
 - **Enjarify** (Apache-2.0, pure Python 3, archived; successor
   `Storyyeller/enjarify`) - native Java decompilation oracle for
   cross-checking translated code. Fetch on demand, scratch-only; not

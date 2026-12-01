@@ -72,12 +72,13 @@ no terminal is attached, so scripted runs stay clean without extra flags.
 - Skipped classes are usually classes that reference host types the APK does
   not bundle (for example a shrunken Kotlin stdlib). Lazy loading refuses them
   with the same sandbox metadata check, so the cached run behaves identically.
-- The cache is not a package manager: no signature verification, no unpack
-  into an app directory, no `versionCode`/certificate update rules, no
-  cross-process lock. One host JVM runs one app, JAR replacement is atomic,
-  and concurrent installs of the same package would at worst race to a valid
-  last-writer-wins archive. Signature verification and a package database
-  remain the installation design notes in `architecture.md`.
+- The cache is not a package manager: no unpack into an app directory, no
+  `versionCode` update rule, no cross-process lock. One host JVM runs one
+  app, JAR replacement is atomic, and concurrent installs of the same
+  package would at worst race to a valid last-writer-wins archive. APK
+  signature verification and signer pinning were added by ADR-0018; a
+  package database remains an installation design note in
+  `architecture.md`.
 - Disk usage grows with the number of installed packages (one JAR each); no
   eviction policy yet.
 - Translator changes invalidate every install by design: bytecode emitted by

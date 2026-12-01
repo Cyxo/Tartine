@@ -48,6 +48,8 @@ dependencies {
     implementation 'com.android.tools.smali:smali-dexlib2:3.0.10'
     implementation 'com.google.guava:guava:31.1-android' // dexlib2 3.0.10 requires >= 31.1
     implementation 'com.google.code.findbugs:jsr305:3.0.2'
+    // APK signature verification (v1/v2/v3/v3.1) for the install trust anchor.
+    implementation 'com.android.tools.build:apksig:8.13.2'
     // Real Java implementations of android.* (generated skeletons + behavior).
     implementation project(':framework')
     // Desktop windowing (GLFW) + GL for the GUI step (BSD-3-Clause).
@@ -129,6 +131,9 @@ allprojects {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    // The real-APK translation corpus plus apksig's signer/verifier fixtures
+    // exceed Gradle's 512m default test heap.
+    maxHeapSize = '1g'
     // `gradle test` is the repo-wide verification entry point; framework
     // tests live in their own module so they run without the runtime's
     // Skija platform natives, and the SDK-parsing tools live in fw-tools.

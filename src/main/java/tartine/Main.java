@@ -31,6 +31,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.util.TraceClassVisitor;
 import tartine.apk.Abi;
 import tartine.apk.ApkReader;
+import tartine.apk.ApkSignature;
 import tartine.apk.AppIcon;
 import tartine.apk.BinaryXml;
 import tartine.apk.ResourceHostAdapter;
@@ -441,7 +442,8 @@ public final class Main {
      * ActivityThread parity). Keeps the APK reader open (the loader translates
      * classes lazily when the installed cache lacks one); callers close the
      * returned {@code TxApp} when done. Failures print and come back with a
-     * null activity.
+     * null activity, except APK signature failures, which propagate and
+     * abort the launch.
      */
     private static TxApp txLaunch(File apk, InstallProgress progress)
             throws Exception {
@@ -498,12 +500,16 @@ public final class Main {
      * Ensures the whole-app translation cache is current and returns its JAR,
      * or {@code null} when no cache can be used. The key is the APK's
      * SHA-256 plus the translator semver; a changed key, an unseen package or
-     * a missing JAR triggers a fresh install. Any install failure is a
-     * warning, not a launch failure: the caller falls back to the historical
-     * lazy per-class translation.
+     * a missing JAR triggers a fresh install. Every install verifies the APK
+     * signature and records the signer digest; an invalid signature or a
+     * signer change is a {@link ApkSignature.VerificationException} and
+     * refuses the launch. Other install failures are a warning, not a launch
+     * failure: the caller falls back to the historical lazy per-class
+     * translation.
      */
     private static Path ensureInstallation(File apk, String packageName,
-            DexSet dexes, InstallProgress progress) {
+            DexSet dexes, InstallProgress progress)
+            throws ApkSignature.VerificationException {
         try {
             String hash = InstallationManager.sha256(apk.toPath());
             String translator = TranslatorVersion.version();
@@ -517,6 +523,25 @@ public final class Main {
                         + translator + ")");
                 return installed.jar();
             }
+            ApkSignature.Verified signature;
+            try {
+                signature = ApkSignature.verify(apk.toPath());
+            } catch (IOException | RuntimeException e) {
+                // Verification is fail-closed: never run an APK whose
+                // signature could not be checked through the lazy path.
+                throw new ApkSignature.VerificationException(
+                        "cannot verify APK signature: " + e.getMessage(), e);
+            }
+            log.info("installation: signature " + signature.schemes()
+                    + " signer " + shortHash(signature.signerSha256()));
+            if (installed != null && installed.signerSha256() != null
+                    && !installed.signerMatches(signature.signerSha256())) {
+                throw new ApkSignature.VerificationException(
+                        "APK signer mismatch for " + packageName
+                        + ": installed "
+                        + shortHash(installed.signerSha256())
+                        + ", APK " + shortHash(signature.signerSha256()));
+            }
             log.info("installation: " + (installed == null
                     ? "first install " : "reinstall ") + packageName
                     + " (" + shortHash(hash) + ", translator "
@@ -525,7 +550,8 @@ public final class Main {
             Installer.Result result = Installer.install(packageName, dexes,
                     jar, Main.class.getClassLoader(), progress);
             InstallationManager.save(packageName, hash, translator,
-                    result.written(), result.skipped());
+                    signature.signerSha256(), result.written(),
+                    result.skipped());
             log.info("installation: wrote " + result.written() + " of "
                     + result.classes() + " classes (" + result.skipped()
                     + " skipped) to " + result.jar());

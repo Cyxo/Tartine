@@ -22,13 +22,15 @@ import java.util.logging.Logger;
  * <p>One directory per package lives under the host's installations root
  * (the runtime configures it as {@code <Tartine root>/installations}). The
  * directory holds the whole-app translated classes ({@code classes.jar}) and
- * the metadata that makes the cache valid: the APK's SHA-256 and the
- * translator semver. A run reuses the JAR only when both match; an unseen
- * package, a changed APK, or a translator change triggers a fresh install.
+ * the metadata that makes the cache valid: the APK's SHA-256, the translator
+ * semver and the signer certificate digest. A run reuses the JAR only when
+ * the APK and translator match; an unseen package, a changed APK, a missing
+ * signer digest, or a translator change triggers a fresh install.
  *
- * <p>The manager is deliberately metadata-only: it never loads DEX or emits
- * bytecode, so the framework module stays independent of {@code tartine.tx}.
- * The host installer writes the JAR through {@link #jar(String)}, then calls
+ * <p>The manager is deliberately metadata-only: it never loads DEX, emits
+ * bytecode or verifies signatures, so the framework module stays independent
+ * of {@code tartine.tx} and {@code tartine.apk}. The host installer verifies
+ * the APK, writes the JAR through {@link #jar(String)}, then calls
  * {@link #save} to record the key after the write succeeds. Metadata is
  * written atomically (temp file, then move), so a crash never leaves a
  * half-written key that would make a partial JAR look current.
@@ -62,17 +64,29 @@ public final class InstallationManager {
 
     /**
      * One installed translation. {@code apkSha256} and
-     * {@code translatorVersion} are the install key; the remaining values are
-     * diagnostics and progress summary.
+     * {@code translatorVersion} are the install key; {@code signerSha256} is
+     * the trust anchor recorded on the first install, and the remaining values
+     * are diagnostics and progress summary.
      */
     public record Installed(String packageName, Path directory, Path jar,
-            String apkSha256, String translatorVersion, int installedClasses,
-            int skippedClasses, long installedAt) {
+            String apkSha256, String translatorVersion, String signerSha256,
+            int installedClasses, int skippedClasses, long installedAt) {
 
-        /** Whether this install matches the current APK and translator. */
+        /**
+         * Whether this install matches the current APK and translator. A
+         * legacy install without a signer digest is never current: the host
+         * must verify the APK and reinstall to record one.
+         */
         public boolean current(String apkHash, String version) {
             return apkHash != null && apkHash.equalsIgnoreCase(apkSha256)
-                    && version != null && version.equals(translatorVersion);
+                    && version != null && version.equals(translatorVersion)
+                    && signerSha256 != null && !signerSha256.isBlank();
+        }
+
+        /** Whether the recorded signer digest equals {@code digest}. */
+        public boolean signerMatches(String digest) {
+            return digest != null && signerSha256 != null
+                    && signerSha256.equalsIgnoreCase(digest);
         }
     }
 
@@ -146,14 +160,16 @@ public final class InstallationManager {
             return null;
         }
         return new Installed(appPackage, dir, dir.resolve(JAR), hash, version,
+                props.getProperty("signer.sha256"),
                 parseInt(props.getProperty("classes.installed")),
                 parseInt(props.getProperty("classes.skipped")),
                 parseLong(props.getProperty("installed.at")));
     }
 
     /**
-     * Whether the package has a current install: matching APK hash and
-     * translator version plus the translated JAR on disk.
+     * Whether the package has a current install: matching APK hash,
+     * translator version and recorded signer digest, plus the translated JAR
+     * on disk.
      */
     public static boolean isCurrent(String appPackage, String apkSha256,
             String translatorVersion) {
@@ -166,17 +182,23 @@ public final class InstallationManager {
     /**
      * Records a completed installation and returns the stored view. The JAR
      * must already have been moved into place by the installer; this method
-     * only publishes the key atomically.
+     * only publishes the key atomically. {@code signerSha256} is the verified
+     * APK signer digest set (lowercase hex, comma-separated for multi-signer
+     * APKs).
      */
     public static Installed save(String appPackage, String apkSha256,
-            String translatorVersion, int installedClasses, int skippedClasses)
-            throws IOException {
+            String translatorVersion, String signerSha256,
+            int installedClasses, int skippedClasses) throws IOException {
         if (apkSha256 == null || apkSha256.isBlank()) {
             throw new IllegalArgumentException("missing APK hash");
         }
         if (translatorVersion == null || translatorVersion.isBlank()) {
             throw new IllegalArgumentException("missing translator version");
         }
+        if (signerSha256 == null || signerSha256.isBlank()) {
+            throw new IllegalArgumentException("missing APK signer digest");
+        }
+        String signer = signerSha256.toLowerCase(Locale.ROOT);
         Path dir = directory(appPackage);
         Files.createDirectories(dir);
         long installedAt = System.currentTimeMillis();
@@ -184,6 +206,7 @@ public final class InstallationManager {
         props.setProperty("package", appPackage == null ? "" : appPackage);
         props.setProperty("apk.sha256", apkSha256.toLowerCase(Locale.ROOT));
         props.setProperty("translator.version", translatorVersion);
+        props.setProperty("signer.sha256", signer);
         props.setProperty("classes.installed",
                 Integer.toString(Math.max(0, installedClasses)));
         props.setProperty("classes.skipped",
@@ -191,7 +214,7 @@ public final class InstallationManager {
         props.setProperty("installed.at", Long.toString(installedAt));
         writeAtomically(dir.resolve(METADATA), props);
         return new Installed(appPackage, dir, dir.resolve(JAR),
-                apkSha256.toLowerCase(Locale.ROOT), translatorVersion,
+                apkSha256.toLowerCase(Locale.ROOT), translatorVersion, signer,
                 Math.max(0, installedClasses), Math.max(0, skippedClasses),
                 installedAt);
     }

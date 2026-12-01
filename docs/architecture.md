@@ -56,13 +56,17 @@ GitLab `android_translation_layer/android_translation_layer`
 - First run installs a translation cache (ADR-0017):
   `tartine.fw.InstallationManager` owns
   `<Tartine root>/installations/<safe-package>/`, keyed by the APK's SHA-256
-  plus the translator semver. `tartine.tx.Installer` sweeps every unique DEX
-  class into `classes.jar` (sandbox-denied or untranslatable classes are
-  skipped), and `TranslatedLoader` reads cached bytes before falling back to
-  lazy per-class translation, so later runs do no translation work for
-  installed classes. `run` reports the sweep with a console bar and `gui`
-  with a Swing progress dialog; `install.progress` and `--no-progress`
-  control both.
+  plus the translator semver. Before every install,
+  `tartine.apk.ApkSignature` verifies the APK with apksig (v1/v2/v3/v3.1)
+  and stores the signer certificate SHA-256 in `install.properties`; an
+  unsigned, tampered or differently signed APK is refused, so updates must
+  come from the same signer (ADR-0018). `tartine.tx.Installer` sweeps every
+  unique DEX class into `classes.jar` (sandbox-denied or untranslatable
+  classes are skipped), and `TranslatedLoader` reads cached bytes before
+  falling back to lazy per-class translation, so later runs do no
+  translation work for installed classes. `run` reports the sweep with a
+  console bar and `gui` with a Swing progress dialog; `install.progress`
+  and `--no-progress` control both.
 - The instruction model is a pre-resolved IR: `Insn.reference` is typed
   (`MethodRef`/`FieldRef`/`TypeRef`/`StringRef`) and payload users carry the
   decoded payload's index, so translation never re-parses smali-like text.
@@ -418,11 +422,16 @@ GitLab `android_translation_layer/android_translation_layer`
   `<root>/installations/<pkg>/` (`classes.jar` + `install.properties`) is what
   `run`/`gui` install on first use; classes the sandbox refuses stay out of
   the JAR and keep the lazy translation path.
-- Next: verify signatures with `apksig` (v1/v2/v3), unpack
-  into `<root>/apps/<pkg>`, record metadata in a package database
-  (`versionCode`, signing certificate).
+- Landed (ADR-0018): `tartine.apk.ApkSignature` verifies every install with
+  `apksig` (v1/v2/v3/v3.1), and `install.properties` records the signer
+  certificate SHA-256 as `signer.sha256`. An update signed by a different
+  key, or an unsigned/tampered APK, aborts the launch rather than falling
+  back to lazy translation.
+- Next: unpack into `<root>/apps/<pkg>`, record metadata in a package
+  database (`versionCode`, signing certificate).
 - Updates: `versionCode` must increase and signing certificate must match
-  (watch v3 cert-lineage rotation).
+  (the digest pin is landed; v3 cert-lineage rotation still needs explicit
+  support).
 - Daemon: per-user unprivileged background process owning install state
   and launch decisions; IPC over Unix-domain sockets (JDK 16+ AF_UNIX,
   Windows 10+); shortcuts point at it; AppCDS archives per app at install;
