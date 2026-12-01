@@ -3,22 +3,36 @@ package tartine.tx;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import tartine.dex.Dex;
 import tartine.dex.DexClass;
 import tartine.dex.DexSet;
 import tartine.guest.SandboxDenied;
 
 /**
- * Classloader over translated DEX classes: guest types resolve by
- * translating the DEX class into JVM bytecode on first use.
+ * Classloader over translated DEX classes: guest types resolve from an
+ * installed translation cache when one is supplied, otherwise by translating
+ * the DEX class into JVM bytecode on first use.
+ *
+ * <p>The optional installed JAR is keyed and validated by
+ * {@code tartine.fw.InstallationManager} before this loader is built; the
+ * loader only checks that the class entry exists. A missing entry falls back
+ * to lazy DEX translation, so sandbox-refused and translator-skipped classes
+ * keep their previous failure behavior instead of making the whole install
+ * unusable.
  *
  * <p>The JVM resolves every type mentioned by a translated class through
  * this loader, including types the guest may never use itself (for example
@@ -35,33 +49,59 @@ import tartine.guest.SandboxDenied;
  * ({@code java.*}, {@code javax.*}, {@code android.*}, {@code tartine.*} and
  * friends) can never be defined by the guest dex set either.
  */
-public final class TranslatedLoader extends ClassLoader {
+public final class TranslatedLoader extends ClassLoader implements AutoCloseable {
+    private static final Logger log =
+            Logger.getLogger(TranslatedLoader.class.getName());
+
     private final DexSet dex;
     private final Map<String, List<DexClass.DexField>> fieldSynths;
     /** DEX interfaces, for invoke-virtual-on-interface-owner rewriting. */
     private final Set<String> guestInterfaces;
     /** All dex classes, in dex order (reference census source). */
     private final List<DexClass> allClasses;
+    /** Dex classes by type descriptor, for O(1) translation lookups. */
+    private final Map<String, DexClass> byType;
     private final ReferenceResolver resolver;
+    /** Whole-app translation cache, or null for pure lazy translation. */
+    private final ZipFile installedJar;
 
     /** Builds the guest loader over a dex set; {@code parent} is the host loader. */
     public TranslatedLoader(ClassLoader parent, DexSet dex) {
+        this(parent, dex, (ZipFile) null);
+    }
+
+    /**
+     * Builds the guest loader over a validated installed JAR; a missing class
+     * entry falls back to lazy DEX translation.
+     */
+    public TranslatedLoader(ClassLoader parent, DexSet dex, Path installedJar)
+            throws IOException {
+        this(parent, dex, installedJar == null ? null
+                : new ZipFile(installedJar.toFile()));
+    }
+
+    private TranslatedLoader(ClassLoader parent, DexSet dex, ZipFile installedJar) {
         super(parent);
         this.dex = dex;
+        this.installedJar = installedJar;
         List<DexClass> all = new ArrayList<>();
+        Map<String, DexClass> types = new HashMap<>();
         Set<String> ifaces = new HashSet<>();
         for (Dex d : dex.dexes()) {
             all.addAll(d.classes());
             for (DexClass c : d.classes()) {
+                // First definition wins, matching DexSet.findClass order.
+                types.putIfAbsent(c.type, c);
                 if ((c.accessFlags & TxTranslator.ACC_INTERFACE) != 0) {
                     ifaces.add(c.type);
                 }
             }
         }
         this.allClasses = List.copyOf(all);
+        this.byType = Map.copyOf(types);
         this.guestInterfaces = ifaces;
         this.fieldSynths = TxTranslator.fieldSynths(all);
-        this.resolver = new ReferenceResolver(d -> dex.findClass(d),
+        this.resolver = new ReferenceResolver(byType::get,
                 fieldSynths, guestInterfaces, parent);
     }
 
@@ -70,7 +110,7 @@ public final class TranslatedLoader extends ClassLoader {
      * the translation pass uses to tell guest classes from host classes.
      */
     public boolean isGuest(String internalName) {
-        return dex.findClass("L" + internalName + ";") != null;
+        return byType.containsKey("L" + internalName + ";");
     }
 
     /**
@@ -88,7 +128,7 @@ public final class TranslatedLoader extends ClassLoader {
                     loaded = loadArray(name);
                 } else {
                     String desc = "L" + name.replace('.', '/') + ";";
-                    if (dex.findClass(desc) != null) {
+                    if (byType.containsKey(desc)) {
                         loaded = findClass(name);
                     } else {
                         loaded = loadHost(name);
@@ -109,7 +149,7 @@ public final class TranslatedLoader extends ClassLoader {
                     + " guest-defined " + name + " is not available");
         }
         String desc = "L" + name.replace('.', '/') + ";";
-        DexClass cls = dex.findClass(desc);
+        DexClass cls = byType.get(desc);
         if (cls == null) {
             throw new ClassNotFoundException("Tartine: no class " + name);
         }
@@ -128,9 +168,11 @@ public final class TranslatedLoader extends ClassLoader {
             // "Recursive update".
             final byte[] bytes;
             try {
-                bytes = TxTranslator.translate(cls, fieldSynths,
-                        guestInterfaces, d -> dex.findClass(d), getParent(),
-                        resolver);
+                byte[] installed = installedBytes(name);
+                bytes = installed != null ? installed
+                        : TxTranslator.translate(cls, fieldSynths,
+                                guestInterfaces, byType::get,
+                                getParent(), resolver);
             } catch (SandboxDenied e) {
                 throw new ClassNotFoundException(
                         "Tartine: sandbox denied: " + e.getMessage(), e);
@@ -146,6 +188,42 @@ public final class TranslatedLoader extends ClassLoader {
             }
         }
         return loaded;
+    }
+
+    /**
+     * Reads a class byte array from the installed JAR, or null when this
+     * loader has no cache or the class was skipped during installation.
+     * Unreadable entries fall back to lazy translation instead of failing
+     * the whole run.
+     */
+    private byte[] installedBytes(String name) {
+        if (installedJar == null) {
+            return null;
+        }
+        ZipEntry entry = installedJar.getEntry(
+                name.replace('.', '/') + ".class");
+        if (entry == null) {
+            return null;
+        }
+        try (InputStream in = installedJar.getInputStream(entry)) {
+            return in.readAllBytes();
+        } catch (IOException e) {
+            log.log(Level.FINE, "installed class unreadable: " + name, e);
+            return null;
+        }
+    }
+
+    /** Closes the installed JAR, when one was opened. */
+    @Override
+    public void close() {
+        if (installedJar == null) {
+            return;
+        }
+        try {
+            installedJar.close();
+        } catch (IOException e) {
+            log.log(Level.FINE, "installed JAR close failed", e);
+        }
     }
 
     /** Builds an array class from its descriptor-style JVM name. */
@@ -242,7 +320,7 @@ public final class TranslatedLoader extends ClassLoader {
 
     /** Dex model lookup by descriptor (probe harness seam). */
     public Function<String, DexClass> dexLookup() {
-        return d -> dex.findClass(d);
+        return byType::get;
     }
 
     /** Shared translation-time resolver (probe harness seam). */
@@ -261,7 +339,7 @@ public final class TranslatedLoader extends ClassLoader {
 
     /** Translates eagerly, creating an IOException on the first gap. */
     public byte[] translateClass(String name) throws IOException {
-        DexClass cls = dex.findClass("L" + name.replace('.', '/') + ";");
+        DexClass cls = byType.get("L" + name.replace('.', '/') + ";");
         if (cls == null) {
             throw new IOException("no class " + name + " index");
         }
@@ -274,7 +352,7 @@ public final class TranslatedLoader extends ClassLoader {
         }
         try {
             return TxTranslator.translate(cls, fieldSynths, guestInterfaces,
-                    d -> dex.findClass(d), getParent(), resolver);
+                    byType::get, getParent(), resolver);
         } catch (TxTranslator.TxGap e) {
             throw new IOException("translate " + cls.type + ": " + e.getMessage(), e);
         } catch (SandboxDenied e) {

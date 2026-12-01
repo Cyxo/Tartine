@@ -43,6 +43,10 @@ import tartine.runtime.Vfs;
  *       false): log per-frame callback counts, raster hashes and
  *       painted-pixel totals from the render loop. Off because the hash and
  *       count scan the whole raster each frame.</li>
+ *   <li>{@code install.progress} = {@code true}/{@code false} (default
+ *       true): show install progress (a console bar for {@code run}, a
+ *       dialog for {@code gui}). The CLI {@code --no-progress} wins when
+ *       present; non-interactive console runs disable the bar too.</li>
  *   <li>{@code log.level} = runtime logger level ({@code TRACE}, {@code
  *       DEBUG}, {@code INFO}, {@code WARN}, {@code ERROR}; default
  *       {@code INFO}). The CLI {@code --log-level}/{@code -l} wins when
@@ -90,6 +94,8 @@ public final class HostConfig {
 
     /** Render-loop diagnostics; {@link #apply} rewrites it from config. */
     private static boolean debugFrames;
+    /** Install progress UI; {@link #apply} rewrites it from config. */
+    private static boolean installProgress = true;
     /** Logger level name ({@code log.level}), derived ({@link #configureLogging}). */
     private static String logLevel = "INFO";
 
@@ -118,6 +124,15 @@ public final class HostConfig {
         return debugFrames;
     }
 
+    /**
+     * Whether the run/gui commands show installation progress
+     * ({@code install.progress}, default true). The CLI
+     * {@code --no-progress} wins when present.
+     */
+    public static boolean installProgress() {
+        return installProgress;
+    }
+
     /** Test seam: restores the default 60 Hz period. */
     static void resetFrameRate() {
         framePeriodNanos = periodNanos(DEFAULT_REFRESH_HZ);
@@ -126,6 +141,11 @@ public final class HostConfig {
     /** Test seam: restores the default diagnostics setting (off). */
     static void resetDebugFrames() {
         debugFrames = false;
+    }
+
+    /** Test seam: restores the default install progress setting (on). */
+    static void resetInstallProgress() {
+        installProgress = true;
     }
 
     /** Test seam: restores the default log level name. */
@@ -257,6 +277,11 @@ public final class HostConfig {
                 Boolean enabled = parseBool(name, value);
                 if (enabled != null) {
                     debugFrames = enabled;
+                }
+            } else if (name.equals("install.progress")) {
+                Boolean enabled = parseBool(name, value);
+                if (enabled != null) {
+                    installProgress = enabled;
                 }
             } else if (name.equals("font.families")) {
                 List<String> families = parseFamilies(value);

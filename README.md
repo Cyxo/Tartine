@@ -51,9 +51,10 @@ Here's a list of currently working features:
 - **Compiled resources and XML layout inflation** - `resources.arsc` bags/styles/themes and AXML layouts decode on the host and cross into the framework through `tartine.fw.AppResourceHost` (ADR-0015); `Resources`/`Theme`/`TypedArray` handle value and styled-attribute lookup, `LayoutInflater` builds the view tree (factories, parent-generated `LayoutParams`, `onFinishInflate`), and `Activity` carries the manifest theme via `ContextThemeWrapper`. The layout-probe `android.widget` subset (`LinearLayout`, `FrameLayout`, `ScrollView`, `TextView`/`Button`/`EditText`, `ImageView`, `ProgressBar`, ...) inflates, measures, lays out and draws, so `apks/app-debug-layout-xml.apk` renders end to end (`mise run run`/`gui ... --activity`). Encoded bitmap resources decode through `BitmapFactory` and the renderer backend, and `Canvas.drawBitmap` draws them with source/destination rectangles and paint sampling. A generated, committed AOSP API 36 catalog serves all 1,650 public/private framework bitmap IDs (1,639 file-backed names plus 11 exact aliases, with 6,238 density/configuration variants) without an SDK at runtime; app resources retain precedence, and English/landscape/smallest-width/density qualifiers select their matching artwork. *Limitation: widget families outside the probe subset still stop inflation with `RuntimeException("Unable to inflate view: <name>")`; XML `<bitmap>` wrappers and other unresolved platform drawables still log a warning, framework state-list colors stay unresolved (androidx inflates its own XML selectors), and nine-patch stretch-chunk interpretation is not implemented.*
 - **Host display threading + event channel** - one host UI thread owns GLFW/GL and a separate guest looper thread; input/resize/focus/close events publish on the display thread, buffer until registration, replay, and post to the guest `Looper` `MessageQueue`; `postFrame` returns `false` on close. `tartine.HostInput` maps GLFW keys/modifiers/buttons/cursor into `KeyEvent`/`MotionEvent` and delivers them through `ViewRootImpl` into the normal `View` dispatch chain (touch targets, focus, key and hover), including window-focus changes ([ADR-0014](docs/adr/0014-view-attach-lifecycle-input.md)).
 - **Virtual filesystem** - guest paths (`/data/data/<pkg>`, `/sdcard`) map under the Tartine root; default private card with seeded Download/Documents/Pictures/DCIM/Music/Movies; optional shared host mount (`sdcard.mount`, read-only by default, validated for safety); `TARTINE_SDCARD` env fallback.
+- **Installed translation cache** - `run`/`gui` install an APK once under `<root>/installations/<package>/`: a whole-dex sweep writes translated classes to `classes.jar` and records the APK's SHA-256 plus the translator semver in `install.properties`. Later runs load the cached bytes instead of translating lazily; an unseen package, changed APK or new translator triggers a reinstall. Classes the sandbox refuses or the translator skips stay out of the JAR and keep their lazy fallback. The console shows a progress bar (`run`) or a popup dialog (`gui`); `--no-progress` and `install.progress = false` hide it ([ADR-0017](docs/adr/0017-installed-translation-cache.md)).
 - **Permissions and consent** - manifest `<uses-permission>` parsing, `Context.checkSelfPermission`, `Activity.requestPermissions`/`onRequestPermissionsResult`, and `PackageManager` permission queries backed by `tartine.fw.PermissionManager`; dangerous permissions prompt through a desktop dialog in `gui` and decisions persist under `<root>/permissions/<package>.properties`; shared `/sdcard` reads/writes need a granted storage permission at the file bridge, and DNS/socket/TLS/HTTP(S) operations check the normal `INTERNET` permission. Consent, not enforcement ([ADR-0013](docs/adr/0013-permission-consent.md), [ADR-0012](docs/adr/0012-trust-model.md)).
 - **Guest sandbox** - restricted classloader + SDK-free runtime; a ported File bridge and `Class.forName` helper; translation-time gating of blocked members; sandbox policy surfaced as `tartine.tx.SandboxPolicy`. A compatibility/accident boundary, not a security sandbox ([ADR-0012](docs/adr/0012-trust-model.md)).
-- **Host configuration** (`config.properties`): per-color overrides, font families, `theme.mode` (`auto`/`light`/`dark`), sdcard mount + read-only flag, `display.refresh_hz`, `display.debug_frames`; host theme auto-probes the Windows registry, macOS `defaults`, GNOME/KDE.
+- **Host configuration** (`config.properties`): per-color overrides, font families, `theme.mode` (`auto`/`light`/`dark`), sdcard mount + read-only flag, `display.refresh_hz`, `display.debug_frames`, `install.progress`; host theme auto-probes the Windows registry, macOS `defaults`, GNOME/KDE.
 
 *Global limits: XML layouts render through the ported `android.widget` subset (families outside it still name themselves as inflation gaps); no ARM `.so` native libraries; no IPC/intents; no IME/`InputConnection` text editing (key events and a raw typed-text fallback only); no window-insets model; graphics are software-raster only for now.*
 
@@ -63,7 +64,7 @@ Here's a list of currently working features:
 - **Hardware/GLES path** - future `GLES`/`ANativeWindow`/`Surface` use alongside Skia, atop the livewired `gfx-api`/`gfx-skija` seam (only software raster UI today).
 - **Surface/Window layers** - `SurfaceView` own layer and `TextureView` inside-app GLES compositing semantics at the host level.
 - **Shared-storage pickers / IPC layer** - MediaStore and SAF document pickers with per-app grants (ADR-0005 tier 3), intents and inter-app communication (design notes only today).
-- **Installation, daemon, packaging** - per-user unprivileged daemon, signature verification + install/unpack, AppCDS, Unix-domain IPC (design notes in `architecture.md`).
+- **Installation daemon and packaging** - per-user unprivileged daemon, signature verification + install/unpack, AppCDS, Unix-domain IPC (design notes in `architecture.md`); the translation cache already installs class archives ([ADR-0017](docs/adr/0017-installed-translation-cache.md)).
 - **Framework family ports** - ongoing per-probe gap filling (`View`, measure, nested touch, accessibility, etc.) driven by `refs`; `KeyboardNavigationCluster`, `Autofill`, etc. remain named gaps.
 - **Guest-facing VSync Choreographer equivalence beyond animation** - callbacks driven by `pumpFrameCallbacks` today, not a native VSync receiver.
 - **`SurfaceFlinger`-grade behaviors** - z-order, transforms, HWC (window management beyond one window + timeout).
@@ -135,6 +136,14 @@ mise run strict [apks/app-debug.apk] [filter]  # translator-gap gate over every 
 `run` and `gui` execute the launcher as real JVM bytecode through the
 translation loader (`tartine.tx`), the only VM. `txrun`/`txgui`/`txdump`
 remain as aliases for `run`/`gui`/`dump`.
+
+The first `run`/`gui` of an APK installs it: every class in the DEX set is
+translated into `<Tartine root>/installations/<package>/classes.jar`, keyed by
+the APK's SHA-256 and the translator version. Later runs reuse that archive
+(no lazy translation for installed classes), and a changed APK or translator
+reinstalls. `run` draws the sweep as a console bar; `gui` shows a small
+progress dialog. Pass `--no-progress` to hide it, for example in scripted CLI
+runs; the console bar also hides itself when no terminal is attached.
 
 Both accept `--activity <name>` (`-a`) to launch an activity other than the
 manifest launcher; the mise tasks take it as the trailing `[activity]`
@@ -230,6 +239,12 @@ display.refresh_hz = 60
 # off outside diagnostics.
 # display.debug_frames = false
 
+# Install progress. true (the default) draws the first-run translation
+# sweep as a console bar for run and a small popup dialog for gui. false
+# hides both; the command-line --no-progress flag wins over this key, and
+# a console run with no attached terminal omits the bar automatically.
+# install.progress = true
+
 # Log level for the host/runtime/guest logger (java.util.logging):
 # TRACE, DEBUG, INFO, WARN, ERROR or OFF. Default INFO. The command
 # line --log-level / -l takes precedence over this key (highest
@@ -279,6 +294,8 @@ Command-line flags (host-side, anywhere on the command line):
 - `--activity <name>` / `-a <name>` - launch this activity class instead of
   the manifest launcher (`run`/`gui`, including the `txrun`/`txgui`
   aliases).
+- `--no-progress` - hide installation progress for `run`/`gui` (the same
+  as `install.progress = false`).
 
 Every configuration knob is documented here in the same commit that lands it.
 

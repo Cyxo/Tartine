@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,7 @@ import tartine.dex.DexSet;
 import tartine.fw.ActivityTaskManager;
 import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
+import tartine.fw.InstallationManager;
 import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 import tartine.fw.PermissionPrompt;
@@ -54,9 +56,12 @@ import tartine.graphics.HostDisplays;
 import tartine.graphics.RenderLoop;
 import tartine.graphics.WindowIcon;
 import tartine.runtime.Vfs;
+import tartine.tx.InstallProgress;
+import tartine.tx.Installer;
 import tartine.tx.ReferenceResolver;
 import tartine.tx.StrictAudit;
 import tartine.tx.TranslatedLoader;
+import tartine.tx.TranslatorVersion;
 import tartine.tx.TxTranslator;
 
 /**
@@ -87,6 +92,9 @@ public final class Main {
     /** Optional {@code --activity <name>} override, resolved in txLaunch. */
     private static String activityOverrideName;
 
+    /** Install progress UI; {@code --no-progress} or config can turn it off. */
+    private static volatile boolean progressEnabled = true;
+
     private Main() {
     }
 
@@ -94,6 +102,7 @@ public final class Main {
     public static void main(String[] args) {
         final String cliLogLevel = parseLogLevelArg(args);
         final String activityOverride = parseActivityArg(args);
+        final boolean noProgress = parseNoProgressArg(args);
         java.util.List<String> kept = new java.util.ArrayList<>();
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -105,6 +114,8 @@ public final class Main {
                 i++; // skip the value already captured
             } else if (arg.startsWith("--activity=")) {
                 // value attached; already captured
+            } else if (arg.equals("--no-progress")) {
+                // host-only flag; already captured
             } else {
                 kept.add(arg);
             }
@@ -121,6 +132,7 @@ public final class Main {
         }
         HostConfig.load();
         HostConfig.configureLogging(cliLogLevel);
+        progressEnabled = !noProgress && HostConfig.installProgress();
         // Renderer backend: installed once at boot, before any framework
         // graphics call (text measurement included). The framework resolves
         // it through GfxBackend.get() and never imports Skija.
@@ -129,6 +141,7 @@ public final class Main {
         // Seed the default virtual sdcard (no-op when TARTINE_SDCARD or
         // sdcard.mount already configured an explicit mount).
         Vfs.ensureDefaultCard();
+        InstallationManager.configure(Vfs.root().resolve("installations"));
         try {
             switch (args[0]) {
                 case "apk":
@@ -217,9 +230,19 @@ public final class Main {
         return null;
     }
 
+    /** Whether {@code --no-progress} was requested. */
+    private static boolean parseNoProgressArg(String[] args) {
+        for (String arg : args) {
+            if (arg.equals("--no-progress")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void usage() {
         printResult("Usage: tartine.Main (apk|run|gui|strict|dump|refs) <file>"
-                + " [--activity <name>]");
+                + " [--activity <name>] [--no-progress]");
     }
 
     /**
@@ -375,7 +398,15 @@ public final class Main {
     /** Launcher activity loaded through the translated loader, plus the
      *  still-open APK reader the loader's lazy per-class translation needs. */
     private record TxApp(ApkReader reader, TranslatedLoader loader,
-            Activity activity) {
+            Activity activity) implements AutoCloseable {
+
+        @Override
+        public void close() throws IOException {
+            if (loader != null) {
+                loader.close();
+            }
+            reader.close();
+        }
     }
 
     /**
@@ -386,7 +417,9 @@ public final class Main {
      * from {@link tartine.tx.TranslatedLoader}.
      */
     private static void txRun(File apk) throws Exception {
-        TxApp app = txLaunch(apk);
+        InstallProgress progress = new ConsoleInstallProgress(System.err,
+                progressEnabled && System.console() != null);
+        TxApp app = txLaunch(apk, progress);
         try {
             if (app.activity() == null) {
                 return;
@@ -397,19 +430,21 @@ public final class Main {
             log.info("onCreate threw: " + sanitize(e));
             printRootFrames(e);
         } finally {
-            app.reader().close();
+            app.close();
         }
     }
 
     /**
-     * Translated launch: loader bring-up, main Looper, launcher {@code
-     * <init>}. The host driver runs the activity lifecycle afterwards
-     * ({@code Activity.performCreate} and friends, AOSP ActivityThread
-     * parity). Keeps the APK reader open (the loader translates classes
-     * lazily); callers close {@code TxApp.reader()} when done. Failures
-     * print and come back with a null activity.
+     * Translated launch: installation check, loader bring-up, main Looper,
+     * launcher {@code <init>}. The host driver runs the activity lifecycle
+     * afterwards ({@code Activity.performCreate} and friends, AOSP
+     * ActivityThread parity). Keeps the APK reader open (the loader translates
+     * classes lazily when the installed cache lacks one); callers close the
+     * returned {@code TxApp} when done. Failures print and come back with a
+     * null activity.
      */
-    private static TxApp txLaunch(File apk) throws Exception {
+    private static TxApp txLaunch(File apk, InstallProgress progress)
+            throws Exception {
         ApkReader reader = ApkReader.open(apk.toPath());
         BinaryXml.Element manifest = reader.manifest();
         String packageName = manifest.attr("package");
@@ -430,8 +465,9 @@ public final class Main {
         log.info("launcher: " + activity);
         DexSet dexes = reader.dexSet();
         log.info("dex classes: " + dexes.classCount());
-        TranslatedLoader loader = new TranslatedLoader(
-                Main.class.getClassLoader(), dexes);
+        Path installedJar = ensureInstallation(apk, packageName, dexes,
+                progress);
+        TranslatedLoader loader = openLoader(dexes, installedJar);
         Thread.currentThread().setContextClassLoader(loader);
         Class<?> task;
         try {
@@ -456,6 +492,69 @@ public final class Main {
         }
         applyManifestTheme(receiver, activity);
         return new TxApp(reader, loader, receiver);
+    }
+
+    /**
+     * Ensures the whole-app translation cache is current and returns its JAR,
+     * or {@code null} when no cache can be used. The key is the APK's
+     * SHA-256 plus the translator semver; a changed key, an unseen package or
+     * a missing JAR triggers a fresh install. Any install failure is a
+     * warning, not a launch failure: the caller falls back to the historical
+     * lazy per-class translation.
+     */
+    private static Path ensureInstallation(File apk, String packageName,
+            DexSet dexes, InstallProgress progress) {
+        try {
+            String hash = InstallationManager.sha256(apk.toPath());
+            String translator = TranslatorVersion.version();
+            InstallationManager.Installed installed =
+                    InstallationManager.find(packageName);
+            if (installed != null
+                    && installed.current(hash, translator)
+                    && Files.isRegularFile(installed.jar())) {
+                log.info("installation: current " + packageName
+                        + " (" + shortHash(hash) + ", translator "
+                        + translator + ")");
+                return installed.jar();
+            }
+            log.info("installation: " + (installed == null
+                    ? "first install " : "reinstall ") + packageName
+                    + " (" + shortHash(hash) + ", translator "
+                    + translator + ")");
+            Path jar = InstallationManager.jar(packageName);
+            Installer.Result result = Installer.install(packageName, dexes,
+                    jar, Main.class.getClassLoader(), progress);
+            InstallationManager.save(packageName, hash, translator,
+                    result.written(), result.skipped());
+            log.info("installation: wrote " + result.written() + " of "
+                    + result.classes() + " classes (" + result.skipped()
+                    + " skipped) to " + result.jar());
+            return result.jar();
+        } catch (IOException | RuntimeException e) {
+            log.log(Level.WARNING,
+                    "installation failed; using lazy translation", e);
+            return null;
+        }
+    }
+
+    /** Opens the guest loader, falling back to lazy translation on a bad JAR. */
+    private static TranslatedLoader openLoader(DexSet dexes,
+            Path installedJar) {
+        ClassLoader parent = Main.class.getClassLoader();
+        if (installedJar != null) {
+            try {
+                return new TranslatedLoader(parent, dexes, installedJar);
+            } catch (IOException e) {
+                log.log(Level.WARNING, "installation: cannot open "
+                        + installedJar + "; using lazy translation", e);
+            }
+        }
+        return new TranslatedLoader(parent, dexes);
+    }
+
+    /** First twelve hex characters, enough to compare installs by eye. */
+    private static String shortHash(String hash) {
+        return hash.length() <= 12 ? hash : hash.substring(0, 12);
     }
 
     /**
@@ -643,8 +742,7 @@ public final class Main {
      * answers denied without recording a decision and a later GUI run can
      * still ask.
      */
-    private static PermissionPrompt desktopPrompt(List<WindowIcon> icons) {
-        List<Image> images = ConsentDialog.toAwtImages(icons);
+    private static PermissionPrompt desktopPrompt(List<Image> images) {
         return (packageName, permission, label) -> {
             if (GraphicsEnvironment.isHeadless()) {
                 return PermissionPrompt.Decision.UNAVAILABLE;
@@ -691,10 +789,11 @@ public final class Main {
      */
     private static void gui(File apk, long timeoutSecs) throws Exception {
         List<WindowIcon> icons = loadWindowIcons(apk);
-        PermissionManager.setPrompt(desktopPrompt(icons));
+        List<Image> images = ConsentDialog.toAwtImages(icons);
+        PermissionManager.setPrompt(desktopPrompt(images));
         try {
             HostDisplays.run(launcherTitle(apk), timeoutSecs, icons,
-                    display -> txGuiRun(apk, display));
+                    display -> txGuiRun(apk, display, images));
         } finally {
             PermissionManager.setPrompt(null);
         }
@@ -708,8 +807,8 @@ public final class Main {
      * and stops the render loop instead of retrying a wedged traversal (the
      * partial raster is not presented).
      */
-    private static void txGuiRun(File apk, HostDisplay display)
-            throws Exception {
+    private static void txGuiRun(File apk, HostDisplay display,
+            List<Image> images) throws Exception {
         // The window exists before guest code runs: its framebuffer is the
         // guest pixel viewport, and its content scale is the guest density,
         // so Resources (created lazily by the launched activity) sees the
@@ -724,7 +823,9 @@ public final class Main {
                 + "x scale (" + DisplayConfig.screenWidthDp() + "x"
                 + DisplayConfig.screenHeightDp() + " dp, "
                 + DisplayConfig.densityDpi() + " dpi)");
-        TxApp app = txLaunch(apk);
+        InstallProgress progress = progressEnabled
+                ? new InstallProgressDialog(images) : InstallProgress.NONE;
+        TxApp app = txLaunch(apk, progress);
         GuestSurface target = new GuestSurface(metrics.width(),
                 metrics.height());
         Activity activity = app.activity();
@@ -784,7 +885,7 @@ public final class Main {
             // The render loop closes the target; close again for early
             // returns and setup failures (GuestSurface.close is idempotent).
             target.close();
-            app.reader().close();
+            app.close();
         }
     }
 

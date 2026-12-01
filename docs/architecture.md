@@ -53,6 +53,16 @@ GitLab `android_translation_layer/android_translation_layer`
   alongside. Unknown constructs surface as the framework skeleton's named gap
   (`UnsupportedOperationException("Tartine: not implemented: <signature>")`)
   — the gap-driven loop survives.
+- First run installs a translation cache (ADR-0017):
+  `tartine.fw.InstallationManager` owns
+  `<Tartine root>/installations/<safe-package>/`, keyed by the APK's SHA-256
+  plus the translator semver. `tartine.tx.Installer` sweeps every unique DEX
+  class into `classes.jar` (sandbox-denied or untranslatable classes are
+  skipped), and `TranslatedLoader` reads cached bytes before falling back to
+  lazy per-class translation, so later runs do no translation work for
+  installed classes. `run` reports the sweep with a console bar and `gui`
+  with a Swing progress dialog; `install.progress` and `--no-progress`
+  control both.
 - The instruction model is a pre-resolved IR: `Insn.reference` is typed
   (`MethodRef`/`FieldRef`/`TypeRef`/`StringRef`) and payload users carry the
   decoded payload's index, so translation never re-parses smali-like text.
@@ -404,7 +414,11 @@ GitLab `android_translation_layer/android_translation_layer`
 ## Installation, daemon, IPC (design notes)
 
 - One host JVM per guest app; app processes start on demand.
-- Install on first run: verify signatures with `apksig` (v1/v2/v3), unpack
+- Landed (ADR-0017): the whole-dex translation cache under
+  `<root>/installations/<pkg>/` (`classes.jar` + `install.properties`) is what
+  `run`/`gui` install on first use; classes the sandbox refuses stay out of
+  the JAR and keep the lazy translation path.
+- Next: verify signatures with `apksig` (v1/v2/v3), unpack
   into `<root>/apps/<pkg>`, record metadata in a package database
   (`versionCode`, signing certificate).
 - Updates: `versionCode` must increase and signing certificate must match

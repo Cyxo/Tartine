@@ -35,6 +35,7 @@ class HostConfigTest {
         ThemeMode.setDark(false);
         HostConfig.resetFrameRate();
         HostConfig.resetDebugFrames();
+        HostConfig.resetInstallProgress();
         HostConfig.resetLogLevel();
         Vfs.resetCard();
     }
@@ -46,6 +47,7 @@ class HostConfigTest {
         ThemeMode.setDark(false);
         HostConfig.resetFrameRate();
         HostConfig.resetDebugFrames();
+        HostConfig.resetInstallProgress();
         HostConfig.resetLogLevel();
         Vfs.resetCard();
     }
@@ -216,6 +218,26 @@ class HostConfigTest {
     void badFrameDiagnosticsValueKeepsDefault() throws Exception {
         config("display.debug_frames = sure");
         assertFalse(HostConfig.debugFrames());
+    }
+
+    @Test
+    void installProgressDefaultsOn() {
+        HostConfig.loadFrom(Path.of(temp.toString(), "absent.properties"));
+        assertTrue(HostConfig.installProgress());
+    }
+
+    @Test
+    void installProgressConfigToggles() throws Exception {
+        config("install.progress = false");
+        assertFalse(HostConfig.installProgress());
+        config("install.progress = true");
+        assertTrue(HostConfig.installProgress());
+    }
+
+    @Test
+    void badInstallProgressValueKeepsDefault() throws Exception {
+        config("install.progress = maybe");
+        assertTrue(HostConfig.installProgress());
     }
 
     @Test

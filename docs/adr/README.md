@@ -18,3 +18,4 @@ Format: [Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/do
 14. [ADR-0014 - View attach, lifecycle and input dispatch path](0014-view-attach-lifecycle-input.md)
 15. [ADR-0015 - Compiled resources and XML layout inflation](0015-compiled-resources-and-layout-inflation.md)
 16. [ADR-0016 - Same-app activity switching in the one host window](0016-activity-stack-single-window.md)
+17. [ADR-0017 - Installed whole-app translation cache](0017-installed-translation-cache.md)
