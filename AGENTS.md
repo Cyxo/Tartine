@@ -19,6 +19,12 @@
 - Single test: `mise exec -- gradle test --tests "tartine.apk.*"`.
 - Pre-commit gate: install once with `mise generate git-pre-commit --write --task=pre-commit`; the hook runs `mise run pre-commit` (`scripts/pre-commit.sh`/`.ps1`), which runs the suite only when a test source is staged, then Checkstyle on the staged Java (`config/checkstyle/checkstyle.xml`, repo-tuned Google style; generated `framework/src/main/java` skipped), then PMD (`config/pmd/ruleset.xml`) + SpotBugs (`config/spotbugs/exclude.xml`) across every module. Checkstyle is a CLI jar fetched into `tools/` (`mise run fetch-tools`); PMD/SpotBugs are Gradle plugins. Both analyzers fail on any finding, so a red gate means fix the code (or add a documented, tightly scoped filter entry — never a silent whole-pattern exemption for a real bug class).
 
+## Versioning
+- Every module carries Maven-style coordinates (`group = 'tartine'`; versions in `gradle.properties`): the main module and `gfx-api`/`gfx-skija` share `tartineVersion` (a change to any of the three bumps that one shared version); `framework`'s major is the Android API level it models (`36.x.y` for API 36), so minor/patch can move without an API jump; `fw-tools` has its own `fwToolsVersion`.
+- The DEX→JVM translator has an independent semver in `src/main/java/tartine/tx/TranslatorVersion.java` (`MAJOR.MINOR.PATCH`, queryable from Java via `TranslatorVersion.version()`), not tied to the main module version.
+- Before any commit, bump at least the patch version of every module whose production code, resources or build logic changed; use a minor bump for a significant feature. A change under `src/main/java/tartine/tx/` also bumps `TranslatorVersion` (in addition to the main module bump). Test-, docs- or script-only commits need no bump. Never bump a major version — the maintainer handles majors.
+- Path map: `framework/**` → `frameworkVersion`; `gfx-api/**`/`gfx-skija/**` → `tartineVersion`; `fw-tools/**` → `fwToolsVersion`; `src/main/**` → `tartineVersion` (plus `TranslatorVersion` under `tartine/tx`); a module's own `build.gradle` counts as that module, the root `build.gradle` as main.
+
 ## Debugging probe walls
 - `mise run strict [apk] [filter]` is the translator-correctness gate: strict translation over the whole APK, every non-sandbox degradation printed, nonzero exit when any remain. Sandbox denials are expected boundaries and only aggregated. A filter (class descriptor substring) keeps a first sweep quick; the full committed APK is a slow opt-in run, not a suite test.
 - `mise run refs [apk]` is the first stop when `run`/`gui` stops at a named gap or before porting a framework family. It resolves every method/field/type reference and class-hierarchy edge guest-dex-first, then by host reflection, and prints each unresolved one as `kind reference: reason`.
@@ -37,6 +43,7 @@ architectural decision records. Design rationale was split out of this file
 
 ## Commits
 - Conventional Commits required (`feat:`, `fix:`, `chore:`, etc.). No other convention is defined.
+- Version bumps ride with the code: apply the Versioning rule before committing.
 - A commit adding or changing a user-facing configuration knob (config-file key, env var, CLI flag) updates README's Configuration section — and the AGENTS config bullet when the seam changes — in the same commit.
 
 ## Third-party policy

@@ -6,7 +6,38 @@ plugins {
 }
 
 group = 'tartine'
-version = '0.1.0-SNAPSHOT'
+// Versioning (AGENTS.md "Versioning"): the main module and gfx-api/gfx-skija
+// share one semver; the framework's major tracks the Android API level it
+// models; fw-tools versions independently. The translator carries its own
+// Java constant (tartine.tx.TranslatorVersion).
+version = providers.gradleProperty('tartineVersion').get()
+
+subprojects {
+    group = 'tartine'
+    switch (project.name) {
+        case 'framework':
+            version = providers.gradleProperty('frameworkVersion').get()
+            break
+        case 'fw-tools':
+            version = providers.gradleProperty('fwToolsVersion').get()
+            break
+        default: // gfx-api and gfx-skija share the main module's semver.
+            version = rootProject.version
+    }
+}
+
+// Maven-style coordinates for every module artifact: group = tartine,
+// name = project name, version = the semver above. Recording the version in
+// the jar manifest keeps it queryable from Java package metadata as well.
+allprojects {
+    tasks.withType(Jar).configureEach {
+        manifest {
+            attributes(
+                    'Implementation-Title': project.name,
+                    'Implementation-Version': project.version)
+        }
+    }
+}
 
 repositories {
     mavenCentral()
