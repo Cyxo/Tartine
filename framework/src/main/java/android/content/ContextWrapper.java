@@ -623,10 +623,9 @@ import java.util.function.IntConsumer;
     }
 
     /**
-     * AOSP ContextWrapper.startActivity delegates to the base context. The
-     * shell root wrapper has no base (no ActivityThread attach), so it answers
-     * super — the documented no-op {@code Context.startActivity} — exactly as
-     * the getResources()/getSystemService() shape above.
+     * AOSP ContextWrapper.startActivity delegates to the base context (else
+     * the wrapper's own {@code Context.startActivity}, which resolves the
+     * intent through {@code tartine.fw.ActivityTaskManager}).
      */
     public void startActivity(Intent arg0) {
         if (mBase != null) {

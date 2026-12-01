@@ -249,6 +249,32 @@ GitLab `android_translation_layer/android_translation_layer`
   stream sockets/factories, TLS and HTTP(S) URLs; file/archive URL handlers
   and unsupported network families do not become unmediated host access.
 
+## Activities and navigation (ADR-0016)
+
+- `tartine.fw.ActivityTaskManager` is the per-app activity table, installed
+  the same way as `PermissionManager`: `Main.txLaunch` publishes the
+  manifest's `<activity>`/`<activity-alias>` declarations (class, alias
+  target, theme, intent filters) before guest code runs. It resolves an
+  `Intent` — explicit `ComponentName` first, then package-restricted implicit
+  matching on action, categories and data scheme — answers declaration themes
+  (activity, alias target, then application), and dispatches launches and
+  `Activity.finish()` through a host seam. No table or no host keeps both a
+  logged no-op, so framework-only runs are unchanged.
+- `tartine.GuestActivities` is the host task: a stack of activities, their
+  lifecycle transitions and the single `ViewRootImpl` they share. Launching
+  pauses the top, creates/starts/resumes the newcomer, stops the
+  predecessor, then swaps the decor on the same root (the GLFW window, GL
+  surface and input routing never change). Finishing the top resumes the
+  next; an empty task closes the window. Failed launches destroy the
+  newcomer and resume the predecessor.
+- Resolution stays same-app: external components and unmatched implicit
+  intents are logged no-ops rather than crossing the one-app window boundary.
+  The minimal `Intent` surface covers navigation (action, data/scheme, type,
+  flags, component, categories, `Bundle` extras, copies, `filterEquals`,
+  `resolveActivity`); parcel serialisation, selectors and URI parsing remain
+  named gaps. Lifecycle fidelity is partial: no `onRestart`, saved state
+  across switches, `startActivityForResult` or launch modes yet.
+
 ## Virtual filesystem (decided 2026-10)
 
 - Seam: `tartine.runtime.Vfs` maps guest absolute paths to host paths;
@@ -332,11 +358,14 @@ GitLab `android_translation_layer/android_translation_layer`
   activity lifecycle (`performCreate`/`Start`/`Resume`), then the decor is
   attached to a `ViewRootImpl` with a `View.AttachInfo`
   (`dispatchAttachedToWindow`, `ViewTreeObserver` callbacks, layout request).
+  The same root serves the whole activity task: a same-app `startActivity`
+  swaps in the new activity's decor (ADR-0016), so the window, surface and
+  input routing survive navigation.
   `ViewRootImpl.performTraversals` owns measure/layout/pre-draw/draw at the
   framebuffer size; the host render loop only decides when to call it
   (ADR-0014). Window focus/input arrive through the same root. Window insets
   are unmodelled: the request walks to the root and terminates there.
-  Teardown is pause/stop, detach, destroy.
+  Teardown pauses/stops/destroys every remaining activity, then detaches.
 - First bridge landed (`f4f113c`): the display uploads the first-draw raster
   (`GfxSurface.readPixels`) as a GL texture, letterboxes per VSync-paced swap.
   `RasterPresenter` mints the surface and binds it to a framework `Canvas`.

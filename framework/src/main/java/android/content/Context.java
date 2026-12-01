@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.IntConsumer;
+import tartine.fw.ActivityTaskManager;
 import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 
@@ -857,26 +858,18 @@ import tartine.fw.PermissionManager;
 
     /**
      * AOSP {@code Context#startActivity}: hands the intent to the
-     * ActivityManager to resolve and launch. The desktop shell runs a single
-     * activity with no ActivityManager, so there is no target to resolve; the
-     * call is a documented no-op and the intent action is logged (a guest's
-     * own navigation cannot be honoured here).
+     * ActivityTaskManager to resolve and launch. The desktop shell runs one
+     * app in a single window, so the manager only honours same-app targets
+     * (see tartine.fw.ActivityTaskManager); unmatched or external intents
+     * remain a logged no-op, as before.
      */
     public void startActivity(Intent arg0) {
-        logIgnoredActivityLaunch(arg0);
+        ActivityTaskManager.start(this, arg0);
     }
 
-    /** AOSP {@code Context#startActivity(Intent, Bundle)}: same desktop no-op. */
+    /** AOSP {@code Context#startActivity(Intent, Bundle)}: options ignored. */
     public void startActivity(Intent arg0, Bundle arg1) {
-        logIgnoredActivityLaunch(arg0);
-    }
-
-    private static void logIgnoredActivityLaunch(Intent intent) {
-        if (intent != null) {
-            android.util.Log.i("tartine.Context",
-                    "startActivity ignored (no ActivityManager): "
-                    + intent.getAction());
-        }
+        ActivityTaskManager.start(this, arg0);
     }
 
     public ComponentName startForegroundService(Intent arg0) {

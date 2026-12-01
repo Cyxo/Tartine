@@ -72,28 +72,51 @@ import java.util.List;
         }
     }
 
+    /** AOSP getByte(key): getByte(key, (byte) 0). */
     public byte getByte(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getByte(Ljava/lang/String;)B");
+        Byte value = getByte(arg0, (byte) 0);
+        return value == null ? 0 : value;
     }
 
+    /** AOSP getByte(key, defaultValue), boxed like the device. */
     public Byte getByte(String arg0, byte arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getByte(Ljava/lang/String;B)Ljava/lang/Byte;");
+        Object o = mMap.get(arg0);
+        if (o == null) {
+            return arg1;
+        }
+        try {
+            return (Byte) o;
+        } catch (ClassCastException e) {
+            return arg1;
+        }
     }
 
+    /** AOSP getByteArray: value-or-null typed get. */
     public byte[] getByteArray(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getByteArray(Ljava/lang/String;)[B");
+        return typed(arg0, byte[].class);
     }
 
+    /** AOSP getChar(key): getChar(key, (char) 0). */
     public char getChar(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getChar(Ljava/lang/String;)C");
+        return getChar(arg0, (char) 0);
     }
 
+    /** AOSP getChar(key, defaultValue). */
     public char getChar(String arg0, char arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getChar(Ljava/lang/String;C)C");
+        Object o = mMap.get(arg0);
+        if (o == null) {
+            return arg1;
+        }
+        try {
+            return (Character) o;
+        } catch (ClassCastException e) {
+            return arg1;
+        }
     }
 
+    /** AOSP getCharArray: value-or-null typed get. */
     public char[] getCharArray(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getCharArray(Ljava/lang/String;)[C");
+        return typed(arg0, char[].class);
     }
 
     /** AOSP getCharSequence(key): null -> null; cast-miss -> null. */
@@ -113,12 +136,14 @@ import java.util.List;
         }
     }
 
+    /** AOSP getCharSequenceArray: value-or-null typed get. */
     public CharSequence[] getCharSequenceArray(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getCharSequenceArray(Ljava/lang/String;)[Ljava/lang/CharSequence;");
+        return typed(arg0, CharSequence[].class);
     }
 
+    /** AOSP getCharSequenceArrayList: value-or-null typed get. */
     public ArrayList<CharSequence> getCharSequenceArrayList(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getCharSequenceArrayList(Ljava/lang/String;)Ljava/util/ArrayList;");
+        return typedList(arg0, ArrayList.class);
     }
 
     /** AOSP getClassLoader(): super (BaseBundle never leaves it null). */
@@ -143,8 +168,9 @@ import java.util.List;
         }
     }
 
+    /** AOSP getFloatArray: value-or-null typed get. */
     public float[] getFloatArray(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getFloatArray(Ljava/lang/String;)[F");
+        return typed(arg0, float[].class);
     }
 
     /** AOSP getIntegerArrayList(key): value-or-null typed get. */
@@ -185,12 +211,27 @@ import java.util.List;
         return (T) value;
     }
 
+    /** AOSP getParcelableArray: value-or-null typed get. */
     public Parcelable[] getParcelableArray(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getParcelableArray(Ljava/lang/String;)[Landroid/os/Parcelable;");
+        return typed(arg0, Parcelable[].class);
     }
 
+    /** AOSP getParcelableArray(key, clazz): typed array or null. */
+    @SuppressWarnings("unchecked")
     public <T> T[] getParcelableArray(String arg0, Class<T> arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getParcelableArray(Ljava/lang/String;Ljava/lang/Class;)[Ljava/lang/Object;");
+        Object value = mMap.get(arg0);
+        if (!(value instanceof Object[])) {
+            return null;
+        }
+        Object[] values = (Object[]) value;
+        if (arg1 != null) {
+            for (Object item : values) {
+                if (item != null && !arg1.isInstance(item)) {
+                    return null;
+                }
+            }
+        }
+        return (T[]) values;
     }
 
     public <T> ArrayList<T> getParcelableArrayList(String arg0) {
@@ -203,8 +244,23 @@ import java.util.List;
         }
     }
 
-    public <T> ArrayList<T> getParcelableArrayList(String arg0, Class<? extends T> arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getParcelableArrayList(Ljava/lang/String;Ljava/lang/Class;)Ljava/util/ArrayList;");
+    /** AOSP getParcelableArrayList(key, clazz): typed list or null. */
+    @SuppressWarnings("unchecked")
+    public <T> ArrayList<T> getParcelableArrayList(String arg0,
+            Class<? extends T> arg1) {
+        Object value = mMap.get(arg0);
+        if (!(value instanceof ArrayList)) {
+            return null;
+        }
+        ArrayList<?> values = (ArrayList<?>) value;
+        if (arg1 != null) {
+            for (Object item : values) {
+                if (item != null && !arg1.isInstance(item)) {
+                    return null;
+                }
+            }
+        }
+        return (ArrayList<T>) values;
     }
 
     /** AOSP getSerializable(key). */
@@ -231,16 +287,27 @@ import java.util.List;
         }
     }
 
+    /** AOSP getShort(key): getShort(key, (short) 0). */
     public short getShort(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getShort(Ljava/lang/String;)S");
+        return getShort(arg0, (short) 0);
     }
 
+    /** AOSP getShort(key, defaultValue). */
     public short getShort(String arg0, short arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getShort(Ljava/lang/String;S)S");
+        Object o = mMap.get(arg0);
+        if (o == null) {
+            return arg1;
+        }
+        try {
+            return (Short) o;
+        } catch (ClassCastException e) {
+            return arg1;
+        }
     }
 
+    /** AOSP getShortArray: value-or-null typed get. */
     public short[] getShortArray(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->getShortArray(Ljava/lang/String;)[S");
+        return typed(arg0, short[].class);
     }
 
     public Size getSize(String arg0) {
@@ -282,20 +349,24 @@ import java.util.List;
         mMap.put(arg0, arg1);
     }
 
+    /** AOSP putByte(key, value). */
     public void putByte(String arg0, byte arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putByte(Ljava/lang/String;B)V");
+        mMap.put(arg0, arg1);
     }
 
+    /** AOSP putByteArray(key, value). */
     public void putByteArray(String arg0, byte[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putByteArray(Ljava/lang/String;[B)V");
+        mMap.put(arg0, arg1);
     }
 
+    /** AOSP putChar(key, value). */
     public void putChar(String arg0, char arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putChar(Ljava/lang/String;C)V");
+        mMap.put(arg0, arg1);
     }
 
+    /** AOSP putCharArray(key, value). */
     public void putCharArray(String arg0, char[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putCharArray(Ljava/lang/String;[C)V");
+        mMap.put(arg0, arg1);
     }
 
     /** AOSP putCharSequence(key, value). */
@@ -303,12 +374,15 @@ import java.util.List;
         mMap.put(arg0, arg1);
     }
 
+    /** AOSP putCharSequenceArray(key, value). */
     public void putCharSequenceArray(String arg0, CharSequence[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putCharSequenceArray(Ljava/lang/String;[Ljava/lang/CharSequence;)V");
+        mMap.put(arg0, arg1);
     }
 
-    public void putCharSequenceArrayList(String arg0, ArrayList<CharSequence> arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putCharSequenceArrayList(Ljava/lang/String;Ljava/util/ArrayList;)V");
+    /** AOSP putCharSequenceArrayList(key, value). */
+    public void putCharSequenceArrayList(String arg0,
+            ArrayList<CharSequence> arg1) {
+        mMap.put(arg0, arg1);
     }
 
     /** AOSP putFloat(key, value). */
@@ -316,8 +390,9 @@ import java.util.List;
         mMap.put(arg0, arg1);
     }
 
+    /** AOSP putFloatArray(key, value). */
     public void putFloatArray(String arg0, float[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putFloatArray(Ljava/lang/String;[F)V");
+        mMap.put(arg0, arg1);
     }
 
     /** AOSP putIntegerArrayList(key, value). */
@@ -345,12 +420,14 @@ import java.util.List;
         mMap.put(arg0, arg1);
     }
 
+    /** AOSP putShort(key, value). */
     public void putShort(String arg0, short arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putShort(Ljava/lang/String;S)V");
+        mMap.put(arg0, arg1);
     }
 
+    /** AOSP putShortArray(key, value). */
     public void putShortArray(String arg0, short[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->putShortArray(Ljava/lang/String;[S)V");
+        mMap.put(arg0, arg1);
     }
 
     public void putSize(String arg0, Size arg1) {
@@ -374,8 +451,9 @@ import java.util.List;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->readFromParcel(Landroid/os/Parcel;)V");
     }
 
+    /** AOSP remove(key): drop the value (no-op when absent). */
     public void remove(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->remove(Ljava/lang/String;)V");
+        mMap.remove(arg0);
     }
 
     public void setClassLoader(ClassLoader arg0) {

@@ -417,9 +417,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback {
         return mChangingConfigurations;
     }
 
-    /** AOSP Activity.finish: mark finishing; the host owns the teardown. */
+    /**
+     * AOSP Activity.finish: mark finishing, then ask the activity task
+     * manager to pop this activity. With no host attached (headless probes)
+     * the manager is a no-op and only the flag changes, as before.
+     */
     public void finish() {
         mFinished = true;
+        tartine.fw.ActivityTaskManager.finish(this);
     }
 
     private boolean mFinished;
@@ -780,6 +785,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback {
     }
 
     private Intent mIntent;
+
+    /** AOSP Activity.setIntent: replace the intent the activity was launched with. */
+    public void setIntent(Intent newIntent) {
+        mIntent = newIntent;
+    }
 
     /**
      * AOSP frameworks-base core/java/android/app/Activity.java:3431-3434

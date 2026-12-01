@@ -39,8 +39,10 @@ import java.util.Set;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/net/Uri;->encode(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
     }
 
+    /** AOSP Uri.equals: string comparison of the URI. */
     public boolean equals(Object arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/net/Uri;->equals(Ljava/lang/Object;)Z");
+        return arg0 instanceof Uri
+                && java.util.Objects.equals(uriString, ((Uri) arg0).uriString);
     }
 
     public static Uri fromFile(File arg0) {
@@ -123,8 +125,28 @@ import java.util.Set;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/net/Uri;->getQueryParameters(Ljava/lang/String;)Ljava/util/List;");
     }
 
+    /**
+     * AOSP Uri.getScheme: the part before the first ':' when it is a valid
+     * RFC 2396 scheme, else null (relative or opaque-without-scheme URIs).
+     */
     public String getScheme() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/net/Uri;->getScheme()Ljava/lang/String;");
+        if (uriString == null) {
+            return null;
+        }
+        int colon = uriString.indexOf(':');
+        if (colon <= 0) {
+            return null;
+        }
+        for (int i = 0; i < colon; i++) {
+            char c = uriString.charAt(i);
+            boolean letter = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
+            boolean later = c >= '0' && c <= '9'
+                    || c == '+' || c == '-' || c == '.';
+            if (!letter && (i == 0 || !later)) {
+                return null;
+            }
+        }
+        return uriString.substring(0, colon);
     }
 
     public String getSchemeSpecificPart() {
@@ -135,8 +157,9 @@ import java.util.Set;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/net/Uri;->getUserInfo()Ljava/lang/String;");
     }
 
+    /** AOSP Uri.hashCode: the URI string's hash. */
     public int hashCode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/net/Uri;->hashCode()I");
+        return uriString == null ? 0 : uriString.hashCode();
     }
 
     public boolean isAbsolute() {

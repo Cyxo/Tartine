@@ -1,6 +1,7 @@
 package tartine;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -38,6 +39,7 @@ import tartine.dex.Dex;
 import tartine.dex.DexClass;
 import tartine.dex.DexDump;
 import tartine.dex.DexSet;
+import tartine.fw.ActivityTaskManager;
 import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
 import tartine.fw.PackageConfig;
@@ -415,6 +417,7 @@ public final class Main {
         configurePermissions(reader, packageName, targetSdk);
         installAppResources(reader);
         installPackageConfig(manifest, packageName, targetSdk);
+        configureActivities(manifest, packageName);
         String activity = findLauncher(manifest);
         if (activityOverrideName != null) {
             activity = activityOverrideName;
@@ -451,7 +454,7 @@ public final class Main {
             printRootFrames(e);
             return new TxApp(reader, loader, null);
         }
-        applyManifestTheme(manifest, receiver, activity);
+        applyManifestTheme(receiver, activity);
         return new TxApp(reader, loader, receiver);
     }
 
@@ -481,53 +484,88 @@ public final class Main {
     }
 
     /**
+     * Publishes the manifest's {@code <activity>}/{@code <activity-alias>}
+     * declarations, their intent filters and their themes to the framework's
+     * {@link ActivityTaskManager}, which resolves every later {@code
+     * startActivity} against the same table. Runs before the launcher is
+     * instantiated so its theme comes from that table too.
+     */
+    private static void configureActivities(BinaryXml.Element manifest,
+            String packageName) {
+        BinaryXml.Element application = manifest.child("application");
+        List<ActivityTaskManager.ActivityEntry> entries = new ArrayList<>();
+        int applicationTheme = 0;
+        if (application != null) {
+            applicationTheme = themeFrom(application);
+            for (BinaryXml.Element child : application.children) {
+                if (!"activity".equals(child.name)
+                        && !"activity-alias".equals(child.name)) {
+                    continue;
+                }
+                String name = qualify(packageName, child.attr("name"));
+                if (name == null) {
+                    continue;
+                }
+                String target = "activity-alias".equals(child.name)
+                        ? qualify(packageName, child.attr("targetActivity"))
+                        : name;
+                entries.add(new ActivityTaskManager.ActivityEntry(name, target,
+                        themeFrom(child), intentFilters(child)));
+            }
+        }
+        ActivityTaskManager.configure(packageName, entries, applicationTheme);
+        log.info("activities: " + entries.size() + " declared");
+    }
+
+    /** One declaration's {@code <intent-filter>} children, in document order. */
+    private static List<ActivityTaskManager.Filter> intentFilters(
+            BinaryXml.Element activity) {
+        List<ActivityTaskManager.Filter> filters = new ArrayList<>();
+        for (BinaryXml.Element filter : activity.children) {
+            if (!"intent-filter".equals(filter.name)) {
+                continue;
+            }
+            List<String> actions = new ArrayList<>();
+            List<String> categories = new ArrayList<>();
+            List<String> schemes = new ArrayList<>();
+            for (BinaryXml.Element part : filter.children) {
+                switch (part.name) {
+                    case "action" -> addIfNamed(actions, part.attr("name"));
+                    case "category" -> addIfNamed(categories, part.attr("name"));
+                    case "data" -> {
+                        String scheme = part.attr("scheme");
+                        if (scheme != null) {
+                            schemes.add(scheme);
+                        }
+                    }
+                    default -> { }
+                }
+            }
+            filters.add(new ActivityTaskManager.Filter(actions, categories,
+                    schemes));
+        }
+        return filters;
+    }
+
+    /** Adds a manifest name when present; malformed entries are skipped. */
+    private static void addIfNamed(List<String> names, String name) {
+        if (name != null && !name.isEmpty()) {
+            names.add(name);
+        }
+    }
+
+    /**
      * Applies the manifest's theme reference (activity first, then
      * application) to the receiver before {@code onCreate}, matching how
      * ActivityThread seeds an activity's base theme from the manifest.
      */
-    private static void applyManifestTheme(BinaryXml.Element manifest,
-            Activity receiver, String activityName) {
-        int theme = themeReference(manifest, activityName);
-        if (theme == 0) {
-            theme = themeReference(manifest, null);
-        }
+    private static void applyManifestTheme(Activity receiver,
+            String activityName) {
+        int theme = ActivityTaskManager.themeFor(activityName);
         if (theme != 0) {
             receiver.setTheme(theme);
             log.info("theme: 0x" + Integer.toHexString(theme));
         }
-    }
-
-    /** The {@code android:theme} reference on {@code <activity name=...>}
-     * or, with a null name, on {@code <application>}; 0 when absent. */
-    private static int themeReference(BinaryXml.Element manifest, String activityName) {
-        if (activityName == null) {
-            BinaryXml.Element application = manifest.child("application");
-            return application == null ? 0 : themeFrom(application);
-        }
-        for (BinaryXml.Element child : manifest.children) {
-            if (!"activity".equals(child.name)
-                    && !"activity-alias".equals(child.name)) {
-                continue;
-            }
-            String declared = child.attr("name");
-            if (matchesActivity(activityName, declared)) {
-                int theme = themeFrom(child);
-                if (theme != 0) {
-                    return theme;
-                }
-            }
-        }
-        return 0;
-    }
-
-    /** A manifest activity name may be relative; match both spellings. */
-    private static boolean matchesActivity(String qualified, String declared) {
-        if (declared == null) {
-            return false;
-        }
-        return declared.equals(qualified)
-                || (declared.startsWith(".") && qualified.endsWith(declared))
-                || qualified.endsWith("." + declared);
     }
 
     private static int themeFrom(BinaryXml.Element element) {
@@ -691,6 +729,7 @@ public final class Main {
                 metrics.height());
         Activity activity = app.activity();
         ViewRootImpl root = null;
+        GuestActivities activities = null;
         try {
             if (activity == null) {
                 log.info("gui: launch failed; no window");
@@ -701,44 +740,46 @@ public final class Main {
                 log.info("gui: no guest looper; no event pump");
                 return;
             }
+            // One window, one ViewRootImpl, one raster target for the whole
+            // task: GuestActivities swaps the decor on this root for every
+            // same-app startActivity, so the GL surface and the input routing
+            // survive activity switches.
+            root = new ViewRootImpl(activity);
+            AtomicBoolean windowClosed = new AtomicBoolean();
+            activities = new GuestActivities(app.loader(), root, () -> {
+                windowClosed.set(true);
+                looper.quit();
+            });
+            ActivityTaskManager.setHost(activities);
             // ActivityThread.handleLaunchActivity parity: create, start,
             // resume, then add the decor to the window manager. The
             // framework drives both Application-level and activity-local
             // lifecycle callbacks, which is how androidx.lifecycle reaches
             // ON_RESUME before the first composition.
             try {
-                activity.performCreate(null);
-                activity.performStart();
-                activity.performResume();
+                activities.launchInitial(activity, launcherIntent(activity));
             } catch (RuntimeException | Error e) {
                 log.info("gui: lifecycle failed: " + sanitize(e));
                 printRootFrames(e);
                 return;
             }
             log.info("gui: lifecycle resumed");
-            // ActivityThread.handleResumeActivity's wm.addView(decor):
-            // a real attach handshake, so AbstractComposeView creates its
-            // composition from onAttachedToWindow/onMeasure exactly as on
-            // a device.
-            root = new ViewRootImpl(activity);
-            View decor = activity.getWindow().getDecorView();
-            root.setView(decor);
-            root.windowFocusChanged(true);
-            log.info("gui: decor attached ("
-                    + decor.getClass().getName() + ")");
             // The display publishes events on its own thread; this listener
             // only posts them to the guest queue, which the render loop
             // drains on the guest main-looper thread.
-            AtomicBoolean windowClosed = new AtomicBoolean();
             HostInput input = new HostInput(root);
             ViewRootImpl attached = root;
+            GuestActivities session = activities;
             display.setEventListener(event -> postHostEvent(looper,
-                    windowClosed, activity, target, attached, input, event));
+                    windowClosed, session, target, attached, input, event));
             renderLoop(looper, display, root, target, windowClosed);
             log.info("gui: render loop stopped");
         } finally {
-            if (root != null) {
-                teardown(activity, root);
+            ActivityTaskManager.setHost(null);
+            if (activities != null) {
+                activities.closeAll();
+            } else if (root != null) {
+                root.die(false);
             }
             // The render loop closes the target; close again for early
             // returns and setup failures (GuestSurface.close is idempotent).
@@ -747,24 +788,12 @@ public final class Main {
         }
     }
 
-    /**
-     * Window removal parity: pause/stop, detach the decor, destroy. Desktop
-     * close is best-effort — a guest gap in teardown must not mask the
-     * original render-loop outcome.
-     */
-    private static void teardown(Activity activity, ViewRootImpl root) {
-        try {
-            activity.performPause();
-            activity.performStop();
-        } catch (RuntimeException | Error e) {
-            log.info("gui: teardown pause/stop: " + sanitize(e));
-        }
-        root.die(false);
-        try {
-            activity.performDestroy();
-        } catch (RuntimeException | Error e) {
-            log.info("gui: teardown destroy: " + sanitize(e));
-        }
+    /** The launcher intent the activity sees through {@code getIntent()}. */
+    private static Intent launcherIntent(Activity activity) {
+        return new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(ActivityTaskManager.packageName(),
+                        activity.getClass().getName());
     }
 
     /**
@@ -799,7 +828,7 @@ public final class Main {
      * {@link ViewRootImpl} input entry points.
      */
     private static void postHostEvent(Looper looper, AtomicBoolean windowClosed,
-            Activity activity, GuestSurface target, ViewRootImpl root,
+            GuestActivities activities, GuestSurface target, ViewRootImpl root,
             HostInput input, HostDisplay.Event event) {
         looper.getQueue().post(() -> {
             if (event instanceof HostDisplay.Closed) {
@@ -809,6 +838,13 @@ public final class Main {
                 return;
             }
             if (event instanceof HostDisplay.Resized resized) {
+                // Resize follows the activity currently on screen, so a
+                // rotation after an activity switch still reaches the right
+                // resources and decor.
+                Activity activity = activities.current();
+                if (activity == null) {
+                    return;
+                }
                 boolean changed = resizeGuest(activity, target, root,
                         resized.width(), resized.height());
                 log.info("gui: window resized to "

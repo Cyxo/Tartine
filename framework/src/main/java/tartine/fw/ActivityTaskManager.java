@@ -1,0 +1,289 @@
+package tartine.fw;
+
+import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.logging.Logger;
+
+/**
+ * Guest activity table and navigation seam.
+ *
+ * <p>The desktop twin of the device's ActivityTaskManager: the host installs
+ * the app's manifest-declared activities before guest code runs, and
+ * {@code Context.startActivity} resolves the intent against that table. A
+ * resolved launch is handed to the host {@link Host}, which owns the guest
+ * process, class loading, lifecycle and the shared GL window. With no host
+ * configured (framework tests, headless probes) launches remain the historical
+ * logged no-op.
+ *
+ * <p>Only activities in the installed app can run. Explicit components in
+ * another package and implicit intents with no matching declaration are
+ * ignored with a log instead of crossing the single-app window boundary.
+ */
+public final class ActivityTaskManager {
+    private static final Logger log =
+            Logger.getLogger(ActivityTaskManager.class.getName());
+
+    private static final Object LOCK = new Object();
+
+    private static boolean configured;
+    private static String packageName = "";
+    private static int applicationTheme;
+    private static List<ActivityEntry> activities = Collections.emptyList();
+    private static Map<String, ActivityEntry> byName = Collections.emptyMap();
+    private static Host host;
+
+    private ActivityTaskManager() {
+    }
+
+    /**
+     * One manifest activity (or alias). {@code targetClass} is the class the
+     * host loads; for an alias it is the declaration's {@code targetActivity}.
+     * A zero theme inherits from the target declaration or the application.
+     */
+    public record ActivityEntry(String className, String targetClass,
+            int theme, List<Filter> filters) {
+        public ActivityEntry {
+            if (className == null || className.isEmpty()) {
+                throw new IllegalArgumentException("activity name is empty");
+            }
+            if (targetClass == null || targetClass.isEmpty()) {
+                targetClass = className;
+            }
+            filters = filters == null ? List.of() : List.copyOf(filters);
+        }
+    }
+
+    /** One manifest {@code <intent-filter>}, limited to launch matching. */
+    public record Filter(List<String> actions, List<String> categories,
+            List<String> schemes) {
+        public Filter {
+            actions = actions == null ? List.of() : List.copyOf(actions);
+            categories = categories == null ? List.of() : List.copyOf(categories);
+            schemes = schemes == null ? List.of() : List.copyOf(schemes);
+        }
+
+        boolean matches(String action, Set<String> wantedCategories,
+                String scheme) {
+            if (!actions.contains(action)) {
+                return false;
+            }
+            if (wantedCategories != null) {
+                for (String category : wantedCategories) {
+                    if (!categories.contains(category)) {
+                        return false;
+                    }
+                }
+            }
+            if (scheme == null) {
+                return schemes.isEmpty();
+            }
+            return schemes.contains(scheme);
+        }
+    }
+
+    /** A resolved activity class plus the theme the host applies before create. */
+    public record ResolvedActivity(String className, int theme) {
+    }
+
+    /** Host-side process/window owner for resolved launches. */
+    public interface Host {
+        void startActivity(Intent intent, ResolvedActivity activity);
+
+        void finishActivity(Activity activity);
+    }
+
+    /**
+     * Installs the app's activity declarations and its application theme.
+     * Later calls replace the table and keep the previously installed host.
+     */
+    public static void configure(String appPackage,
+            List<ActivityEntry> entries, int theme) {
+        List<ActivityEntry> safeEntries = entries == null
+                ? List.of() : List.copyOf(entries);
+        Map<String, ActivityEntry> index = new LinkedHashMap<>();
+        for (ActivityEntry entry : safeEntries) {
+            index.put(entry.className(), entry);
+        }
+        synchronized (LOCK) {
+            configured = true;
+            packageName = appPackage == null ? "" : appPackage;
+            applicationTheme = theme;
+            activities = safeEntries;
+            byName = Collections.unmodifiableMap(index);
+        }
+    }
+
+    /** Installs the host launcher; null leaves launches as logged no-ops. */
+    public static void setHost(Host activityHost) {
+        synchronized (LOCK) {
+            host = activityHost;
+        }
+    }
+
+    /** Test seam: forget the app, table and host. */
+    public static void reset() {
+        synchronized (LOCK) {
+            configured = false;
+            packageName = "";
+            applicationTheme = 0;
+            activities = Collections.emptyList();
+            byName = Collections.emptyMap();
+            host = null;
+        }
+    }
+
+    /** Whether an app has been configured for this run. */
+    public static boolean isConfigured() {
+        synchronized (LOCK) {
+            return configured;
+        }
+    }
+
+    /** The configured package, or the empty string before launch. */
+    public static String packageName() {
+        synchronized (LOCK) {
+            return packageName;
+        }
+    }
+
+    /** The theme declared for {@code className}, or the application theme. */
+    public static int themeFor(String className) {
+        synchronized (LOCK) {
+            ActivityEntry entry = byName.get(className);
+            return entry == null ? applicationTheme : themeForLocked(entry);
+        }
+    }
+
+    /**
+     * Resolves an intent against the installed activity table without
+     * launching. Returns null when the target is outside the app or no
+     * declaration matches.
+     */
+    public static ResolvedActivity resolve(Intent intent) {
+        synchronized (LOCK) {
+            return resolveLocked(intent);
+        }
+    }
+
+    /**
+     * Implements {@code Context.startActivity}: resolve and ask the host to
+     * launch. Returns whether a same-app target was handed off.
+     */
+    public static boolean start(Context caller, Intent intent) {
+        ResolvedActivity target;
+        Intent launch;
+        Host currentHost;
+        synchronized (LOCK) {
+            if (!configured) {
+                logIgnored(intent, "no activity table");
+                return false;
+            }
+            target = resolveLocked(intent);
+            if (target == null) {
+                logIgnored(intent, "no matching activity");
+                return false;
+            }
+            currentHost = host;
+            launch = new Intent(intent);
+            launch.setComponent(new ComponentName(packageName,
+                    target.className()));
+        }
+        if (currentHost == null) {
+            logIgnored(intent, "no activity host");
+            return false;
+        }
+        currentHost.startActivity(launch, target);
+        return true;
+    }
+
+    /** Implements {@code Activity.finish}: let the host pop the activity. */
+    public static void finish(Activity activity) {
+        Host currentHost;
+        synchronized (LOCK) {
+            currentHost = host;
+        }
+        if (currentHost != null) {
+            currentHost.finishActivity(activity);
+        }
+    }
+
+    private static ResolvedActivity resolveLocked(Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        ComponentName component = intent.getComponent();
+        if (component != null) {
+            if (!packageName.equals(component.getPackageName())) {
+                return null;
+            }
+            ActivityEntry entry = byName.get(component.getClassName());
+            return entry == null
+                    ? null : new ResolvedActivity(entry.targetClass(),
+                            themeForLocked(entry));
+        }
+        String requestedPackage = intent.getPackage();
+        if (requestedPackage != null && !requestedPackage.isEmpty()
+                && !requestedPackage.equals(packageName)) {
+            return null;
+        }
+        String action = intent.getAction();
+        if (action == null) {
+            return null;
+        }
+        Set<String> categories = intent.getCategories();
+        Uri data = intent.getData();
+        String scheme = data == null ? null : data.getScheme();
+        for (ActivityEntry entry : activities) {
+            for (Filter filter : entry.filters()) {
+                if (filter.matches(action, categories, scheme)) {
+                    return new ResolvedActivity(entry.targetClass(),
+                            themeForLocked(entry));
+                }
+            }
+        }
+        return null;
+    }
+
+    private static int themeForLocked(ActivityEntry entry) {
+        if (entry.theme() != 0) {
+            return entry.theme();
+        }
+        ActivityEntry target = byName.get(entry.targetClass());
+        if (target != null && target.theme() != 0) {
+            return target.theme();
+        }
+        return applicationTheme;
+    }
+
+    private static void logIgnored(Intent intent, String reason) {
+        log.info("startActivity ignored (" + reason + "): "
+                + (intent == null ? "null intent" : describe(intent)));
+    }
+
+    private static String describe(Intent intent) {
+        StringBuilder text = new StringBuilder();
+        if (intent.getAction() != null) {
+            text.append(intent.getAction());
+        }
+        if (intent.getComponent() != null) {
+            text.append(' ').append(intent.getComponent().flattenToShortString());
+        }
+        return text.length() == 0 ? "(empty intent)" : text.toString();
+    }
+
+    /** Declarations in document order (implicit resolution uses this order). */
+    public static List<ActivityEntry> declaredActivities() {
+        synchronized (LOCK) {
+            return new ArrayList<>(activities);
+        }
+    }
+}
