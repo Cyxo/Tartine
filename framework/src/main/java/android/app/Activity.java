@@ -1,5 +1,6 @@
 package android.app;
 
+import android.content.ComponentCallbacks2;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.ArrayList;
+import java.util.concurrent.Executor;
 import tartine.fw.PermissionManager;
 
 /**
@@ -29,7 +31,8 @@ import tartine.fw.PermissionManager;
  * wrapper delegates every callback method back to that activity, so the
  * shell declares the same interface.
  */
-public class Activity extends ContextThemeWrapper implements Window.Callback {
+public class Activity extends ContextThemeWrapper
+        implements Window.Callback, ComponentCallbacks2 {
 
     private MenuInflater mMenuInflater;
 
@@ -165,6 +168,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback {
 
     /** AOSP Activity.onConfigurationChanged default: subclasses opt in. */
     public void onConfigurationChanged(Configuration configuration) {
+    }
+
+    /** AOSP Activity.onLowMemory default: no-op (ComponentCallbacks). */
+    public void onLowMemory() {
+    }
+
+    /** AOSP Activity.onTrimMemory default: no-op (ComponentCallbacks2). */
+    public void onTrimMemory(int level) {
     }
 
     /** AOSP Activity.onWindowFocusChanged default. */
@@ -810,5 +821,25 @@ public class Activity extends ContextThemeWrapper implements Window.Callback {
      */
     public Object onRetainNonConfigurationInstance() {
         return null;
+    }
+
+    /**
+     * AOSP Activity.registerScreenCaptureCallback: the device registers a
+     * per-activity observer that fires after a screenshot. Tartine does not
+     * capture the desktop window, so the callback is accepted and never
+     * invoked; unregistering is equally inert.
+     */
+    public void registerScreenCaptureCallback(Executor executor,
+            ScreenCaptureCallback callback) {
+    }
+
+    /** AOSP Activity.unregisterScreenCaptureCallback: no capture, no callback. */
+    public void unregisterScreenCaptureCallback(ScreenCaptureCallback callback) {
+    }
+
+    /** AOSP Activity.ScreenCaptureCallback: notified after a screen capture. */
+    public interface ScreenCaptureCallback {
+        /** Called when the user captures the activity's screen. */
+        void onScreenCaptured();
     }
 }

@@ -1,5 +1,6 @@
 package android.content;
 
+import android.app.SharedPreferencesImpl;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
@@ -543,8 +544,13 @@ import tartine.fw.PermissionManager;
         return mResources;
     }
 
+    /**
+     * AOSP ContextImpl.getSharedPreferences: the per-file instance cached
+     * for the package. {@code shared_prefs/<name>.xml} persists under the
+     * app-data mount the host publishes through {@code AppFiles}.
+     */
     public SharedPreferences getSharedPreferences(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;");
+        return SharedPreferencesImpl.get(arg0);
     }
 
     public final String getString(int arg0) {

@@ -36,6 +36,7 @@ class HostConfigTest {
         HostConfig.resetFrameRate();
         HostConfig.resetDebugFrames();
         HostConfig.resetInstallProgress();
+        HostConfig.resetInstallThreads();
         HostConfig.resetLogLevel();
         Vfs.resetCard();
     }
@@ -48,6 +49,7 @@ class HostConfigTest {
         HostConfig.resetFrameRate();
         HostConfig.resetDebugFrames();
         HostConfig.resetInstallProgress();
+        HostConfig.resetInstallThreads();
         HostConfig.resetLogLevel();
         Vfs.resetCard();
     }
@@ -238,6 +240,30 @@ class HostConfigTest {
     void badInstallProgressValueKeepsDefault() throws Exception {
         config("install.progress = maybe");
         assertTrue(HostConfig.installProgress());
+    }
+
+    @Test
+    void installThreadsDefaultsToFour() {
+        HostConfig.loadFrom(Path.of(temp.toString(), "absent.properties"));
+        assertEquals(4, HostConfig.installThreads());
+    }
+
+    @Test
+    void installThreadsConfigParses() throws Exception {
+        config("install.threads = 8");
+        assertEquals(8, HostConfig.installThreads());
+        config("install.threads = 1");
+        assertEquals(1, HostConfig.installThreads());
+    }
+
+    @Test
+    void badInstallThreadsKeepsDefault() throws Exception {
+        config("install.threads = many");
+        assertEquals(4, HostConfig.installThreads());
+        config("install.threads = 0");
+        assertEquals(4, HostConfig.installThreads());
+        config("install.threads = -2");
+        assertEquals(4, HostConfig.installThreads());
     }
 
     @Test

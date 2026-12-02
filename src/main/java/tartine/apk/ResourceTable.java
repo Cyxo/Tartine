@@ -38,6 +38,8 @@ public final class ResourceTable {
     private static final int NO_ENTRY = -1;
     // ResTable_entry flag: entry carries multiple bag values, not one value.
     private static final int FLAG_COMPLEX = 0x0001;
+    // ResTable_entry flag: key/dataType/data packed into one 8-byte entry.
+    private static final int FLAG_COMPACT = 0x0008;
     // ResTable_type flags.
     private static final int FLAG_SPARSE = 0x0001;
     private static final int FLAG_OFFSET16 = 0x0002;
@@ -219,8 +221,10 @@ public final class ResourceTable {
             throw new IOException("truncated type chunk");
         }
         final int typeId = buf.get() & 0xFF;
-        buf.get(); // res0
-        int flags = buf.getShort() & 0xFFFF;
+        // ResTable_type: uint8 id, uint8 flags, uint16 reserved. The flags
+        // byte is NOT the reserved word aapt zeroes after it.
+        final int flags = buf.get() & 0xFF;
+        buf.getShort(); // reserved, always 0
         int entryCount = buf.getInt();
         final int entriesStart = buf.getInt();
         int configSize = buf.getInt();
@@ -237,11 +241,12 @@ public final class ResourceTable {
         int[] offsets = new int[entryCount];
         buf.position(offsetsStart);
         if ((flags & FLAG_SPARSE) != 0) {
-            // uint16 pairs: (entryIndex << 15) | (offset / 4).
+            // ResTable_sparseTypeEntry (4 bytes each): uint16 entry index,
+            // then uint16 offset from entriesStart divided by 4. Only the
+            // entries present in this configuration are listed.
             for (int i = 0; i < entryCount; i++) {
-                int packed = u16(buf);
-                indexes[i] = packed >>> 15;
-                offsets[i] = packed == 0xFFFF ? NO_ENTRY : (packed & 0x7FFF) << 2;
+                indexes[i] = u16(buf);
+                offsets[i] = u16(buf) << 2;
             }
         } else if ((flags & FLAG_OFFSET16) != 0) {
             for (int i = 0; i < entryCount; i++) {
@@ -271,14 +276,34 @@ public final class ResourceTable {
             }
             int entrySize = u16(data, entryStart);
             int entryFlags = u16(data, entryStart + 2);
-            int key = (int) u32(data, entryStart + 4);
-            if (entrySize < 8 || key < 0 || key >= keyNames.size()) {
-                throw new IOException("bad entry header");
+            // FLAG_COMPACT packs key/dataType/data into the same 8 bytes:
+            // the first uint16 is the key index, not a header size, and the
+            // flags' high byte is the Res_value dataType.
+            boolean compact = (entryFlags & FLAG_COMPACT) != 0;
+            int key = compact ? entrySize : (int) u32(data, entryStart + 4);
+            if ((!compact && entrySize < 8) || key < 0 || key >= keyNames.size()) {
+                throw new IOException("bad entry header: type=" + typeName
+                        + " id=" + typeId + " entry=" + entryIndex
+                        + " start=" + entryStart + " size=" + entrySize
+                        + " flags=0x" + Integer.toHexString(entryFlags)
+                        + " key=" + key + " keys=" + keyNames.size()
+                        + " typeFlags=0x" + Integer.toHexString(flags)
+                        + " entriesStart=" + entriesStart
+                        + " chunk=[" + start + "," + end + ")");
             }
             String entryName = keyNames.get(key);
             long packedId = ((long) (packageId & 0xFF) << 24)
                     | ((long) typeId << 16) | entryIndex;
             registerName(packedId, typeName, entryName);
+            if (compact) {
+                ConfValue value = new ConfValue(typeName, entryName,
+                        normalizeDensity(density), sdkVersion,
+                        (entryFlags >>> 8) & 0xFF, (int) u32(data, entryStart + 4));
+                byId.computeIfAbsent(packedId, k -> new ArrayList<>()).add(value);
+                byName.computeIfAbsent(typeName + "/" + entryName, k -> new ArrayList<>())
+                        .add(value);
+                continue;
+            }
             if ((entryFlags & FLAG_COMPLEX) != 0) {
                 readBag(data, entryStart, entrySize, end, typeName, entryName,
                         packedId, density, sdkVersion);

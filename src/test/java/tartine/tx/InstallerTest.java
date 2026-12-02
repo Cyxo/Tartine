@@ -1,15 +1,20 @@
 package tartine.tx;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
@@ -38,7 +43,7 @@ final class InstallerTest {
         DexSet dex = fixture();
         Path jar = temp.resolve("classes.jar");
         Installer.Result result = Installer.install("test.app", dex, jar,
-                getClass().getClassLoader(), InstallProgress.NONE);
+                getClass().getClassLoader(), 1, InstallProgress.NONE);
 
         assertTrue(result.written() > 0);
         assertEquals(result.classes(), result.written() + result.skipped());
@@ -84,20 +89,73 @@ final class InstallerTest {
     }
 
     @Test
+    void parallelInstallMatchesSequentialClassBytes() throws Exception {
+        DexSet dex = fixture();
+        Path oneJar = temp.resolve("sequential.jar");
+        Path fourJar = temp.resolve("parallel.jar");
+        Installer.Result one = Installer.install("test.app", dex, oneJar,
+                getClass().getClassLoader(), 1, InstallProgress.NONE);
+        Installer.Result four = Installer.install("test.app", dex, fourJar,
+                getClass().getClassLoader(), 4, InstallProgress.NONE);
+
+        assertEquals(one.written(), four.written());
+        assertEquals(one.skipped(), four.skipped());
+        Map<String, byte[]> oneClasses = readClasses(oneJar);
+        Map<String, byte[]> fourClasses = readClasses(fourJar);
+        assertEquals(oneClasses.keySet(), fourClasses.keySet());
+        for (Map.Entry<String, byte[]> entry : oneClasses.entrySet()) {
+            assertArrayEquals(entry.getValue(),
+                    fourClasses.get(entry.getKey()), entry.getKey());
+        }
+    }
+
+    @Test
+    void workerCountCapsAtProcessorsAndStaysPositive() {
+        assertEquals(4, Installer.workerCount(4, 8));
+        assertEquals(2, Installer.workerCount(4, 2));
+        assertEquals(3, Installer.workerCount(99, 3));
+        assertEquals(1, Installer.workerCount(1, 8));
+        assertEquals(1, Installer.workerCount(0, 8));
+        assertEquals(1, Installer.workerCount(-2, 8));
+    }
+
+    @Test
     void progressStartsUpdatesAndFinishesOnce() throws Exception {
         DexSet dex = fixture();
         Path jar = temp.resolve("progress.jar");
         RecordingProgress progress = new RecordingProgress();
         Installer.Result result = Installer.install("test.app", dex, jar,
-                getClass().getClassLoader(), progress);
+                getClass().getClassLoader(), 4, progress);
 
         assertEquals(result.classes(), progress.total);
         assertTrue(progress.started);
         assertTrue(progress.finished);
         assertTrue(progress.success);
         assertFalse(progress.updates.isEmpty());
+        for (int index = 1; index < progress.updates.size(); index++) {
+            assertTrue(progress.updates.get(index)
+                    >= progress.updates.get(index - 1));
+        }
         assertEquals(result.classes(),
                 progress.updates.get(progress.updates.size() - 1).intValue());
+    }
+
+    /** Class entry bytes, keyed by entry name, for archive comparison. */
+    private static Map<String, byte[]> readClasses(Path jar) throws Exception {
+        Map<String, byte[]> classes = new HashMap<>();
+        try (JarFile jarFile = new JarFile(jar.toFile())) {
+            Enumeration<JarEntry> entries = jarFile.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                if (!entry.getName().endsWith(".class")) {
+                    continue;
+                }
+                try (InputStream in = jarFile.getInputStream(entry)) {
+                    classes.put(entry.getName(), in.readAllBytes());
+                }
+            }
+        }
+        return classes;
     }
 
     /** A hand-built class named test/Hello, distinct from the dex fixture. */

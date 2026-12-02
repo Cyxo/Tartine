@@ -315,6 +315,7 @@ public final class FixtureDex {
                     demos.get("runtimeExecDemo"), demos.get("runtimeExitDemo"),
                     demos.get("runtimeHaltDemo"), demos.get("systemSetPropertyDemo"),
                     demos.get("forNameDenied"), demos.get("cpuDemo"), demos.get("propDemo"),
+                    demos.get("protectedSuperMethodDemo"),
                     demos.get("windowDemo"), demos.get("parentLinkDemo"),
                     demos.get("attachLinkDemo"), demos.get("parentIfDemo"), demos.get("idDemo"),
                     demos.get("viewHandlerDemo"), demos.get("detachedHandlerDemo"),
@@ -353,6 +354,7 @@ public final class FixtureDex {
                     demos.get("mixedBitsDemo"),
                     demos.get("netDemo"),
                     demos.get("mixedLoopFloatDemo"),
+                    demos.get("loopZeroKillDemo"),
                     demos.get("sysServiceDemo"), demos.get("a11yDemo"),
                     demos.get("a11yEnabledDemo"), demos.get("sortDemo"), demos.get("autofillDemo"),
                     demos.get("autofillCbDemo"), demos.get("importantDemo"),
@@ -1765,6 +1767,84 @@ public final class FixtureDex {
                 AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
                 Collections.emptySet(), Collections.emptySet(), weakClearImpl);
         demos.put("weakClear", weakClear);
+
+        // ProtectedBase/ProtectedSub: a protected superclass method reached
+        // through invoke-virtual on a base-typed receiver. JVMS 4.10.1.9
+        // wants the receiver assignable to the accessing class, so the
+        // translator must checkcast to ProtectedSub rather than to the
+        // ref's owner (Compose's AndroidComposeView calling the protected
+        // View.setMeasuredDimension on its View-typed this).
+        final BuilderMethod protectedBaseInit = trivialInit(builder, objectInit,
+                "Lother/ProtectedBase;", "Ljava/lang/Object;");
+        MutableMethodImplementation plusOneImpl = new MutableMethodImplementation(3);
+        plusOneImpl.addInstruction(new BuilderInstruction22b(Opcode.ADD_INT_LIT8, 0, 2, 1));
+        plusOneImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        BuilderMethod plusOne = builder.internMethod("Lother/ProtectedBase;", "plusOne",
+                Collections.singletonList(new ImmutableMethodParameter("I",
+                        Collections.emptySet(), "value")), "I",
+                AccessFlags.PROTECTED.getValue(),
+                Collections.emptySet(), Collections.emptySet(), plusOneImpl);
+        builder.internClassDef("Lother/ProtectedBase;", AccessFlags.PUBLIC.getValue(),
+                "Ljava/lang/Object;", Collections.<String>emptyList(),
+                "ProtectedBase.java", Collections.emptySet(),
+                Collections.<BuilderField>emptyList(),
+                Arrays.asList(protectedBaseInit, plusOne));
+
+        BuilderMethodReference protectedBaseInitRef = builder.internMethodReference(
+                new ImmutableMethodReference("Lother/ProtectedBase;", "<init>",
+                        Collections.<String>emptyList(), "V"));
+        MutableMethodImplementation protectedSubInitImpl =
+                new MutableMethodImplementation(1);
+        protectedSubInitImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_DIRECT,
+                1, 0, 0, 0, 0, 0, protectedBaseInitRef));
+        protectedSubInitImpl.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+        final BuilderMethod protectedSubInit = builder.internMethod("Ltest/ProtectedSub;", "<init>",
+                Collections.<ImmutableMethodParameter>emptyList(), "V",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.CONSTRUCTOR.getValue(),
+                Collections.emptySet(), Collections.emptySet(), protectedSubInitImpl);
+        MutableMethodImplementation callPlusImpl = new MutableMethodImplementation(3);
+        callPlusImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_VIRTUAL, 2,
+                1, 2, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Lother/ProtectedBase;", "plusOne",
+                        Collections.singletonList("I"), "I"))));
+        callPlusImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
+        callPlusImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        BuilderMethod callPlus = builder.internMethod("Ltest/ProtectedSub;", "callPlus",
+                Collections.singletonList(new ImmutableMethodParameter("I",
+                        Collections.emptySet(), "value")), "I",
+                AccessFlags.PUBLIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), callPlusImpl);
+        builder.internClassDef("Ltest/ProtectedSub;", AccessFlags.PUBLIC.getValue(),
+                "Lother/ProtectedBase;", Collections.<String>emptyList(),
+                "ProtectedSub.java", Collections.emptySet(),
+                Collections.<BuilderField>emptyList(),
+                Arrays.asList(protectedSubInit, callPlus));
+
+        // protectedSuperMethodDemo(): 41 + 1 through the protected super
+        // call; a receiver cast to ProtectedBase would fail verification.
+        MutableMethodImplementation protectedSuperImpl =
+                new MutableMethodImplementation(2);
+        protectedSuperImpl.addInstruction(new BuilderInstruction21c(Opcode.NEW_INSTANCE, 0,
+                builder.internTypeReference("Ltest/ProtectedSub;")));
+        protectedSuperImpl.addInstruction(
+                new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, 0));
+        protectedSuperImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_DIRECT, 1,
+                0, 0, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ltest/ProtectedSub;", "<init>",
+                        Collections.<String>emptyList(), "V"))));
+        protectedSuperImpl.addInstruction(new BuilderInstruction21s(Opcode.CONST_16, 1, 41));
+        protectedSuperImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_VIRTUAL, 2,
+                0, 1, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ltest/ProtectedSub;", "callPlus",
+                        Collections.singletonList("I"), "I"))));
+        protectedSuperImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
+        protectedSuperImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        BuilderMethod protectedSuperMethodDemo = builder.internMethod(HELLO,
+                "protectedSuperMethodDemo",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), protectedSuperImpl);
+        demos.put("protectedSuperMethodDemo", protectedSuperMethodDemo);
         return demos;
     }
 
@@ -4031,6 +4111,45 @@ public final class FixtureDex {
                 AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
                 Collections.emptySet(), Collections.emptySet(), mixedLoopFloatImpl);
         demos.put("mixedLoopFloatDemo", mixedLoopFloatDemo);
+
+        // loopZeroKillDemo(): the qun.<clinit> shape. A forward branch into
+        // a loop header carries the pre-loop const/4 #0 for the loop
+        // accumulator, and the instruction right before the header is a
+        // dead end (return), so the header's only known pred is that
+        // forward edge. The accumulator is a mixed slot (the dead arm also
+        // stores a String into it), matching qun's boxed register: an
+        // INT-only slot never consults the zero fact on a numeric load, so
+        // it would not reproduce the bug. The body increments the
+        // accumulator; if the join merge resurrects the entry-edge zero
+        // fact after the loop-header kill, the mixed load folds to
+        // iconst_0 and the accumulator returns 1 instead of 3. The separate
+        // countdown register keeps the loop finite under the bug so the
+        // regression fails fast.
+        MutableMethodImplementation loopZeroKillImpl =
+                new MutableMethodImplementation(3);
+        loopZeroKillImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 0));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 1, 0));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 2, 3));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 0,
+                builder.internStringReference("x")));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction22b(Opcode.ADD_INT_LIT8, 0, 0, 1));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction22b(Opcode.ADD_INT_LIT8, 2, 2, -1));
+        loopZeroKillImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        Label loopZeroKillHead = loopZeroKillImpl.newLabelForIndex(5);
+        Label loopZeroKillEnd = loopZeroKillImpl.newLabelForIndex(7);
+        loopZeroKillImpl.addInstruction(3, new BuilderInstruction21t(Opcode.IF_EQZ, 1,
+                loopZeroKillHead));
+        loopZeroKillImpl.addInstruction(8, new BuilderInstruction21t(Opcode.IF_EQZ, 2,
+                loopZeroKillEnd));
+        loopZeroKillImpl.addInstruction(9, new BuilderInstruction10t(Opcode.GOTO,
+                loopZeroKillHead));
+        BuilderMethod loopZeroKillDemo = builder.internMethod(HELLO,
+                "loopZeroKillDemo",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), loopZeroKillImpl);
+        demos.put("loopZeroKillDemo", loopZeroKillDemo);
 
         // runtimeDemo(): Runtime.getRuntime().maxMemory() is positive.
         MutableMethodImplementation runtimeImpl = new MutableMethodImplementation(1);

@@ -354,6 +354,9 @@ public final class TxTranslator implements Opcodes {
                 } else if (x instanceof TxTranslator.TxGap) {
                     msg = x.getMessage();
                 } else {
+                    if (Boolean.getBoolean("tartine.tx.trace")) {
+                        x.printStackTrace();
+                    }
                     msg = "writer crash: " + x;
                 }
             }
@@ -415,7 +418,9 @@ public final class TxTranslator implements Opcodes {
 
         FrameWriter(Function<String, DexClass> dexLookup,
                 ClassLoader hostLoader) {
-            super(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+            super(Boolean.getBoolean("tartine.tx.maxs")
+                    ? ClassWriter.COMPUTE_MAXS
+                    : ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
             this.dexLookup = dexLookup;
             this.hostLoader = hostLoader;
         }

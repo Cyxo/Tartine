@@ -5,8 +5,10 @@ package tartine.tx;
  *
  * <p>The installer reports the class total up front, then a monotonically
  * increasing completed count, and always ends with exactly one
- * {@link #finish} call. Implementations are free to throttle updates;
- * {@link #NONE} is the headless/test default.
+ * {@link #finish} call. Parallel installs may report from a worker thread,
+ * but calls for one install are serialized; {@link #start} and
+ * {@link #finish} run on the caller thread. Implementations are free to
+ * throttle updates; {@link #NONE} is the headless/test default.
  */
 public interface InstallProgress {
 

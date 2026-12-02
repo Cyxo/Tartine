@@ -47,6 +47,10 @@ import tartine.runtime.Vfs;
  *       true): show install progress (a console bar for {@code run}, a
  *       dialog for {@code gui}). The CLI {@code --no-progress} wins when
  *       present; non-interactive console runs disable the bar too.</li>
+ *   <li>{@code install.threads} = positive integer (default 4): requested
+ *       installation translation workers. The installer also caps the
+ *       effective count at the available processors and the app's class
+ *       count.</li>
  *   <li>{@code log.level} = runtime logger level ({@code TRACE}, {@code
  *       DEBUG}, {@code INFO}, {@code WARN}, {@code ERROR}; default
  *       {@code INFO}). The CLI {@code --log-level}/{@code -l} wins when
@@ -96,6 +100,8 @@ public final class HostConfig {
     private static boolean debugFrames;
     /** Install progress UI; {@link #apply} rewrites it from config. */
     private static boolean installProgress = true;
+    /** Installation worker count; {@link #apply} rewrites it from config. */
+    private static int installThreads = 4;
     /** Logger level name ({@code log.level}), derived ({@link #configureLogging}). */
     private static String logLevel = "INFO";
 
@@ -133,6 +139,14 @@ public final class HostConfig {
         return installProgress;
     }
 
+    /**
+     * Requested installation translation workers ({@code install.threads},
+     * default 4). The installer caps this at the available processors.
+     */
+    public static int installThreads() {
+        return installThreads;
+    }
+
     /** Test seam: restores the default 60 Hz period. */
     static void resetFrameRate() {
         framePeriodNanos = periodNanos(DEFAULT_REFRESH_HZ);
@@ -146,6 +160,11 @@ public final class HostConfig {
     /** Test seam: restores the default install progress setting (on). */
     static void resetInstallProgress() {
         installProgress = true;
+    }
+
+    /** Test seam: restores the default installation worker count (four). */
+    static void resetInstallThreads() {
+        installThreads = 4;
     }
 
     /** Test seam: restores the default log level name. */
@@ -283,6 +302,8 @@ public final class HostConfig {
                 if (enabled != null) {
                     installProgress = enabled;
                 }
+            } else if (name.equals("install.threads")) {
+                applyInstallThreads(value);
             } else if (name.equals("font.families")) {
                 List<String> families = parseFamilies(value);
                 if (families.isEmpty()) {
@@ -414,6 +435,22 @@ public final class HostConfig {
             readOnly = Boolean.TRUE;
         }
         Vfs.configure(new Vfs.Sdcard(mount, readOnly));
+    }
+
+    /** Installation worker count: a positive integer, else warn and skip. */
+    private static void applyInstallThreads(String raw) {
+        int threads = -1;
+        try {
+            threads = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException ignored) {
+            // Reported by the range check below.
+        }
+        if (threads < 1) {
+            log.warning("Tartine: config ignored: install.threads=" + raw
+                    + " (need a positive integer)");
+            return;
+        }
+        installThreads = threads;
     }
 
     /** The boolean literal the caller handed us, for warning text. */

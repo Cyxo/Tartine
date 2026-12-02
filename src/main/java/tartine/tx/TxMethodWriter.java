@@ -51,6 +51,14 @@ final class TxMethodWriter implements Opcodes {
 
     private final Map<Integer, Label> labels = new HashMap<>();
     private final Set<Integer> labelsVisited = new HashSet<>();
+    /**
+     * Out-of-line catch trampolines for handlers whose body does not start
+     * with {@code move-exception}: the JVM handler frame carries the thrown
+     * exception on the operand stack, while the DEX body ignores it. A
+     * trampoline pops it and jumps to the shared body label, so a handler
+     * offset that is also a normal branch target keeps one empty-stack frame.
+     */
+    private final Map<Integer, Label> handlerTrampolines = new HashMap<>();
     /** Catch handler entry offsets: at these labels register state comes from
      * the throw point, not linear emission. {@code regZero} is sticky
      * (a {@code const #0} earlier on the linear path can mark a register
@@ -242,6 +250,7 @@ final class TxMethodWriter implements Opcodes {
         Arrays.fill(uninitGroup, 0);
         labels.clear();
         labelsVisited.clear();
+        handlerTrampolines.clear();
         joinPreds.clear();
         pendingResult = null;
         pendingArray = null;
@@ -322,6 +331,7 @@ final class TxMethodWriter implements Opcodes {
         }
         // Boundary labels past the last instruction (exclusive try ends).
         flushLabels();
+        emitHandlerTrampolines();
         mv.visitMaxs(0, slots());
         mv.visitEnd();
     }
@@ -488,17 +498,6 @@ final class TxMethodWriter implements Opcodes {
     private void visitLabel(int off, int insnIndex) {
         labelsVisited.add(off);
         mv.visitLabel(labels.get(off));
-        if (loopWritten != null) {
-            Set<Integer> regs = loopWritten.get(off);
-            if (regs != null) {
-                // The backward edge re-enters the header with fresh values
-                // for these registers; the entry-edge zero-fact is stale for
-                // them no matter what the (known) preds say.
-                for (int r : regs) {
-                    regZero[r] = false;
-                }
-            }
-        }
         if (catchHandlerOffsets.contains(off)) {
             // Catch entry state comes from the throw point: regZero is sticky
             // (a const #0 earlier on the linear path can mark a register zero
@@ -509,6 +508,7 @@ final class TxMethodWriter implements Opcodes {
         }
         List<JoinPred> preds = joinPreds.get(off);
         if (preds == null || preds.isEmpty()) {
+            clearLoopZeros(off);
             return;
         }
         // The fall-in pred is the live state at the visit — unless the
@@ -649,6 +649,31 @@ final class TxMethodWriter implements Opcodes {
             }
             regArray[r] = array;
         }
+        clearLoopZeros(off);
+    }
+
+    /**
+     * Kills the entry-edge zero fact for every register a loop body writes.
+     * Applied <em>after</em> the join merge: a forward branch into the
+     * header (e.g. a prior loop's exit) can carry the pre-loop
+     * {@code const/4 #0}, and letting that pred re-establish the zero fact
+     * would fold the header's loop-variable load to {@code iconst_0} on
+     * every iteration (the qun {@code <clinit>} loop spun forever comparing
+     * literal 0 against its bound). The backward edge re-enters with
+     * body-written values, so the entry-edge constant is stale no matter
+     * what the known preds say.
+     */
+    private void clearLoopZeros(int off) {
+        if (loopWritten == null) {
+            return;
+        }
+        Set<Integer> regs = loopWritten.get(off);
+        if (regs == null) {
+            return;
+        }
+        for (int r : regs) {
+            regZero[r] = false;
+        }
     }
 
     private void flushLabels() {
@@ -665,9 +690,36 @@ final class TxMethodWriter implements Opcodes {
             Label end = labelAt(t.end);
             for (DexMethod.Handler h : t.handlers) {
                 catchHandlerOffsets.add(h.address);
-                mv.visitTryCatchBlock(start, end, labelAt(h.address),
+                // The body label is shared with normal branches. When the
+                // body ignores the exception, target a trampoline that pops
+                // it; a move-exception body consumes the stack value itself.
+                Label body = labelAt(h.address);
+                Label target = startsWithMoveException(h.address)
+                        ? body
+                        : handlerTrampolines.computeIfAbsent(h.address,
+                                x -> new Label());
+                mv.visitTryCatchBlock(start, end, target,
                         h.type == null ? null : TxDescriptors.internal(h.type));
             }
+        }
+    }
+
+    /** Whether the first instruction at a handler offset is move-exception. */
+    private boolean startsWithMoveException(int off) {
+        for (Insn in : insns) {
+            if (in.codeOffset == off) {
+                return in.opcode.equals("move-exception");
+            }
+        }
+        return false;
+    }
+
+    /** Emits the POP+GOTO trampolines after the method body. */
+    private void emitHandlerTrampolines() {
+        for (Map.Entry<Integer, Label> entry : handlerTrampolines.entrySet()) {
+            mv.visitLabel(entry.getValue());
+            mv.visitInsn(POP);
+            mv.visitJumpInsn(GOTO, labelAt(entry.getKey()));
         }
     }
 
@@ -2645,7 +2697,14 @@ final class TxMethodWriter implements Opcodes {
                 // narrow type (an array receiver for Object.clone()), and an
                 // idempotent-but-typed Object cast erases exactly that.
                 if (!owner.equals("Ljava/lang/Object;")) {
-                    mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(owner));
+                    // A protected superclass method narrows to the accessing
+                    // class instead (JVMS 4.10.1.9), exactly like a
+                    // protected field: Compose's AndroidComposeView calls
+                    // View.setMeasuredDimension on a View-typed this.
+                    String receiver = opcode == INVOKEVIRTUAL
+                            && resolver.protectedSuperMethod(method.owner, ref)
+                            ? method.owner : owner;
+                    mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(receiver));
                 }
             } else if (opcode == INVOKESPECIAL && name.equals("<init>")) {
                 if (!regUninit[recv]) {
@@ -3032,13 +3091,14 @@ final class TxMethodWriter implements Opcodes {
         String desc = ftype;
         String declaring = resolver.fieldDeclaring(ref);
         String internal = TxDescriptors.internal(declaring);
-        // The receiver cast follows the REF's owner, not the resolved
-        // declaring class: protected-field verification (JVMS §4.10.1.9)
-        // wants the receiver assignable to the current class when resolving
-        // up into a host ancestor (kotlin.jvm.internal.CallableReference's
-        // protected receiver; casting to the ancestor would reject the
-        // verifier's own subclass check), and the guest-chain shadow fix
-        // only changed WHERE the value lives, not who may read it.
+        // The receiver cast normally follows the REF's owner so the verifier
+        // sees the type the DEX access was checked against. A protected
+        // superclass field is the exception: JVMS §4.10.1.9 additionally
+        // requires the receiver to be assignable to the accessing class, so
+        // cast to the current class (Kotlin lambdas reading
+        // CallableReference.receiver from a generated subclass).
+        String receiver = resolver.protectedSuperField(method.owner, ref)
+                ? method.owner : owner;
         if (isStatic) {
             mv.visitFieldInsn(GETSTATIC, internal, name, desc);
         } else {
@@ -3053,7 +3113,7 @@ final class TxMethodWriter implements Opcodes {
             // (ReportFullyDrawnExecutorImpl.<init> touches its own field
             // before super()).
             if (!regUninit[objReg]) {
-                mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(owner));
+                mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(receiver));
             }
             mv.visitFieldInsn(GETFIELD, internal, name, desc);
         }
@@ -3080,7 +3140,10 @@ final class TxMethodWriter implements Opcodes {
         String internal = TxDescriptors.internal(declaring);
         // Same receiver-cast rule as getfield: cast to the ref's owner
         // (protected access), walk only the FIELD instruction to the
-        // declaring class (shadow fields).
+        // declaring class (shadow fields). A protected superclass field
+        // casts to the current class instead (JVMS §4.10.1.9).
+        String receiver = resolver.protectedSuperField(method.owner, ref)
+                ? method.owner : owner;
         if (isStatic) {
             load(valueReg, k == OBJ || k == INT || k == FLOAT || k == LONG || k == DOUBLE
                     ? valueKindFor(ftype) : k);
@@ -3097,7 +3160,7 @@ final class TxMethodWriter implements Opcodes {
             // Uninitialized this must skip it too (checkcast rejects
             // uninitializedThis).
             if (!regUninit[objReg]) {
-                mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(owner));
+                mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(receiver));
             }
             load(valueReg, valueKindFor(ftype));
             if (refField) {

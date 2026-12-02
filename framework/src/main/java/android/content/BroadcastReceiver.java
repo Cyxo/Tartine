@@ -3,135 +3,182 @@ package android.content;
 import android.os.Bundle;
 import android.os.IBinder;
 
-    public class BroadcastReceiver {
+/**
+ * Broadcast receiver with the AOSP pending-result state. Tartine delivers no
+ * system broadcasts, but apps construct receivers (usually anonymous
+ * subclasses) to register them, so construction and the local result state
+ * must behave exactly like the platform.
+ */
+public class BroadcastReceiver {
+
+    private PendingResult mPendingResult;
+    private boolean mDebugUnregister;
+    private boolean mOrderedHint;
+    private boolean mInitialStickyBroadcast;
 
     public BroadcastReceiver() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;-><init>()V");
     }
 
     public final void abortBroadcast() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->abortBroadcast()V");
+        if (mPendingResult != null) {
+            mPendingResult.mAbortBroadcast = true;
+        }
     }
 
     public final void clearAbortBroadcast() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->clearAbortBroadcast()V");
+        if (mPendingResult != null) {
+            mPendingResult.mAbortBroadcast = false;
+        }
     }
 
     public final boolean getAbortBroadcast() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getAbortBroadcast()Z");
+        return mPendingResult != null && mPendingResult.mAbortBroadcast;
     }
 
     public final boolean getDebugUnregister() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getDebugUnregister()Z");
+        return mDebugUnregister;
     }
 
     public final int getResultCode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getResultCode()I");
+        return mPendingResult != null ? mPendingResult.mResultCode : 0;
     }
 
     public final String getResultData() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getResultData()Ljava/lang/String;");
+        return mPendingResult != null ? mPendingResult.mResultData : null;
     }
 
-    public final Bundle getResultExtras(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getResultExtras(Z)Landroid/os/Bundle;");
+    public final Bundle getResultExtras(boolean makeMap) {
+        if (mPendingResult == null) {
+            return null;
+        }
+        if (mPendingResult.mResultExtras == null && makeMap) {
+            mPendingResult.mResultExtras = new Bundle();
+        }
+        return mPendingResult.mResultExtras;
     }
 
     public String getSentFromPackage() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getSentFromPackage()Ljava/lang/String;");
+        return mPendingResult != null ? mPendingResult.mSentFromPackage : null;
     }
 
     public int getSentFromUid() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->getSentFromUid()I");
+        return mPendingResult != null ? mPendingResult.mSentFromUid : 0;
     }
 
     public final BroadcastReceiver.PendingResult goAsync() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->goAsync()Landroid/content/BroadcastReceiver$PendingResult;");
+        PendingResult res = mPendingResult;
+        mPendingResult = null;
+        return res;
     }
 
     public final boolean isInitialStickyBroadcast() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->isInitialStickyBroadcast()Z");
+        return mInitialStickyBroadcast;
     }
 
     public final boolean isOrderedBroadcast() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->isOrderedBroadcast()Z");
+        return mOrderedHint
+                || (mPendingResult != null && mPendingResult.mOrderedHint);
     }
 
     public void onReceive(Context arg0, Intent arg1) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->onReceive(Landroid/content/Context;Landroid/content/Intent;)V");
     }
 
+    /** No ActivityManager service exists on the host, so no service is bound. */
     public IBinder peekService(Context arg0, Intent arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->peekService(Landroid/content/Context;Landroid/content/Intent;)Landroid/os/IBinder;");
+        return null;
     }
 
     public final void setDebugUnregister(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->setDebugUnregister(Z)V");
+        mDebugUnregister = arg0;
     }
 
     public final void setOrderedHint(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->setOrderedHint(Z)V");
+        mOrderedHint = arg0;
     }
 
     public final void setResult(int arg0, String arg1, Bundle arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->setResult(ILjava/lang/String;Landroid/os/Bundle;)V");
+        if (mPendingResult != null) {
+            mPendingResult.mResultCode = arg0;
+            mPendingResult.mResultData = arg1;
+            mPendingResult.mResultExtras = arg2;
+        }
     }
 
     public final void setResultCode(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->setResultCode(I)V");
+        if (mPendingResult != null) {
+            mPendingResult.mResultCode = arg0;
+        }
     }
 
     public final void setResultData(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->setResultData(Ljava/lang/String;)V");
+        if (mPendingResult != null) {
+            mPendingResult.mResultData = arg0;
+        }
     }
 
     public final void setResultExtras(Bundle arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver;->setResultExtras(Landroid/os/Bundle;)V");
+        if (mPendingResult != null) {
+            mPendingResult.mResultExtras = arg0;
+        }
     }
-        public static class PendingResult {
+
+    /** Mutable ordered-broadcast result, shared with the receiver. */
+    public static class PendingResult {
+        int mResultCode;
+        String mResultData;
+        Bundle mResultExtras;
+        boolean mAbortBroadcast;
+        boolean mOrderedHint;
+        String mSentFromPackage;
+        int mSentFromUid;
 
         public final void abortBroadcast() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->abortBroadcast()V");
+            mAbortBroadcast = true;
         }
 
         public final void clearAbortBroadcast() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->clearAbortBroadcast()V");
+            mAbortBroadcast = false;
         }
 
         public final void finish() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->finish()V");
         }
 
         public final boolean getAbortBroadcast() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->getAbortBroadcast()Z");
+            return mAbortBroadcast;
         }
 
         public final int getResultCode() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->getResultCode()I");
+            return mResultCode;
         }
 
         public final String getResultData() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->getResultData()Ljava/lang/String;");
+            return mResultData;
         }
 
-        public final Bundle getResultExtras(boolean arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->getResultExtras(Z)Landroid/os/Bundle;");
+        public final Bundle getResultExtras(boolean makeMap) {
+            if (mResultExtras == null && makeMap) {
+                mResultExtras = new Bundle();
+            }
+            return mResultExtras;
         }
 
         public final void setResult(int arg0, String arg1, Bundle arg2) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->setResult(ILjava/lang/String;Landroid/os/Bundle;)V");
+            mResultCode = arg0;
+            mResultData = arg1;
+            mResultExtras = arg2;
         }
 
         public final void setResultCode(int arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->setResultCode(I)V");
+            mResultCode = arg0;
         }
 
         public final void setResultData(String arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->setResultData(Ljava/lang/String;)V");
+            mResultData = arg0;
         }
 
         public final void setResultExtras(Bundle arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/BroadcastReceiver$PendingResult;->setResultExtras(Landroid/os/Bundle;)V");
-        }
+            mResultExtras = arg0;
         }
     }
+}

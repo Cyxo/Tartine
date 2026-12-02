@@ -219,6 +219,14 @@ final class TranslatedVmTest {
         // demand must read the null entry value as 0.0f (ViewUtils.
         // getParentAbsoluteElevation).
         assertEquals(3.0f, (float) (Float) call("mixedLoopFloatDemo"));
+        // A forward branch into a loop header carries the pre-loop const/4
+        // #0 of the accumulator; the header merge must not resurrect that
+        // zero fact after the loop-body store kill (qun.<clinit>).
+        assertEquals(3, (int) (Integer) call("loopZeroKillDemo"));
+        // A protected superclass method invoked on a base-typed receiver:
+        // the receiver cast must narrow to the accessing class, not to the
+        // ref's owner (Compose's View.setMeasuredDimension on this).
+        assertEquals(42, (int) (Integer) call("protectedSuperMethodDemo"));
         assertEquals(7, (int) (Integer) call("zeroCheckDemo"));
         assertEquals(7, (int) (Integer) call("nullCheckDemo"));
         // A loop-carried {int,ref} register read by if-eqz with a stale

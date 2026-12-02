@@ -391,7 +391,8 @@ import java.util.function.IntConsumer;
     }
 
     public SharedPreferences getSharedPreferences(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;");
+        return mBase == null ? super.getSharedPreferences(arg0, arg1)
+                : mBase.getSharedPreferences(arg0, arg1);
     }
 
     public Object getSystemService(String arg0) {

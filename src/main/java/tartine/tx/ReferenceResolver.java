@@ -3,6 +3,7 @@ package tartine.tx;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +42,9 @@ public final class ReferenceResolver {
     private final Map<String, Boolean> interfaceMemo = new HashMap<>();
     private final Map<String, Optional<Class<?>>> hostMemo = new HashMap<>();
     private final Map<String, Optional<String>> fieldOwnerMemo = new HashMap<>();
+    private final Map<String, Boolean> protectedFieldMemo = new HashMap<>();
+    private final Map<String, Boolean> protectedMethodMemo = new HashMap<>();
+    private final Map<String, Boolean> subtypeMemo = new HashMap<>();
     private final Map<String, Boolean> methodMemo = new HashMap<>();
     private final Map<String, Boolean> typeMemo = new HashMap<>();
 
@@ -98,6 +102,136 @@ public final class ReferenceResolver {
     /** Whether a field reference resolves (declared or synthesized). */
     public boolean hasField(Insn.FieldRef ref) {
         return findFieldOwner(ref) != null;
+    }
+
+    /**
+     * Whether reading/writing this field from {@code current} needs the
+     * receiver narrowed to the accessing class. JVMS 4.10.1.9 rejects a
+     * protected superclass field whose receiver is typed as the declaring
+     * ancestor, even though DEX accepts it; Kotlin lambdas reading
+     * {@code CallableReference.receiver} are the common shape.
+     */
+    public boolean protectedSuperField(String current, Insn.FieldRef ref) {
+        String key = current + '|' + ref.text();
+        Boolean cached = protectedFieldMemo.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        String declaring = fieldDeclaring(ref);
+        boolean result = !declaring.equals(current)
+                && isSubtype(current, declaring)
+                && declaresProtectedField(ref, declaring);
+        protectedFieldMemo.put(key, result);
+        return result;
+    }
+
+    /**
+     * Whether an invokevirtual from {@code current} needs its receiver
+     * narrowed to the accessing class, the method twin of
+     * {@link #protectedSuperField}. JVMS 4.10.1.9 rejects a protected
+     * superclass method whose receiver is typed as the declaring ancestor:
+     * Compose's AndroidComposeView calls the protected
+     * {@code View.setMeasuredDimension(II)} on {@code this}, which DEX
+     * spells as an invoke-virtual on a View-typed register.
+     */
+    public boolean protectedSuperMethod(String current, Insn.MethodRef ref) {
+        String key = current + '|' + ref.text();
+        Boolean cached = protectedMethodMemo.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        boolean result = false;
+        // Cheap gate first: only a receiver typed as one of the accessing
+        // class's own ancestors can hit the protected-receiver rule, so the
+        // declaring-class walk never runs for unrelated owners.
+        if (!ref.owner().equals(current) && isSubtype(current, ref.owner())) {
+            String declaring = findMethodOwner(ref.owner(), ref, new HashSet<>());
+            result = declaring != null && !declaring.equals(current)
+                    && isSubtype(current, declaring)
+                    && declaresProtectedMethod(ref, declaring);
+        }
+        protectedMethodMemo.put(key, result);
+        return result;
+    }
+
+    /** Method modifiers for the class that declares {@code ref}. */
+    private boolean declaresProtectedMethod(Insn.MethodRef ref,
+            String declaring) {
+        DexClass guest = guestClass(declaring);
+        if (guest != null) {
+            for (DexMethod method : guest.methods) {
+                if (method.name.equals(ref.name())
+                        && method.parameterTypes.equals(ref.parameterTypes())
+                        && method.returnType.equals(ref.returnType())) {
+                    return (method.accessFlags & TxTranslator.ACC_PROTECTED) != 0;
+                }
+            }
+            return false;
+        }
+        Class<?> host = hostClass(declaring);
+        if (host != null) {
+            for (Method method : host.getDeclaredMethods()) {
+                if (method.getName().equals(ref.name())
+                        && Type.getMethodDescriptor(method)
+                                .equals(ref.descriptor())) {
+                    return Modifier.isProtected(method.getModifiers());
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Field modifiers for the class that declares {@code ref}. */
+    private boolean declaresProtectedField(Insn.FieldRef ref, String declaring) {
+        DexClass guest = guestClass(declaring);
+        if (guest != null) {
+            for (DexClass.DexField field : guest.fields) {
+                if (field.name.equals(ref.name())
+                        && field.type.equals(ref.type())) {
+                    return (field.accessFlags
+                            & TxTranslator.ACC_PROTECTED) != 0;
+                }
+            }
+            return false;
+        }
+        Class<?> host = hostClass(declaring);
+        if (host != null) {
+            for (Field field : host.getDeclaredFields()) {
+                if (field.getName().equals(ref.name())
+                        && Type.getDescriptor(field.getType())
+                                .equals(ref.type())) {
+                    return Modifier.isProtected(field.getModifiers());
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code type} is {@code ancestor} or extends it (guest or host). */
+    private boolean isSubtype(String type, String ancestor) {
+        String key = type + '<' + ancestor;
+        Boolean cached = subtypeMemo.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        boolean result = false;
+        Set<String> seen = new HashSet<>();
+        for (String t = type; t != null && !t.isEmpty() && seen.add(t); ) {
+            if (t.equals(ancestor)) {
+                result = true;
+                break;
+            }
+            DexClass guest = guestClass(t);
+            if (guest != null) {
+                t = guest.superclass;
+            } else {
+                Class<?> host = hostClass(t);
+                Class<?> sup = host == null ? null : host.getSuperclass();
+                t = sup == null ? null : Type.getDescriptor(sup);
+            }
+        }
+        subtypeMemo.put(key, result);
+        return result;
     }
 
     /** Whether a method reference resolves in the guest/host hierarchy. */
@@ -310,8 +444,14 @@ public final class ReferenceResolver {
     }
 
     private boolean hasMethodIn(String type, Insn.MethodRef ref, Set<String> seen) {
+        return findMethodOwner(type, ref, seen) != null;
+    }
+
+    /** Class that declares {@code ref}, walking guest then host supertypes. */
+    private String findMethodOwner(String type, Insn.MethodRef ref,
+            Set<String> seen) {
         if (type == null || type.isEmpty() || !seen.add(type)) {
-            return false;
+            return null;
         }
         DexClass guest = guestClass(type);
         if (guest != null) {
@@ -319,50 +459,56 @@ public final class ReferenceResolver {
                 if (method.name.equals(ref.name())
                         && method.parameterTypes.equals(ref.parameterTypes())
                         && method.returnType.equals(ref.returnType())) {
-                    return true;
+                    return type;
                 }
             }
-            if (hasMethodIn(guest.superclass, ref, seen)) {
-                return true;
+            String found = findMethodOwner(guest.superclass, ref, seen);
+            if (found != null) {
+                return found;
             }
             for (String itf : guest.interfaces) {
-                if (hasMethodIn(itf, ref, seen)) {
-                    return true;
+                found = findMethodOwner(itf, ref, seen);
+                if (found != null) {
+                    return found;
                 }
             }
-            return false;
+            return null;
         }
         Class<?> host = hostClass(type);
         if (host == null) {
-            return false;
+            return null;
         }
         if (signaturePolymorphic(host, ref)) {
-            return true;
+            return type;
         }
         if (ref.name().equals("<init>")) {
             for (Constructor<?> ctor : host.getDeclaredConstructors()) {
                 if (Type.getConstructorDescriptor(ctor).equals(ref.descriptor())) {
-                    return true;
+                    return type;
                 }
             }
         } else {
             for (Method method : host.getDeclaredMethods()) {
                 if (method.getName().equals(ref.name())
                         && Type.getMethodDescriptor(method).equals(ref.descriptor())) {
-                    return true;
+                    return type;
                 }
             }
         }
-        if (host.getSuperclass() != null
-                && hasMethodIn(descriptorOf(host.getSuperclass()), ref, seen)) {
-            return true;
-        }
-        for (Class<?> itf : host.getInterfaces()) {
-            if (hasMethodIn(descriptorOf(itf), ref, seen)) {
-                return true;
+        if (host.getSuperclass() != null) {
+            String found = findMethodOwner(descriptorOf(host.getSuperclass()),
+                    ref, seen);
+            if (found != null) {
+                return found;
             }
         }
-        return false;
+        for (Class<?> itf : host.getInterfaces()) {
+            String found = findMethodOwner(descriptorOf(itf), ref, seen);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /**

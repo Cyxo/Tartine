@@ -204,6 +204,29 @@ public final class GuestReflect {
     }
 
     /**
+     * Enclosing-class query. Translated classes carry no
+     * {@code EnclosingMethod} attribute, so guest classes answer null exactly
+     * as a top-level class does; Kotlin reflection only needs the absence to
+     * be an answer, not a denial.
+     */
+    public static Class<?> getEnclosingClass(Class<?> type) {
+        requireLookupClass(type, "Class.getEnclosingClass");
+        return type.getEnclosingClass();
+    }
+
+    /** Enclosing-constructor query; see {@link #getEnclosingClass}. */
+    public static Constructor<?> getEnclosingConstructor(Class<?> type) {
+        requireLookupClass(type, "Class.getEnclosingConstructor");
+        return type.getEnclosingConstructor();
+    }
+
+    /** Enclosing-method query; see {@link #getEnclosingClass}. */
+    public static Method getEnclosingMethod(Class<?> type) {
+        requireLookupClass(type, "Class.getEnclosingMethod");
+        return type.getEnclosingMethod();
+    }
+
+    /**
      * Guest classloader query. The host loader is wrapped in
      * {@link GuestClassLoader} so the value is assignable where translated
      * signatures expect a {@code ClassLoader}, but resource and parent

@@ -128,7 +128,21 @@ public final class TranslatedLoader extends ClassLoader implements AutoCloseable
                     loaded = loadArray(name);
                 } else {
                     String desc = "L" + name.replace('.', '/') + ";";
-                    if (byType.containsKey(desc)) {
+                    if (byType.containsKey(desc)
+                            && SandboxPolicy.isReservedGuestName(name)) {
+                        // A dex class squatting on a platform name never
+                        // shadows the boot classpath: ART resolves the
+                        // framework/JDK class, so answer that when the host
+                        // provides it (apps bundle android.window.* stubs).
+                        // Only deny when no such host class exists.
+                        try {
+                            loaded = loadHost(name);
+                        } catch (ClassNotFoundException e) {
+                            throw new ClassNotFoundException(
+                                    "Tartine: sandbox denied: guest-defined "
+                                    + name + " is not available", e);
+                        }
+                    } else if (byType.containsKey(desc)) {
                         loaded = findClass(name);
                     } else {
                         loaded = loadHost(name);

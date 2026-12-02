@@ -44,6 +44,15 @@ per use, so installation never makes a run less capable than before. The JAR
 is written to a temp file in the target directory and moved into place only
 after the sweep completes; strict gap mode is forced off and restored.
 
+**Parallel sweep.** `install.threads` requests translation workers (default
+4), capped at the available processors and the app's class count; 1 selects
+the sequential path. Each worker owns a `ReferenceResolver` because its memo
+tables are unsynchronized. Workers only fill per-class result slots: the
+caller writes the JAR in the original dex order, and one synchronized
+reporter keeps progress updates ordered. The archive's class entries are
+therefore independent of scheduling, and worker threads are daemons closed
+with the install.
+
 **Loader — `TranslatedLoader` fast path.** The loader accepts an optional
 validated JAR. `findClass` reads the cached bytes first and falls back to lazy
 DEX translation when the entry is missing or unreadable. The loader is
@@ -69,6 +78,10 @@ no terminal is attached, so scripted runs stay clean without extra flags.
 - A first run installs and shows progress; later runs do no per-class
   translation for installed classes. The APK SHA-256 and DEX parse still
   happen every run, and a large app's sweep is still noticeable on first use.
+- On the committed Compose fixture (12-processor Windows host, 2026-12-01),
+  four workers reduced translation from 39.2s to 18.5s and the whole run
+  from 55.7s to 31.5s, with identical class-entry CRCs. Startup, DEX
+  parsing, signature verification and JAR I/O remain sequential.
 - Skipped classes are usually classes that reference host types the APK does
   not bundle (for example a shrunken Kotlin stdlib). Lazy loading refuses them
   with the same sandbox metadata check, so the cached run behaves identically.

@@ -33,6 +33,7 @@ import tartine.apk.Abi;
 import tartine.apk.ApkReader;
 import tartine.apk.ApkSignature;
 import tartine.apk.AppIcon;
+import tartine.apk.AppName;
 import tartine.apk.BinaryXml;
 import tartine.apk.ResourceHostAdapter;
 import tartine.apk.ResourceTable;
@@ -42,6 +43,7 @@ import tartine.dex.DexClass;
 import tartine.dex.DexDump;
 import tartine.dex.DexSet;
 import tartine.fw.ActivityTaskManager;
+import tartine.fw.AppFiles;
 import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
 import tartine.fw.InstallationManager;
@@ -548,7 +550,8 @@ public final class Main {
                     + translator + ")");
             Path jar = InstallationManager.jar(packageName);
             Installer.Result result = Installer.install(packageName, dexes,
-                    jar, Main.class.getClassLoader(), progress);
+                    jar, Main.class.getClassLoader(),
+                    HostConfig.installThreads(), progress);
             InstallationManager.save(packageName, hash, translator,
                     signature.signerSha256(), result.written(),
                     result.skipped());
@@ -736,6 +739,10 @@ public final class Main {
                     ApplicationInfo.FLAG_ALLOW_BACKUP);
         }
         PackageConfig.install(packageName, targetSdk, flags);
+        // The guest /data/data/<pkg> mount (Vfs), published to the
+        // framework so SharedPreferences persists shared_prefs/*.xml there.
+        AppFiles.configure(Vfs.root().resolve("data")
+                .resolve(sanitizePackage(packageName)));
     }
 
     /** One manifest boolean attribute as an ApplicationInfo flag bit. */
@@ -1092,17 +1099,19 @@ public final class Main {
     }
 
     /**
-     * Window title before the guest class is loaded: the same launcher
-     * resolution {@code txLaunch} uses, so the display can open first.
+     * Window title before the guest class is loaded: the manifest's
+     * application label (resource references resolved), falling back to the
+     * package name and then the APK filename.
      */
     private static String launcherTitle(File apk) {
         try (ApkReader reader = ApkReader.open(apk.toPath())) {
-            BinaryXml.Element manifest = reader.manifest();
-            String activity = findLauncher(manifest);
-            if (activity == null) {
-                return apk.getName();
+            String label = AppName.load(reader);
+            if (label != null) {
+                return label;
             }
-            return qualify(manifest.attr("package"), activity);
+            String packageName = reader.manifest().attr("package");
+            return packageName == null || packageName.isBlank()
+                    ? apk.getName() : packageName;
         } catch (IOException error) {
             log.info("gui: launcher title unavailable ("
                     + error.getMessage() + ")");

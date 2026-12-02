@@ -62,7 +62,11 @@ GitLab `android_translation_layer/android_translation_layer`
   unsigned, tampered or differently signed APK is refused, so updates must
   come from the same signer (ADR-0018). `tartine.tx.Installer` sweeps every
   unique DEX class into `classes.jar` (sandbox-denied or untranslatable
-  classes are skipped), and `TranslatedLoader` reads cached bytes before
+  classes are skipped), using up to four workers by default
+  (`install.threads`, capped at the available processors). Each worker owns
+  its `ReferenceResolver`; the caller writes entries in dex order and
+  serializes progress updates, so output does not depend on scheduling.
+  `TranslatedLoader` reads cached bytes before
   falling back to lazy per-class translation, so later runs do no
   translation work for installed classes. `run` reports the sweep with a
   console bar and `gui` with a Swing progress dialog; `install.progress`
