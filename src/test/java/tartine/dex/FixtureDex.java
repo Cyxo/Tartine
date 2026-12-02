@@ -353,7 +353,7 @@ public final class FixtureDex {
                     demos.get("mergedAgetDemo"),
                     demos.get("mixedBitsDemo"),
                     demos.get("netDemo"),
-                    demos.get("mixedLoopFloatDemo"),
+                    demos.get("mixedLoopFloatDemo"), demos.get("mixedShortDemo"),
                     demos.get("loopZeroKillDemo"),
                     demos.get("sysServiceDemo"), demos.get("a11yDemo"),
                     demos.get("a11yEnabledDemo"), demos.get("sortDemo"), demos.get("autofillDemo"),
@@ -1845,6 +1845,30 @@ public final class FixtureDex {
                 AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
                 Collections.emptySet(), Collections.emptySet(), protectedSuperImpl);
         demos.put("protectedSuperMethodDemo", protectedSuperMethodDemo);
+
+        // mixedShortDemo(): a narrow integral demand on a mixed slot. The
+        // dead arm stores a String into v0 while the live path stores an
+        // int, so aput-short must dispatch the int box and then narrow it
+        // (ThreeTenBp's TZDB reader hits the same short lane).
+        MutableMethodImplementation mixedShortImpl = new MutableMethodImplementation(3);
+        mixedShortImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 7));
+        mixedShortImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 1, 1));
+        mixedShortImpl.addInstruction(new BuilderInstruction22c(Opcode.NEW_ARRAY, 2, 1,
+                builder.internTypeReference("[S")));
+        mixedShortImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 1, 0));
+        mixedShortImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 0,
+                builder.internStringReference("x")));
+        mixedShortImpl.addInstruction(new BuilderInstruction23x(Opcode.APUT_SHORT, 0, 2, 1));
+        mixedShortImpl.addInstruction(new BuilderInstruction23x(Opcode.AGET_SHORT, 0, 2, 1));
+        mixedShortImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        Label mixedShortStore = mixedShortImpl.newLabelForIndex(5);
+        mixedShortImpl.addInstruction(4, new BuilderInstruction21t(Opcode.IF_EQZ, 1,
+                mixedShortStore));
+        BuilderMethod mixedShortDemo = builder.internMethod(HELLO, "mixedShortDemo",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), mixedShortImpl);
+        demos.put("mixedShortDemo", mixedShortDemo);
         return demos;
     }
 

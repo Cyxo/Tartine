@@ -1,6 +1,8 @@
 package android.app;
 
+import android.content.ComponentCallbacks2;
 import android.content.ContextWrapper;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import java.util.ArrayList;
 
@@ -23,7 +25,7 @@ import java.util.ArrayList;
  *       has no attached base context yet.</li>
  * </ul>
  */
-public class Application extends ContextWrapper {
+public class Application extends ContextWrapper implements ComponentCallbacks2 {
 
     /** AOSP line 58. */
     final ArrayList<ActivityLifecycleCallbacks> mActivityLifecycleCallbacks =
@@ -31,6 +33,29 @@ public class Application extends ContextWrapper {
 
     public Application() {
         super(null);
+    }
+
+    /** AOSP Application.onCreate: empty, subclasses override. */
+    public void onCreate() {
+    }
+
+    /** AOSP Application.onTerminate: never called on a real device either. */
+    public void onTerminate() {
+    }
+
+    /** AOSP Application.onConfigurationChanged: empty default. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+    }
+
+    /** AOSP Application.onLowMemory: empty default. */
+    @Override
+    public void onLowMemory() {
+    }
+
+    /** AOSP Application.onTrimMemory: empty default. */
+    @Override
+    public void onTrimMemory(int level) {
     }
 
     /** AOSP lines 300-303. */

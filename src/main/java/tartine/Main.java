@@ -1,6 +1,9 @@
 package tartine;
 
 import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
@@ -16,6 +19,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -485,6 +489,10 @@ public final class Main {
         // Device parity with ActivityThread.main(): the guest's main
         // thread carries the main Looper before any Activity code runs.
         Looper.prepareMainLooper();
+        // AOSP ActivityThread.handleBindApplication: the manifest
+        // Application attaches its base context and runs onCreate before
+        // any activity exists (app singletons are seeded there).
+        txCreateApplication(loader, manifest);
         Activity receiver;
         try {
             receiver = (Activity) task.getDeclaredConstructor().newInstance();
@@ -496,6 +504,43 @@ public final class Main {
         }
         applyManifestTheme(receiver, activity);
         return new TxApp(reader, loader, receiver);
+    }
+
+    /**
+     * Creates the manifest {@code <application android:name>} class (plain
+     * {@code android.app.Application} when undeclared), attaches a base
+     * context and runs {@code onCreate}, mirroring
+     * {@code ActivityThread.handleBindApplication}. Failures are reported
+     * and the launch continues, so a partially working application object
+     * does not hide the activity's own gaps.
+     */
+    private static void txCreateApplication(TranslatedLoader loader,
+            BinaryXml.Element manifest) {
+        String packageName = manifest.attr("package");
+        String name = "android.app.Application";
+        BinaryXml.Element application = manifest.child("application");
+        if (application != null) {
+            String declared = application.attr("name");
+            if (declared != null && !declared.isEmpty()) {
+                name = declared;
+            }
+        }
+        name = qualify(packageName, name);
+        try {
+            Application app = (Application) loader.loadClass(name)
+                    .getDeclaredConstructor().newInstance();
+            // ContextWrapper.attachBaseContext is protected; the host plays
+            // the ActivityThread role, so it opens the framework method.
+            Method attach = ContextWrapper.class.getDeclaredMethod(
+                    "attachBaseContext", Context.class);
+            attach.setAccessible(true);
+            attach.invoke(app, new Context());
+            app.onCreate();
+            log.info("application: " + name + " created");
+        } catch (Exception | Error e) {
+            log.info("application " + name + ": " + sanitize(e));
+            printRootFrames(e);
+        }
     }
 
     /**

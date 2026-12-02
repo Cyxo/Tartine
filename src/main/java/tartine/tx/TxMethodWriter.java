@@ -1850,11 +1850,16 @@ final class TxMethodWriter implements Opcodes {
      * slot (uninitialized/zero) reads as numeric zero.
      */
     private void emitMixedNumericLoad(int slot, char want) {
+        // DEX keeps byte/char/short/boolean in the same 32-bit register, so a
+        // narrow integral demand is the int dispatch plus the narrowing
+        // conversion below (ThreeTenBp's TZDB reader hits the short lane).
+        final char family = want == 'B' || want == 'C' || want == 'S'
+                || want == 'Z' ? INT : want;
         Label nullLane = new Label();
         Label done = new Label();
         mv.visitVarInsn(ALOAD, slot);
         mv.visitJumpInsn(IFNULL, nullLane);
-        switch (want) {
+        switch (family) {
             case FLOAT:
                 emitBoxDispatch(slot, "java/lang/Float", "floatValue", "()F",
                         "java/lang/Integer", "intValue", "()I",
@@ -1884,7 +1889,7 @@ final class TxMethodWriter implements Opcodes {
         }
         mv.visitJumpInsn(GOTO, done);
         mv.visitLabel(nullLane);
-        switch (want) {
+        switch (family) {
             case LONG:
                 mv.visitInsn(LCONST_0);
                 break;
@@ -1899,6 +1904,13 @@ final class TxMethodWriter implements Opcodes {
                 break;
         }
         mv.visitLabel(done);
+        if (want == 'B') {
+            mv.visitInsn(I2B);
+        } else if (want == 'C') {
+            mv.visitInsn(I2C);
+        } else if (want == 'S') {
+            mv.visitInsn(I2S);
+        }
     }
 
     /**

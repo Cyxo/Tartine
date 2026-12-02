@@ -583,6 +583,9 @@ import tartine.fw.PermissionManager;
      * service registry is future work once the shell needs more services.
      */
     public Object getSystemService(String name) {
+        if (ACTIVITY_SERVICE.equals(name)) {
+            return new android.app.ActivityManager();
+        }
         if ("accessibility".equals(name)) {
             return new
                     AccessibilityManager();

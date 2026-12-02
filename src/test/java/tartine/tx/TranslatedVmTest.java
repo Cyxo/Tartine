@@ -227,6 +227,9 @@ final class TranslatedVmTest {
         // the receiver cast must narrow to the accessing class, not to the
         // ref's owner (Compose's View.setMeasuredDimension on this).
         assertEquals(42, (int) (Integer) call("protectedSuperMethodDemo"));
+        // A narrow (short) demand on a mixed int/String slot dispatches the
+        // int box and narrows, instead of being a named gap.
+        assertEquals(7, (int) (Integer) call("mixedShortDemo"));
         assertEquals(7, (int) (Integer) call("zeroCheckDemo"));
         assertEquals(7, (int) (Integer) call("nullCheckDemo"));
         // A loop-carried {int,ref} register read by if-eqz with a stale

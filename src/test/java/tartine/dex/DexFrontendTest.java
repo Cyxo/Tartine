@@ -1550,6 +1550,16 @@ class DexFrontendTest {
         expected.append("  11: const-4 v3, #3\n");
         expected.append("  12: if-lt v1, v3, +-9\n");
         expected.append("  14: return v0\n");
+        expected.append("method mixedShortDemo()I regs=3\n");
+        expected.append("  0: const-4 v0, #7\n");
+        expected.append("  1: const-4 v1, #1\n");
+        expected.append("  2: new-array v2, v1, [S\n");
+        expected.append("  4: const-4 v1, #0\n");
+        expected.append("  5: if-eqz v1, +4\n");
+        expected.append("  7: const-string v0, x\n");
+        expected.append("  9: aput-short v0, v2, v1\n");
+        expected.append("  11: aget-short v0, v2, v1\n");
+        expected.append("  13: return v0\n");
         expected.append("method mixedZeroDemo()I regs=2\n");
         expected.append("  0: const-4 v0, #0\n");
         expected.append("  1: const-string v1, x\n");
