@@ -2942,8 +2942,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isHandwritingDelegate()Z");
     }
 
+    /** AOSP isHapticFeedbackEnabled: false without a vibrator (desktop). */
     public boolean isHapticFeedbackEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isHapticFeedbackEnabled()Z");
+        return false;
     }
 
     public boolean isHardwareAccelerated() {
@@ -3746,12 +3747,17 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->performContextClick(FF)Z");
     }
 
+    /**
+     * AOSP View.performHapticFeedback: asks the window for a vibration cue.
+     * A desktop window has no vibrator, so the cue is not performed and the
+     * call reports false, exactly like a device without haptics.
+     */
     public boolean performHapticFeedback(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->performHapticFeedback(I)Z");
+        return performHapticFeedback(arg0, 0);
     }
 
     public boolean performHapticFeedback(int arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->performHapticFeedback(II)Z");
+        return false;
     }
 
     public boolean performLongClick() {
@@ -3769,8 +3775,14 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->performReceiveContent(Landroid/view/ContentInfo;)Landroid/view/ContentInfo;");
     }
 
+    /**
+     * AOSP View.playSoundEffect: asks the audio service for a UI cue. The
+     * desktop shell plays the cue through {@link tartine.fw.UiSounds}, which
+     * synthesizes the system sound pack's effects on the host audio output
+     * (and stays silent when the host has no audio device).
+     */
     public void playSoundEffect(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->playSoundEffect(I)V");
+        tartine.fw.UiSounds.play(arg0);
     }
 
     /**

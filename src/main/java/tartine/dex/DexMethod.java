@@ -51,11 +51,25 @@ public final class DexMethod {
     public final int registerCount;
     public final List<Insn> instructions;
     public final List<Try> tries;
+    /** Method annotations, in declaration order. */
+    public final List<DexAnnotation> annotations;
+    /** Annotations per parameter index; empty when the method has none. */
+    public final List<List<DexAnnotation>> parameterAnnotations;
 
     /** Builds a method entry; lists are defensively copied. */
     public DexMethod(String name, List<String> parameterTypes, String returnType, int accessFlags,
             String owner, boolean hasImplementation, int registerCount, List<Insn> instructions,
             List<Try> tries) {
+        this(name, parameterTypes, returnType, accessFlags, owner,
+                hasImplementation, registerCount, instructions, tries,
+                List.of(), List.of());
+    }
+
+    /** Builds a method entry with its annotations and parameter annotations. */
+    public DexMethod(String name, List<String> parameterTypes, String returnType, int accessFlags,
+            String owner, boolean hasImplementation, int registerCount, List<Insn> instructions,
+            List<Try> tries, List<DexAnnotation> annotations,
+            List<List<DexAnnotation>> parameterAnnotations) {
         this.name = name;
         this.parameterTypes = Collections.unmodifiableList(new ArrayList<>(parameterTypes));
         this.returnType = returnType;
@@ -65,6 +79,9 @@ public final class DexMethod {
         this.registerCount = registerCount;
         this.instructions = Collections.unmodifiableList(new ArrayList<>(instructions));
         this.tries = Collections.unmodifiableList(new ArrayList<>(tries));
+        this.annotations = Collections.unmodifiableList(new ArrayList<>(annotations));
+        this.parameterAnnotations = Collections.unmodifiableList(
+                new ArrayList<>(parameterAnnotations));
     }
 
     /** Smali-like signature, e.g. {@code add(II)I}. */
@@ -109,7 +126,17 @@ public final class DexMethod {
         }
         return new DexMethod(method.getName(), params, method.getReturnType(),
                 method.getAccessFlags(), classDef.getType(), impl != null, registerCount,
-                instructions, tries);
+                instructions, tries, DexAnnotation.from(method.getAnnotations()),
+                parameterAnnotations(method));
+    }
+
+    /** Annotations per parameter index, or an empty list when absent. */
+    private static List<List<DexAnnotation>> parameterAnnotations(Method method) {
+        List<List<DexAnnotation>> out = new ArrayList<>();
+        for (MethodParameter param : method.getParameters()) {
+            out.add(DexAnnotation.from(param.getAnnotations()));
+        }
+        return out;
     }
 
     /** Links payload users (switch/fill-array) to their decoded payload. */

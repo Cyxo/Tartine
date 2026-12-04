@@ -276,7 +276,8 @@ public final class TxTranslator implements Opcodes {
                 .toArray(String[]::new);
         Predicate<String> isGuest = guestPredicate(name, dexLookup);
         FrameWriter cw = new FrameWriter(dexLookup, hostLoader);
-        ClassVisitor out = new SandboxPass(cw, isGuest);
+        ClassVisitor out = TxAnnotations.annotate(
+                new SandboxPass(cw, isGuest), cls);
         out.visit(Opcodes.V1_8, access, name, null, parent, ifaces);
 
         // Synthesized members for undeclared referenced fields (see
@@ -376,7 +377,8 @@ public final class TxTranslator implements Opcodes {
             }
             try {
                 FrameWriter probe = new FrameWriter(dexLookup, hostLoader);
-                ClassVisitor probeOut = new SandboxPass(probe, isGuest);
+                ClassVisitor probeOut = TxAnnotations.annotate(
+                        new SandboxPass(probe, isGuest), cls);
                 probeOut.visit(Opcodes.V1_8, access, name, null, parent, ifaces);
                 new TxMethodWriter(probeOut, method, staticSeeds,
                         resolver).emit();

@@ -1733,8 +1733,13 @@ import java.util.function.Consumer;
         // no-op (matches the interpreter's no-op builtin).
     }
 
+    /**
+     * AOSP ViewGroup.shouldDelayChildPressedState: containers delay their
+     * children's pressed state so a scroll can cancel it (Compose's clickable
+     * modifier queries this on every pointer down).
+     */
     public boolean shouldDelayChildPressedState() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->shouldDelayChildPressedState()Z");
+        return true;
     }
 
     public boolean showContextMenuForChild(View arg0) {

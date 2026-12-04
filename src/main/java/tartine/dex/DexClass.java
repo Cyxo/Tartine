@@ -34,13 +34,23 @@ public final class DexClass {
          * <clinit> bytecode (DEX applies these before <clinit> too).
          */
         public final Object initialValue;
+        /** Runtime-visible/invisible annotations on the field. */
+        public final List<DexAnnotation> annotations;
 
         /** Builds a field entry, including its dex static initial value (nullable). */
         public DexField(String name, String type, int accessFlags, Object initialValue) {
+            this(name, type, accessFlags, initialValue, List.of());
+        }
+
+        /** Builds a field entry with its annotations. */
+        public DexField(String name, String type, int accessFlags,
+                Object initialValue, List<DexAnnotation> annotations) {
             this.name = name;
             this.type = type;
             this.accessFlags = accessFlags;
             this.initialValue = initialValue;
+            this.annotations = Collections.unmodifiableList(
+                    new ArrayList<>(annotations));
         }
     }
 
@@ -53,16 +63,28 @@ public final class DexClass {
     public final List<String> interfaces;
     public final List<DexMethod> methods;
     public final List<DexField> fields;
+    /** Class-level annotations (including DEX's AnnotationDefault carrier). */
+    public final List<DexAnnotation> annotations;
 
     /** Builds a parsed class with its members; lists are defensively copied. */
     public DexClass(String type, int accessFlags, String superclass,
             List<String> interfaces, List<DexMethod> methods, List<DexField> fields) {
+        this(type, accessFlags, superclass, interfaces, methods, fields,
+                List.of());
+    }
+
+    /** Builds a parsed class with its members and class annotations. */
+    public DexClass(String type, int accessFlags, String superclass,
+            List<String> interfaces, List<DexMethod> methods,
+            List<DexField> fields, List<DexAnnotation> annotations) {
         this.type = type;
         this.accessFlags = accessFlags;
         this.superclass = superclass;
         this.interfaces = Collections.unmodifiableList(new ArrayList<>(interfaces));
         this.methods = Collections.unmodifiableList(new ArrayList<>(methods));
         this.fields = Collections.unmodifiableList(new ArrayList<>(fields));
+        this.annotations = Collections.unmodifiableList(
+                new ArrayList<>(annotations));
     }
 
     /** True when any field is per-instance state (not static). */
@@ -94,10 +116,12 @@ public final class DexClass {
         List<DexField> fields = new ArrayList<>();
         for (Field field : classDef.getFields()) {
             fields.add(new DexField(field.getName(), field.getType(),
-                    field.getAccessFlags(), javaInitialValue(field.getInitialValue())));
+                    field.getAccessFlags(), javaInitialValue(field.getInitialValue()),
+                    DexAnnotation.from(field.getAnnotations())));
         }
         return new DexClass(classDef.getType(), classDef.getAccessFlags(),
-                classDef.getSuperclass(), interfaces, methods, fields);
+                classDef.getSuperclass(), interfaces, methods, fields,
+                DexAnnotation.from(classDef.getAnnotations()));
     }
 
     /**

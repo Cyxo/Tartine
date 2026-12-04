@@ -50,4 +50,12 @@ public final class GuestClassLoader extends ClassLoader {
     public String toString() {
         return "GuestClassLoader";
     }
+
+    /**
+     * The sandboxed loader behind the facade. Host-only: guest code never
+     * sees it, but proxy generation needs a loader that can define classes.
+     */
+    TranslatedLoader tartineLoader() {
+        return delegate;
+    }
 }

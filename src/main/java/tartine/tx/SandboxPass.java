@@ -341,6 +341,16 @@ final class SandboxPass extends ClassVisitor {
                             "tartine/guest/GuestThreads", name, bridge, false);
                     return;
                 }
+                if (owner.equals("java/lang/reflect/Proxy")
+                        && (name.equals("newProxyInstance")
+                                || name.equals("getProxyClass"))) {
+                    // Retrofit-style API services: Android supports dynamic
+                    // proxies, so bridge creation to GuestProxy, which swaps
+                    // the guest facade loader for the real TranslatedLoader.
+                    delegate.visitMethodInsn(Opcodes.INVOKESTATIC,
+                            "tartine/guest/GuestProxy", name, descriptor, false);
+                    return;
+                }
                 if (owner.equals("java/lang/System")
                         && (name.equals("loadLibrary") || name.equals("load"))
                         && descriptor.equals("(Ljava/lang/String;)V")) {

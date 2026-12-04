@@ -64,7 +64,9 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.classDenial("java/lang/invoke/MethodHandles"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/Module"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/StackWalker"));
-        assertNotNull(SandboxPolicy.classDenial("java/lang/reflect/Proxy"));
+        // Dynamic proxies are Android-compatible (Retrofit); creation is
+        // bridged to GuestProxy rather than denied.
+        assertNull(SandboxPolicy.classDenial("java/lang/reflect/Proxy"));
         assertNotNull(SandboxPolicy.classDenial("java/util/ServiceLoader"));
         assertNotNull(SandboxPolicy.classDenial("java/util/ResourceBundle"));
         assertNotNull(SandboxPolicy.classDenial("java/util/logging/LogManager"));
@@ -77,6 +79,10 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.classDenial("java/util/jar/JarFile"));
         assertNotNull(SandboxPolicy.classDenial("java/rmi/Remote"));
         assertNotNull(SandboxPolicy.classDenial("java/sql/DriverManager"));
+        // Android's three plain java.util.Date subclasses stay available.
+        assertNull(SandboxPolicy.classDenial("java/sql/Date"));
+        assertNull(SandboxPolicy.classDenial("java/sql/Time"));
+        assertNull(SandboxPolicy.classDenial("java/sql/Timestamp"));
         assertNotNull(SandboxPolicy.classDenial("java/awt/Window"));
         assertNotNull(SandboxPolicy.classDenial("javax/xml/parsers/DocumentBuilderFactory"));
         assertNotNull(SandboxPolicy.classDenial("javax/naming/Context"));

@@ -583,10 +583,11 @@ final class SandboxPolicy {
             return "raw file/stream access is not available: " + name;
         }
         if (name.startsWith("java.lang.")) {
-            if (name.equals("java.lang.reflect.Proxy")
-                    || name.startsWith("java.lang.reflect.Proxy$")) {
-                return "dynamic proxies are not available: " + name;
-            }
+            // java.lang.reflect.Proxy is available (Android supports dynamic
+            // proxies; Retrofit builds its API services with them). Creation
+            // is bridged to GuestProxy so the guest facade loader is swapped
+            // for the real TranslatedLoader; isProxyClass/getInvocationHandler
+            // run on the JDK directly.
             for (String denied : JAVA_LANG_DENIED) {
                 if (name.equals(denied) || name.startsWith(denied + "$")) {
                     return "host runtime access is not available: " + name;
