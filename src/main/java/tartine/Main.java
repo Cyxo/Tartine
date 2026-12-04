@@ -62,6 +62,7 @@ import tartine.fw.PermissionPrompt;
 import tartine.gfx.GfxBackend;
 import tartine.gfx.skija.SkijaBackend;
 import tartine.graphics.FallbackWindowIcon;
+import tartine.graphics.FrameDump;
 import tartine.graphics.GuestSurface;
 import tartine.graphics.HostDisplay;
 import tartine.graphics.HostDisplays;
@@ -105,6 +106,9 @@ public final class Main {
     /** Optional {@code --activity <name>} override, resolved in txLaunch. */
     private static String activityOverrideName;
 
+    /** Optional {@code --frames-dir <dir>} PNG dump of presented frames. */
+    private static Path framesDirectory;
+
     /** Install progress UI; {@code --no-progress} or config can turn it off. */
     private static volatile boolean progressEnabled = true;
 
@@ -115,6 +119,7 @@ public final class Main {
     public static void main(String[] args) {
         final String cliLogLevel = parseLogLevelArg(args);
         final String activityOverride = parseActivityArg(args);
+        final String framesDir = parseFramesDirArg(args);
         final boolean noProgress = parseNoProgressArg(args);
         java.util.List<String> kept = new java.util.ArrayList<>();
         for (int i = 0; i < args.length; i++) {
@@ -127,6 +132,10 @@ public final class Main {
                 i++; // skip the value already captured
             } else if (arg.startsWith("--activity=")) {
                 // value attached; already captured
+            } else if (arg.equals("--frames-dir")) {
+                i++; // skip the value already captured
+            } else if (arg.startsWith("--frames-dir=")) {
+                // value attached; already captured
             } else if (arg.equals("--no-progress")) {
                 // host-only flag; already captured
             } else {
@@ -136,6 +145,7 @@ public final class Main {
         String[] parsed = kept.toArray(new String[0]);
         args = parsed;
         activityOverrideName = activityOverride;
+        framesDirectory = framesDir == null ? null : Path.of(framesDir);
         if (args.length == 0) {
             usage();
             return;
@@ -292,6 +302,21 @@ public final class Main {
         return null;
     }
 
+    /** Pulls {@code --frames-dir <dir>} from argv before command dispatch. */
+    private static String parseFramesDirArg(String[] args) {
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            if (arg.equals("--frames-dir")) {
+                if (i + 1 < args.length) {
+                    return args[i + 1];
+                }
+            } else if (arg.startsWith("--frames-dir=")) {
+                return arg.substring("--frames-dir=".length());
+            }
+        }
+        return null;
+    }
+
     /** Whether {@code --no-progress} was requested. */
     private static boolean parseNoProgressArg(String[] args) {
         for (String arg : args) {
@@ -304,7 +329,7 @@ public final class Main {
 
     private static void usage() {
         printResult("Usage: tartine.Main (apk|run|gui|strict|dump|refs) <file>"
-                + " [--activity <name>] [--no-progress]");
+                + " [--activity <name>] [--no-progress] [--frames-dir <dir>]");
     }
 
     /**
@@ -1259,9 +1284,13 @@ public final class Main {
                 return windowClosed.get();
             }
         };
+        // Optional frame capture: the sink observes the same readback the
+        // window presents, so the dump matches the screen exactly.
+        RenderLoop.FrameSink sink = framesDirectory == null
+                ? null : FrameDump.open(framesDirectory);
         new RenderLoop(display, target, frames,
                 HostConfig.framePeriodNanos(), HostConfig.debugFrames(),
-                System.err).run();
+                System.err, sink).run();
     }
 
     /** Runs queued guest actions (input, close) between frames. */

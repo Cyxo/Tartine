@@ -53,6 +53,13 @@ EXTRA=()
 if [ -n "$ACTIVITY" ]; then
     EXTRA=(--activity "$ACTIVITY")
 fi
+# Frame capture: TARTINE_FRAMES_DIR (or extra script args) -> --frames-dir.
+if [ -n "${TARTINE_FRAMES_DIR:-}" ]; then
+    EXTRA+=(--frames-dir "$TARTINE_FRAMES_DIR")
+fi
+if [ "$#" -gt 2 ]; then
+    EXTRA+=("${@:3}")
+fi
 exec java \
     "${JVM_FLAGS[@]}" \
     -cp "${CLASSES}${SEP}${RESOURCES}${SEP}${JARS}" tartine.Main gui "$TARGET" "$TIMEOUT" "${EXTRA[@]}"

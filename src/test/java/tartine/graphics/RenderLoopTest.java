@@ -201,6 +201,31 @@ class RenderLoopTest {
     }
 
     @Test
+    void sinkObservesEveryPresentedFrame() {
+        Harness harness = new Harness();
+        harness.source.closeAfterDraws = 2;
+        List<Integer> indices = new ArrayList<>();
+        List<int[]> dumped = new ArrayList<>();
+
+        new RenderLoop(harness.display, harness.target, harness.source, PERIOD,
+                false, new PrintStream(harness.bytes, true,
+                        StandardCharsets.UTF_8),
+                (index, width, height, pixels) -> {
+                    indices.add(index);
+                    assertEquals(harness.target.surface().getWidth(), width);
+                    assertEquals(harness.target.surface().getHeight(), height);
+                    dumped.add(pixels.clone());
+                }, harness.clock).run();
+
+        assertEquals(List.of(0, 1), indices);
+        assertEquals(harness.display.frames.size(), dumped.size());
+        for (int i = 0; i < dumped.size(); i++) {
+            assertTrue(Arrays.equals(harness.display.frames.get(i).argb(),
+                    dumped.get(i)));
+        }
+    }
+
+    @Test
     void rejectsNonPositiveFramePeriod() {
         Harness harness = new Harness();
         assertThrows(IllegalArgumentException.class,

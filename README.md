@@ -159,6 +159,15 @@ launcher trips an unrelated wall first; the fixture's
 `DebugConsoleActivity` remains a useful target for isolating layout work from
 its launcher's background OkHttp request.
 
+`gui` also accepts `--frames-dir <dir>`: every presented frame is written as
+`frame-00000.png`, `frame-00001.png`, ... in presentation order, encoded from
+the same readback the window shows. The dump therefore matches the screen
+exactly and needs no desktop screenshot, so it works when the window is
+covered, unfocused or on another monitor. Through mise, set
+`TARTINE_FRAMES_DIR=build/frames`; calling `scripts/gui.sh`/`gui.ps1` directly
+also takes the flag after the timeout. A directory that cannot be created or
+written logs one warning and disables the dump; rendering continues.
+
 `refs` is the probe-wall companion: run it when `run`/`gui` stops at a
 `Tartine: not implemented` gap, or before porting a framework family. It
 resolves every method, field and type reference plus class-hierarchy edge
@@ -243,7 +252,9 @@ display.refresh_hz = 60
 # Render-loop diagnostics. false (the default) keeps per-frame output
 # off; true logs callback counts, raster hashes and painted-pixel totals
 # while probing. The hash and count scan the whole frame, so leave it
-# off outside diagnostics.
+# off outside diagnostics. Companion CLI flag: gui --frames-dir <dir>
+# writes each presented frame as a PNG (frame-00000.png, ...) for
+# offline inspection; TARTINE_FRAMES_DIR does the same for mise run gui.
 # display.debug_frames = false
 
 # Install progress. true (the default) draws the first-run translation

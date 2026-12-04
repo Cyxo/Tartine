@@ -44,4 +44,7 @@ if ($IsMacOS) { $jvm += "-XstartOnFirstThread" }
 $activity = $env:usage_activity
 $extra = @()
 if ($activity) { $extra = @("--activity", $activity) }
+# Frame capture: TARTINE_FRAMES_DIR (or extra script args) -> --frames-dir.
+if ($env:TARTINE_FRAMES_DIR) { $extra += @("--frames-dir", $env:TARTINE_FRAMES_DIR) }
+if ($args.Count -gt 2) { $extra += $args[2..($args.Count - 1)] }
 & java @jvm -cp ($classes + $sep + $resources + $sep + $jars) tartine.Main gui $target $timeout @extra

@@ -54,6 +54,15 @@ public final class RenderLoop {
         void parkNanos(long nanos);
     }
 
+    /**
+     * Optional observer of presented frames, in readback order (straight
+     * ARGB, row stride = width). Used by {@code --frames-dir} to save what
+     * the window shows; {@code index} starts at 0 and counts posted frames.
+     */
+    public interface FrameSink {
+        void onFrame(int index, int width, int height, int[] pixels);
+    }
+
     private static final Clock SYSTEM_CLOCK = new Clock() {
         @Override
         public long nanoTime() {
@@ -72,6 +81,7 @@ public final class RenderLoop {
     private final long framePeriodNanos;
     private final boolean debug;
     private final PrintStream out;
+    private final FrameSink sink;
     private final Clock clock;
 
     /**
@@ -82,7 +92,15 @@ public final class RenderLoop {
     public RenderLoop(HostDisplay display, RenderTarget target,
             FrameSource source, long framePeriodNanos, boolean debug,
             PrintStream out) {
-        this(display, target, source, framePeriodNanos, debug, out,
+        this(display, target, source, framePeriodNanos, debug, out, null,
+                SYSTEM_CLOCK);
+    }
+
+    /** Same loop with an observer of every presented frame (nullable). */
+    public RenderLoop(HostDisplay display, RenderTarget target,
+            FrameSource source, long framePeriodNanos, boolean debug,
+            PrintStream out, FrameSink sink) {
+        this(display, target, source, framePeriodNanos, debug, out, sink,
                 SYSTEM_CLOCK);
     }
 
@@ -90,6 +108,14 @@ public final class RenderLoop {
     RenderLoop(HostDisplay display, RenderTarget target, FrameSource source,
             long framePeriodNanos, boolean debug, PrintStream out,
             Clock clock) {
+        this(display, target, source, framePeriodNanos, debug, out, null,
+                clock);
+    }
+
+    /** Full seam: frame observer plus injected clock. */
+    RenderLoop(HostDisplay display, RenderTarget target, FrameSource source,
+            long framePeriodNanos, boolean debug, PrintStream out,
+            FrameSink sink, Clock clock) {
         if (display == null) {
             throw new NullPointerException("display");
         }
@@ -115,6 +141,7 @@ public final class RenderLoop {
         this.framePeriodNanos = framePeriodNanos;
         this.debug = debug;
         this.out = out;
+        this.sink = sink;
         this.clock = clock;
     }
 
@@ -203,6 +230,9 @@ public final class RenderLoop {
                         pixels))) {
                     out.println("render: display closed; stopping");
                     break;
+                }
+                if (sink != null) {
+                    sink.onFrame(frames - 1, width, height, pixels);
                 }
             }
         } finally {
