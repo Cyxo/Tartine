@@ -1,7 +1,7 @@
 package tartine.gfx.skija;
 
 import io.github.humbleui.skija.Canvas;
-import io.github.humbleui.skija.ClipMode;
+import io.github.humbleui.skija.Matrix33;
 import io.github.humbleui.skija.Path;
 import io.github.humbleui.skija.PathBuilder;
 import io.github.humbleui.skija.PathFillMode;
@@ -23,11 +23,26 @@ final class SkijaCanvas implements GfxCanvas {
     private final Canvas canvas;
     private final int width;
     private final int height;
+    /** Bitmap-backed target whose draw snapshot must follow pixel changes. */
+    private final SkijaImage targetImage;
 
     SkijaCanvas(Canvas canvas, int width, int height) {
+        this(canvas, width, height, null);
+    }
+
+    SkijaCanvas(Canvas canvas, int width, int height,
+            SkijaImage targetImage) {
         this.canvas = canvas;
         this.width = width;
         this.height = height;
+        this.targetImage = targetImage;
+    }
+
+    /** Called before a pixel-mutating operation. */
+    private void changed() {
+        if (targetImage != null) {
+            targetImage.invalidate();
+        }
     }
 
     @Override
@@ -48,7 +63,18 @@ final class SkijaCanvas implements GfxCanvas {
     @Override
     public void saveLayerAlpha(float left, float top, float right,
             float bottom, int alpha) {
+        changed();
         canvas.saveLayerAlpha(Rect.makeLTRB(left, top, right, bottom), alpha);
+    }
+
+    @Override
+    public void saveLayer(float left, float top, float right, float bottom,
+            GfxPaint paint) {
+        changed();
+        try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.saveLayer(Rect.makeLTRB(left, top, right, bottom),
+                    skijaPaint.paint());
+        }
     }
 
     @Override
@@ -77,10 +103,40 @@ final class SkijaCanvas implements GfxCanvas {
     }
 
     @Override
+    public void concat(float[] matrix) {
+        canvas.concat(new Matrix33(matrix.clone()));
+    }
+
+    @Override
+    public void setMatrix(float[] matrix) {
+        canvas.setMatrix(new Matrix33(matrix.clone()));
+    }
+
+    @Override
+    public void getMatrix(float[] out) {
+        System.arraycopy(canvas.getLocalToDeviceAsMatrix33()._mat, 0, out, 0, 9);
+    }
+
+    @Override
     public boolean clipRect(float left, float top, float right, float bottom,
             GfxClipMode mode) {
         canvas.clipRect(SkijaMappings.rect(left, top, right, bottom),
                 SkijaMappings.clipMode(mode));
+        return hasDeviceClip();
+    }
+
+    @Override
+    public boolean clipPath(GfxPath path, GfxClipMode mode) {
+        if (path.verbs.length == 0) {
+            return hasDeviceClip();
+        }
+        try (Path skijaPath = skijaPath(path)) {
+            canvas.clipPath(skijaPath, SkijaMappings.clipMode(mode));
+        }
+        return hasDeviceClip();
+    }
+
+    private boolean hasDeviceClip() {
         IRect bounds = canvas.getDeviceClipBounds();
         return bounds != null
                 && bounds.getLeft() < bounds.getRight()
@@ -101,12 +157,14 @@ final class SkijaCanvas implements GfxCanvas {
 
     @Override
     public void drawColor(int color) {
+        changed();
         canvas.drawColor(color);
     }
 
     @Override
     public void drawRect(float left, float top, float right, float bottom,
             GfxPaint paint) {
+        changed();
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
             canvas.drawRect(
                     SkijaMappings.rect(left, top, right, bottom),
@@ -117,6 +175,7 @@ final class SkijaCanvas implements GfxCanvas {
     @Override
     public void drawRoundRect(float left, float top, float right,
             float bottom, float rx, float ry, GfxPaint paint) {
+        changed();
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
             canvas.drawRRect(
                     SkijaMappings.rrect(left, top, right, bottom, rx, ry),
@@ -125,10 +184,55 @@ final class SkijaCanvas implements GfxCanvas {
     }
 
     @Override
+    public void drawCircle(float cx, float cy, float radius, GfxPaint paint) {
+        changed();
+        try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.drawCircle(cx, cy, radius, skijaPaint.paint());
+        }
+    }
+
+    @Override
+    public void drawLine(float x0, float y0, float x1, float y1,
+            GfxPaint paint) {
+        changed();
+        try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.drawLine(x0, y0, x1, y1, skijaPaint.paint());
+        }
+    }
+
+    @Override
+    public void drawPoint(float x, float y, GfxPaint paint) {
+        changed();
+        try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.drawPoint(x, y, skijaPaint.paint());
+        }
+    }
+
+    @Override
+    public void drawArc(float left, float top, float right, float bottom,
+            float startAngle, float sweepAngle, boolean useCenter,
+            GfxPaint paint) {
+        changed();
+        try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.drawArc(left, top, right, bottom, startAngle, sweepAngle,
+                    useCenter, skijaPaint.paint());
+        }
+    }
+
+    @Override
     public void drawPath(GfxPath path, GfxPaint paint) {
         if (path.verbs.length == 0) {
             return;
         }
+        changed();
+        try (Path skijaPath = skijaPath(path);
+                SkijaPaint skijaPaint = new SkijaPaint(paint)) {
+            canvas.drawPath(skijaPath, skijaPaint.paint());
+        }
+    }
+
+    /** Builds a Skia path snapshot from the seam's verb/point recording. */
+    private static Path skijaPath(GfxPath path) {
         try (PathBuilder builder = new PathBuilder(fillMode(path.fillMode))) {
             int at = 0;
             for (int verb : path.verbs) {
@@ -160,10 +264,7 @@ final class SkijaCanvas implements GfxCanvas {
                                 "Tartine: unknown path verb " + verb);
                 }
             }
-            try (Path skijaPath = builder.snapshot();
-                    SkijaPaint skijaPaint = new SkijaPaint(paint)) {
-                canvas.drawPath(skijaPath, skijaPaint.paint());
-            }
+            return builder.snapshot();
         }
     }
 
@@ -188,6 +289,7 @@ final class SkijaCanvas implements GfxCanvas {
             throw new IllegalArgumentException(
                     "Tartine: SkijaCanvas requires a SkijaImage");
         }
+        changed();
         SamplingMode sampling = paint.filterBitmap
                 ? SamplingMode.LINEAR : SamplingMode.DEFAULT;
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
@@ -210,6 +312,7 @@ final class SkijaCanvas implements GfxCanvas {
         if (text.isEmpty()) {
             return;
         }
+        changed();
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
             canvas.drawTextLine(((SkijaFont) font).textLine(text), x, y,
                     skijaPaint.paint());
@@ -222,6 +325,7 @@ final class SkijaCanvas implements GfxCanvas {
             throw new IllegalArgumentException(
                     "Tartine: SkijaCanvas requires a SkijaPicture");
         }
+        changed();
         canvas.drawPicture(((SkijaPicture) picture).picture());
     }
 }

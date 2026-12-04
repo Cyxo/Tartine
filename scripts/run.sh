@@ -39,7 +39,10 @@ EXTRA=()
 if [ -n "$ACTIVITY" ]; then
     EXTRA=(--activity "$ACTIVITY")
 fi
+# Whole-app installs translate every dex class in one JVM, so a large APK
+# needs a big heap; TARTINE_HEAP overrides the default (e.g. "4g" or "12g").
 exec java \
+    -Xmx"${TARTINE_HEAP:-8g}" \
     --enable-native-access=ALL-UNNAMED \
     --add-exports java.base/jdk.internal.misc=ALL-UNNAMED \
     --sun-misc-unsafe-memory-access=allow \

@@ -178,6 +178,9 @@ public final class RenderLoop {
                     // torn frame on screen.
                     out.println("render: draw failed at: " + describe(failure)
                             + "; stopping");
+                    for (StackTraceElement frame : failure.getStackTrace()) {
+                        out.println("\tat " + frame);
+                    }
                     drawFailed = true;
                     break;
                 }

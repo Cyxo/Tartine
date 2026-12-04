@@ -60,12 +60,20 @@ final class TxMethodWriter implements Opcodes {
      */
     private final Map<Integer, Label> handlerTrampolines = new HashMap<>();
     /** Catch handler entry offsets: at these labels register state comes from
-     * the throw point, not linear emission. {@code regZero} is sticky
-     * (a {@code const #0} earlier on the linear path can mark a register
-     * zero even though it now holds a reference at catch entry), so only
-     * {@code regZero} is reset here — {@code regKind} drives the load type
-     * and must survive. */
+     * the throw point, not linear emission, so {@code regZero} is replaced by
+     * the per-handler try-region intersection in {@link #handlerZeros}. */
     private final Set<Integer> catchHandlerOffsets = new HashSet<>();
+
+    /**
+     * Per catch handler (entry offset): the AND of {@code regZero} over every
+     * instruction in the handler's try region, sampled immediately before
+     * each instruction. A handler can be entered from any throwing
+     * instruction, so that intersection — not the linear fall-through state
+     * at the handler label — is the only zero/null fact that holds on every
+     * entry path. This keeps a {@code const #0} null returned from a catch
+     * block null instead of boxing it into {@code Integer(0)}.
+     */
+    private final Map<Integer, boolean[]> handlerZeros = new HashMap<>();
 
     /**
      * Per join-label (offset): predecessor state snapshots captured at jump
@@ -99,6 +107,16 @@ final class TxMethodWriter implements Opcodes {
      * original register "uninitialized" at later uses (FlowLayoutKt).
      */
     private final int[] uninitGroup;
+    /**
+     * Internal type of a deferred {@code new-instance}: instead of storing
+     * the uninitialized ref in a local (where a handler frame would merge it
+     * with the pre-init null to TOP), the NEW object stays on the operand
+     * stack until its {@code <init>} and is only then stored. See
+     * {@link #deferredNews}.
+     */
+    private final String[] pendingNewType;
+    /** Instruction index of a {@code new-instance} whose NEW is deferred. */
+    private Map<Integer, String> deferredNews = Map.of();
     /** Slot created by new-instance before its constructor runs. The JVM
      *  verifier only permits {@code <init>} and astore on such refs, so a
      *  virtual call on one is a loud gap (fixture-only shape; real dx never
@@ -193,6 +211,7 @@ final class TxMethodWriter implements Opcodes {
         this.regZero = new boolean[regCount + 1];
         this.regUninit = new boolean[regCount + 1];
         this.uninitGroup = new int[regCount + 1];
+        this.pendingNewType = new String[regCount + 1];
         this.mv = cw.visitMethod(asmAccess(), method.name, TxTranslator.asmDesc(method),
                 null, null);
     }
@@ -235,7 +254,48 @@ final class TxMethodWriter implements Opcodes {
             mv = real;
         }
         resetRegisterState();
+        deferredNews = deferredNews();
         emitBody();
+    }
+
+    /**
+     * Finds {@code new-instance vX} whose very next read of {@code vX} (with
+     * no intervening branch) is the matching {@code <init>} receiver. Those
+     * can keep the NEW object on the operand stack until the constructor runs
+     * instead of parking an uninitialized ref in a local, which the JVM
+     * verifier merges to TOP with the pre-init null at any handler covering
+     * the constructor region (f33.f's catch-all finally).
+     */
+    private Map<Integer, String> deferredNews() {
+        Map<Integer, String> out = new HashMap<>();
+        for (int i = 0; i < insns.size(); i++) {
+            Insn in = insns.get(i);
+            if (!in.opcode.equals("new-instance")) {
+                continue;
+            }
+            int dst = in.registers.get(0);
+            boolean simple = false;
+            for (int j = i + 1; j < insns.size(); j++) {
+                Insn s = insns.get(j);
+                if (s.branchOffset != null || s.opcode.contains("switch")
+                        || s.opcode.contains("payload")) {
+                    break;
+                }
+                if (!s.registers.contains(dst)) {
+                    continue;
+                }
+                simple = (s.opcode.equals("invoke-direct")
+                            || s.opcode.equals("invoke-direct-range"))
+                        && s.registers.get(0) == dst
+                        && s.reference instanceof Insn.MethodRef ref
+                        && ref.name().equals("<init>");
+                break;
+            }
+            if (simple) {
+                out.put(i, TxDescriptors.internal(typeRef(in).descriptor()));
+            }
+        }
+        return out;
     }
 
     /**
@@ -248,9 +308,11 @@ final class TxMethodWriter implements Opcodes {
         Arrays.fill(regZero, false);
         Arrays.fill(regUninit, false);
         Arrays.fill(uninitGroup, 0);
+        Arrays.fill(pendingNewType, null);
         labels.clear();
         labelsVisited.clear();
         handlerTrampolines.clear();
+        handlerZeros.clear();
         joinPreds.clear();
         pendingResult = null;
         pendingArray = null;
@@ -327,6 +389,7 @@ final class TxMethodWriter implements Opcodes {
                 }
                 continue;
             }
+            snapshotTryStates(off);
             emitInsn(i);
         }
         // Boundary labels past the last instruction (exclusive try ends).
@@ -489,6 +552,31 @@ final class TxMethodWriter implements Opcodes {
                         uninitGroup.clone()));
     }
 
+    /**
+     * Intersects the current zero/null facts into every catch handler whose
+     * try region covers this instruction. Sampled before the instruction
+     * runs: a throwing instruction leaves its destination unwritten, so the
+     * handler observes the pre-instruction state.
+     */
+    private void snapshotTryStates(int off) {
+        for (DexMethod.Try t : method.tries) {
+            if (off < t.start || off >= t.end) {
+                continue;
+            }
+            for (DexMethod.Handler h : t.handlers) {
+                boolean[] zeros = handlerZeros.computeIfAbsent(h.address,
+                        x -> {
+                            boolean[] initial = new boolean[regZero.length];
+                            Arrays.fill(initial, true);
+                            return initial;
+                        });
+                for (int r = 0; r < regZero.length; r++) {
+                    zeros[r] &= regZero[r];
+                }
+            }
+        }
+    }
+
     /** Code whose flow never falls through to a following label. */
     private boolean isDeadEnd(Insn in) {
         return in.opcode.startsWith("goto") || isPayloadOp(in)
@@ -499,12 +587,16 @@ final class TxMethodWriter implements Opcodes {
         labelsVisited.add(off);
         mv.visitLabel(labels.get(off));
         if (catchHandlerOffsets.contains(off)) {
-            // Catch entry state comes from the throw point: regZero is sticky
-            // (a const #0 earlier on the linear path can mark a register zero
-            // even though it now holds a reference at catch entry). Reset only
-            // regZero — regKind drives the load type and must survive so
+            // Catch entry state comes from the throw point, not the linear
+            // path: use the zero facts intersected over the whole try region.
+            // regKind still drives the load type and must survive so
             // load(14, OBJ) emits ALOAD not ACONST_NULL.
-            Arrays.fill(regZero, false);
+            boolean[] zeros = handlerZeros.get(off);
+            if (zeros == null) {
+                Arrays.fill(regZero, false);
+            } else {
+                System.arraycopy(zeros, 0, regZero, 0, regZero.length);
+            }
         }
         List<JoinPred> preds = joinPreds.get(off);
         if (preds == null || preds.isEmpty()) {
@@ -802,6 +894,7 @@ final class TxMethodWriter implements Opcodes {
         // const-4 0, invoke-interface on the overwritten register).
         regUninit[reg] = false;
         uninitGroup[reg] = 0;
+        pendingNewType[reg] = null;
         final int slot = slotOf(reg);
         if (previewing) {
             // Mirror the real pass's value-kind tracking: a later move whose
@@ -1742,14 +1835,12 @@ final class TxMethodWriter implements Opcodes {
             return;
         }
         if (want == INT && k == OBJ && !regZero[reg]) {
-            // Interpreter-shaped boxing: the slot holds an Object whose
-            // numeric value flows into arithmetic (real dex unboxes at the
-            // source). Match the interpreter's arithmetic bridge and unbox
-            // Integer loudly.
-            mv.visitVarInsn(ALOAD, slotOf(reg));
-            mv.visitTypeInsn(CHECKCAST, "java/lang/Integer");
-            mv.visitMethodInsn(INVOKEVIRTUAL, "java/lang/Integer", "intValue",
-                    "()I", false);
+            // The slot holds an Object whose numeric value flows into
+            // arithmetic. Dispatch on the runtime box family: a register
+            // shuffle (Kotlin's default-argument moves) can carry a Float
+            // box into an int demand, and DEX reinterprets those bits
+            // instead of failing a CHECKCAST Integer.
+            emitMixedNumericLoad(slotOf(reg), want);
             return;
         }
         if (want == INT && k == OBJ) {
@@ -1778,32 +1869,11 @@ final class TxMethodWriter implements Opcodes {
             return;
         }
         if ((want == LONG || want == FLOAT || want == DOUBLE) && k == OBJ) {
-            // Unified polymorphic slot: the box family matches the last
-            // numeric store (each store kind boxed its own value type), so
-            // a checkcast of the matching box is safe.
-            mv.visitVarInsn(ALOAD, slotOf(reg));
-            String box;
-            String method0;
-            String desc;
-            switch (want) {
-                case LONG:
-                    box = "java/lang/Long";
-                    method0 = "longValue";
-                    desc = "()J";
-                    break;
-                case FLOAT:
-                    box = "java/lang/Float";
-                    method0 = "floatValue";
-                    desc = "()F";
-                    break;
-                default:
-                    box = "java/lang/Double";
-                    method0 = "doubleValue";
-                    desc = "()D";
-                    break;
-            }
-            mv.visitTypeInsn(CHECKCAST, box);
-            mv.visitMethodInsn(INVOKEVIRTUAL, box, method0, desc, false);
+            // A register shuffle can leave a different box family in the
+            // slot than this demand expects (Kotlin's default-argument
+            // constructor moves an Integer zero through float parameters),
+            // so dispatch on the runtime family rather than casting blindly.
+            emitMixedNumericLoad(slotOf(reg), want);
             return;
         }
         if (want != k && k != UNKNOWN && want != 'B' && want != 'C' && want != 'S') {
@@ -2129,8 +2199,18 @@ final class TxMethodWriter implements Opcodes {
         }
         if (op.equals("new-instance")) {
             int dst = in.registers.get(0);
-            mv.visitTypeInsn(NEW, TxDescriptors.internal(typeRef(in).descriptor()));
-            store(dst, OBJ);
+            String internal = TxDescriptors.internal(typeRef(in).descriptor());
+            String deferred = deferredNews.get(i);
+            if (deferred != null) {
+                // Keep the uninitialized NEW on the stack until its <init>
+                // (deferredNews) so it never sits in a local where a handler
+                // frame would merge it with the pre-init null to TOP.
+                mv.visitTypeInsn(NEW, deferred);
+                pendingNewType[dst] = deferred;
+            } else {
+                mv.visitTypeInsn(NEW, internal);
+                store(dst, OBJ);
+            }
             regArray[dst] = null;
             regUninit[dst] = true;
             uninitGroup[dst] = i + 1;
@@ -2690,9 +2770,20 @@ final class TxMethodWriter implements Opcodes {
             default:
                 throw gap("invoke kind " + op, in);
         }
+        int recv = -1;
+        boolean deferredCtor = false;
         if (!isStatic) {
-            int recv = in.registers.get(0);
-            load(recv, OBJ);
+            recv = in.registers.get(0);
+            deferredCtor = opcode == INVOKESPECIAL && name.equals("<init>")
+                    && pendingNewType[recv] != null;
+            if (deferredCtor) {
+                // The deferred NEW object is still on the operand stack
+                // (see deferredNews): duplicate it so <init> consumes one
+                // copy and the post-call ASTORE keeps the initialized ref.
+                mv.visitInsn(DUP);
+            } else {
+                load(recv, OBJ);
+            }
             if (opcode == INVOKEVIRTUAL || opcode == INVOKEINTERFACE) {
                 // Slot types can widen through CFG merges (and the
                 // interpreter tolerated verifier-invalid receivers, which
@@ -2715,6 +2806,18 @@ final class TxMethodWriter implements Opcodes {
                     // View.setMeasuredDimension on a View-typed this.
                     String receiver = opcode == INVOKEVIRTUAL
                             && resolver.protectedSuperMethod(method.owner, ref)
+                            ? method.owner : owner;
+                    mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(receiver));
+                }
+            } else if (opcode == INVOKESPECIAL && !name.equals("<init>")) {
+                // invoke-direct (private) and invoke-super receivers widen
+                // through CFG merges too. invokespecial wants the receiver
+                // assignable to the *accessing* class, not merely to the
+                // methodref's owner, so narrow to the current class whenever
+                // it is a subtype of the owner (the usual this/private/super
+                // shape) and to the owner otherwise.
+                if (!regUninit[recv]) {
+                    String receiver = resolver.isSubtypeOf(method.owner, owner)
                             ? method.owner : owner;
                     mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(receiver));
                 }
@@ -2808,9 +2911,26 @@ final class TxMethodWriter implements Opcodes {
             // though the method is static (invokestatic ignores the receiver).
             itf = true;
         }
-        mv.visitMethodInsn(opcode, TxDescriptors.internal(owner), name, desc,
-                itf);
+        String callOwner = owner;
+        if (op.startsWith("invoke-super") && resolver.isInterface(owner)) {
+            // DEX invoke-super may name a transitive superinterface; the JVM
+            // only accepts invokespecial on a direct superinterface, or on a
+            // superclass that inherits the default method. Retarget and keep
+            // the constant-pool tag (interface vs class) in sync.
+            String retarget = resolver.superCallOwner(method.owner, owner);
+            if (retarget != null) {
+                callOwner = retarget;
+                itf = resolver.isInterface(callOwner);
+            }
+        }
+        mv.visitMethodInsn(opcode, TxDescriptors.internal(callOwner), name,
+                desc, itf);
         pended(ref.returnType(), i);
+        if (deferredCtor) {
+            // Store the now-initialized receiver into its register (the
+            // local was never written by the deferred NEW).
+            store(recv, OBJ);
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -2822,6 +2942,22 @@ final class TxMethodWriter implements Opcodes {
         int arr = in.registers.get(1);
         int idx = in.registers.get(2);
         String op = in.opcode;
+        if (op.equals("aget-boolean") || op.equals("aget-byte")
+                || op.equals("aget-char") || op.equals("aget-short")) {
+            // The suffixed form names its component type in the opcode, so
+            // no tracked descriptor is needed: a register widened to Object
+            // by a loop or try/catch merge still gets a verifier-shaped
+            // array cast (the IDlayr <clinit>'s boolean[] across branches).
+            loadArrayAs(arr, op.equals("aget-boolean") ? "[Z"
+                    : op.equals("aget-byte") ? "[B"
+                    : op.equals("aget-char") ? "[C" : "[S");
+            load(idx, INT);
+            mv.visitInsn(op.equals("aget-char") ? CALOAD
+                    : op.equals("aget-short") ? SALOAD : BALOAD);
+            store(dst, INT);
+            regArray[dst] = null;
+            return;
+        }
         loadArray(arr);
         load(idx, INT);
         if (op.equals("aget-object")) {
@@ -2842,10 +2978,10 @@ final class TxMethodWriter implements Opcodes {
             store(dst, k);
             return;
         }
-        if (op.equals("aget") || op.equals("aget-boolean") || op.equals("aget-byte")
-                || op.equals("aget-char") || op.equals("aget-short")) {
-            // Bare aget (0x44) types per the array element; suffixed
-            // boolean/byte share baload semantics (zero-extend for boolean).
+        if (op.equals("aget")) {
+            // Bare aget (0x44) carries no element type: int and float arrays
+            // share the opcode, so it still resolves from the tracked
+            // descriptor.
             String elem = elementOf(arr);
             switch (elem) {
                 case "B": case "Z":
@@ -2877,9 +3013,9 @@ final class TxMethodWriter implements Opcodes {
                     throw gap("bare aget element " + elem, in);
             }
             regArray[dst] = null;
-        } else {
-            throw gap("aget kind " + op, in);
+            return;
         }
+        throw gap("aget kind " + op, in);
     }
 
     private void emitArrayPut(Insn in) {
@@ -2887,6 +3023,26 @@ final class TxMethodWriter implements Opcodes {
         int arr = in.registers.get(1);
         int idx = in.registers.get(2);
         String op = in.opcode;
+        if (op.equals("aput-boolean") || op.equals("aput-byte")
+                || op.equals("aput-char") || op.equals("aput-short")) {
+            // As with the suffixed agets, the opcode names the component
+            // type; only bare aput resolves it from the tracked descriptor.
+            loadArrayAs(arr, op.equals("aput-boolean") ? "[Z"
+                    : op.equals("aput-byte") ? "[B"
+                    : op.equals("aput-char") ? "[C" : "[S");
+            load(idx, INT);
+            if (op.equals("aput-char")) {
+                load(value, 'C');
+                mv.visitInsn(CASTORE);
+            } else if (op.equals("aput-short")) {
+                load(value, 'S');
+                mv.visitInsn(SASTORE);
+            } else {
+                load(value, INT);
+                mv.visitInsn(BASTORE);
+            }
+            return;
+        }
         loadArray(arr);
         load(idx, INT);
         if (op.equals("aput-object")) {
@@ -2900,18 +3056,7 @@ final class TxMethodWriter implements Opcodes {
             mv.visitInsn(k == DOUBLE ? DASTORE : LASTORE);
             return;
         }
-        if (op.equals("aput-char")) {
-            load(value, 'C');
-            mv.visitInsn(CASTORE);
-            return;
-        }
-        if (op.equals("aput-short")) {
-            load(value, 'S');
-            mv.visitInsn(SASTORE);
-            return;
-        }
-        if (op.equals("aput") || op.equals("aput-boolean") || op.equals("aput-byte")
-                || op.equals("aput-char") || op.equals("aput-short")) {
+        if (op.equals("aput")) {
             String elem = elementOf(arr);
             switch (elem) {
                 case "B": case "Z":
@@ -2975,6 +3120,20 @@ final class TxMethodWriter implements Opcodes {
         if (desc != null) {
             mv.visitTypeInsn(CHECKCAST, desc);
         }
+    }
+
+    /**
+     * Loads a register holding an array whose component type the opcode
+     * names. The suffixed aget/aput forms are authoritative about the array
+     * type (aget-boolean only ever reads a boolean[]), so this casts even
+     * when no descriptor was tracked — the slot may have been widened to
+     * {@code Object} by a loop or try/catch merge.
+     */
+    private void loadArrayAs(int reg, String desc) {
+        load(reg, OBJ);
+        // Always cast: the tracked map is path-insensitive and may still
+        // name the right array while the JVM local was widened to Object.
+        mv.visitTypeInsn(CHECKCAST, desc);
     }
 
     private void emitFilledNewArray(Insn in) {
@@ -3044,8 +3203,14 @@ final class TxMethodWriter implements Opcodes {
         // kind: kindOf collapses byte/char/short/boolean to INT, and using
         // iastore on a char[] (okio's hex digit table) fails verification.
         String elem = TxDescriptors.arrayElement(arrDesc);
-        loadArray(arr);
+        // Load the array per element: the array store consumes its array
+        // operand, so loading it once before the loop (and reloading after
+        // each store) leaves a reference on the operand stack when the last
+        // element is written. A fill whose fallthrough joins a branch that
+        // skipped it then reaches the label at a different stack height and
+        // ASM's frame merge fails (Realm.checkFilesDirAvailable's retry loop).
         for (int e = 0; e < payload.payloadData.size(); e++) {
+            loadArray(arr);
             pushInt(e);
             long bits = payload.payloadData.get(e);
             switch (elem) {
@@ -3080,7 +3245,6 @@ final class TxMethodWriter implements Opcodes {
                 default:
                     throw gap("fill-array-data element " + elem, in);
             }
-            loadArray(arr); // re-load the array for the next element
         }
     }
 
@@ -3159,7 +3323,12 @@ final class TxMethodWriter implements Opcodes {
         if (isStatic) {
             load(valueReg, k == OBJ || k == INT || k == FLOAT || k == LONG || k == DOUBLE
                     ? valueKindFor(ftype) : k);
-            if (refField) {
+            if (refField && !resolver.isInterface(ftype)) {
+                // Class-typed fields need the narrow; interface-typed ones
+                // do not: the JVM verifies interface field stores leniently
+                // (a non-implementor is accepted), while a CHECKCAST would
+                // fail at runtime on ART-valid code such as GMS's TapAndPay
+                // marker-interface assignment.
                 mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(ftype));
             }
             mv.visitFieldInsn(PUTSTATIC, internal, name, ftype);
@@ -3175,7 +3344,7 @@ final class TxMethodWriter implements Opcodes {
                 mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(receiver));
             }
             load(valueReg, valueKindFor(ftype));
-            if (refField) {
+            if (refField && !resolver.isInterface(ftype)) {
                 mv.visitTypeInsn(CHECKCAST, TxDescriptors.internal(ftype));
             }
             mv.visitFieldInsn(PUTFIELD, internal, name, ftype);

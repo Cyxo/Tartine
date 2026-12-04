@@ -72,6 +72,19 @@ public interface GfxBackend {
     /** Creates an offscreen raster surface; the caller owns and closes it. */
     GfxSurface createSurface(int width, int height);
 
+    /**
+     * Wraps a mutable raster image as a drawing surface whose pixels are the
+     * image's pixels. The caller owns and closes the surface; closing it must
+     * not close the image.
+     */
+    GfxSurface createSurface(GfxImage image);
+
+    /**
+     * Creates a mutable raster image, initially transparent. The caller owns
+     * and closes it.
+     */
+    GfxImage createImage(int width, int height);
+
     /** Creates a recorder for a display list; the caller owns and closes it. */
     GfxPictureRecorder newPictureRecorder();
 

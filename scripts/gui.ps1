@@ -30,7 +30,12 @@ if (-not $timeout) { $timeout = "0" }
 # allocateInstance failover run without JEP 498 terminal-deprecation warnings.
 # GLFW owns the process's main thread on macOS, so the window must be created
 # there: -XstartOnFirstThread (Windows/Linux dispatch to main either way).
+# Whole-app installs translate every dex class in one JVM, so a large APK
+# needs a big heap; TARTINE_HEAP overrides the default (e.g. "4g" or "12g").
+$heap = $env:TARTINE_HEAP
+if (-not $heap) { $heap = "8g" }
 $jvm = @(
+    "-Xmx$heap"
     "--enable-native-access=ALL-UNNAMED"
     "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED"
     "--sun-misc-unsafe-memory-access=allow"

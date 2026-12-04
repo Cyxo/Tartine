@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
     public class View implements AccessibilityEventSource, Drawable.Callback, KeyEvent.Callback {
@@ -1301,8 +1302,9 @@ import java.util.function.Consumer;
         return mAutofillHints;
     }
 
+    /** AOSP View.getAutofillId: this view's autofill identity. */
     public final AutofillId getAutofillId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getAutofillId()Landroid/view/autofill/AutofillId;");
+        return new AutofillId(getId());
     }
 
     public int getAutofillType() {
@@ -2099,7 +2101,9 @@ import java.util.function.Consumer;
     }
 
     public float getRequestedFrameRate() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getRequestedFrameRate()F");
+        // AOSP View.getRequestedFrameRate: the recorded preference, 0 by
+        // default (REQUESTED_FRAME_RATE_CATEGORY_DEFAULT).
+        return mPreferredFrameRate;
     }
 
     /** AOSP View.getResources() (lines 25854-25856 return the field seeded
@@ -2475,8 +2479,15 @@ import java.util.function.Consumer;
         return mRenderNode.getTranslationZ();
     }
 
+    /** AOSP View.sNextDrawingId: process-unique drawing ids. */
+    private static final AtomicLong NEXT_DRAWING_ID = new AtomicLong(1);
+
+    /** AOSP View.mUniqueDrawingId, assigned at construction. */
+    private final long mUniqueDrawingId = NEXT_DRAWING_ID.getAndIncrement();
+
+    /** AOSP View.getUniqueDrawingId: this view's stable drawing id. */
     public long getUniqueDrawingId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getUniqueDrawingId()J");
+        return mUniqueDrawingId;
     }
 
     public int getVerticalFadingEdgeLength() {
@@ -2757,6 +2768,9 @@ import java.util.function.Consumer;
         IBinder mWindowToken;
         boolean mHasWindowFocus;
         boolean mInEditMode;
+        // AOSP AttachInfo.mDebugLayout: layout-bounds overlay requested by
+        // the system; the shell never enables it.
+        boolean mDebugLayout;
         int mWindowVisibility = VISIBLE;
         long mDrawingTime;
 
@@ -2798,6 +2812,8 @@ import java.util.function.Consumer;
     private boolean mScrollContainer;
     /** AOSP mOverScrollMode; default OVER_SCROLL_IF_CONTENT_SCROLLS. */
     private int mOverScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS;
+    /** AOSP mPreferredFrameRate; default REQUESTED_FRAME_RATE_CATEGORY_DEFAULT. */
+    private float mPreferredFrameRate;
     /** AOSP mImportantForAutofill; default AUTO. */
     private int mImportantForAutofill = IMPORTANT_FOR_AUTOFILL_AUTO;
     /** AOSP View.mAutofillHints (staged; no AutofillManager reads it). */
@@ -3090,7 +3106,8 @@ import java.util.function.Consumer;
     }
 
     public final boolean isShowingLayoutBounds() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isShowingLayoutBounds()Z");
+        // AOSP View.isShowingLayoutBounds: the attach-info debug-layout flag.
+        return mAttachInfo != null && mAttachInfo.mDebugLayout;
     }
 
     public boolean isShown() {
@@ -4854,7 +4871,10 @@ import java.util.function.Consumer;
     }
 
     public void setRequestedFrameRate(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setRequestedFrameRate(F)V");
+        // AOSP View.setRequestedFrameRate: the view's preferred frame rate
+        // (a rendering hint valid while the view is invalidated). The shell's
+        // pacing is host VSync-bound, so the hint is recorded, not scheduled.
+        mPreferredFrameRate = arg0;
     }
 
     public final void setRevealOnFocusHint(boolean arg0) {

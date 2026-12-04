@@ -24,7 +24,12 @@ if (-not $target) { $target = "apks/app-debug.apk" }
 # of the deprecated sun.misc.Unsafe legacy default on JDK 25+ (LWJGL
 # Configuration.MEMORY_BACKEND); let LWJGL's sun.misc.Unsafe
 # allocateInstance failover run without JEP 498 terminal-deprecation warnings.
+# Whole-app installs translate every dex class in one JVM, so a large APK
+# needs a big heap; TARTINE_HEAP overrides the default (e.g. "4g" or "12g").
+$heap = $env:TARTINE_HEAP
+if (-not $heap) { $heap = "8g" }
 $jvm = @(
+    "-Xmx$heap"
     "--enable-native-access=ALL-UNNAMED"
     "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED"
     "--sun-misc-unsafe-memory-access=allow"

@@ -15,8 +15,17 @@ import java.util.ArrayList;
 
     public class ContentProvider implements ComponentCallbacks2 {
 
+    /**
+     * The context the host attached before {@link #onCreate()} (AOSP
+     * ContentProvider.attachInfo). InitializationProvider reads it to reach
+     * the application's PackageManager.
+     */
+    private Context mContext;
+
+    /** The provider record supplied by the host at attach time. */
+    private ProviderInfo mInfo;
+
     public ContentProvider() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;-><init>()V");
     }
 
     public ContentProviderResult[] applyBatch(String arg0, ArrayList<ContentProviderOperation> arg1) {
@@ -27,8 +36,15 @@ import java.util.ArrayList;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->applyBatch(Ljava/util/ArrayList;)[Landroid/content/ContentProviderResult;");
     }
 
+    /**
+     * AOSP ContentProvider.attachInfo: the ActivityThread hands the application
+     * context and the provider's manifest record to the freshly instantiated
+     * provider before calling {@link #onCreate()}. Tartine's host plays that
+     * role at launch (Main.installProviders).
+     */
     public void attachInfo(Context arg0, ProviderInfo arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->attachInfo(Landroid/content/Context;Landroid/content/pm/ProviderInfo;)V");
+        mContext = arg0;
+        mInfo = arg1;
     }
 
     public int bulkInsert(Uri arg0, ContentValues[] arg1) {
@@ -80,7 +96,7 @@ import java.util.ArrayList;
     }
 
     public final Context getContext() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->getContext()Landroid/content/Context;");
+        return mContext;
     }
 
     public final PathPermission[] getPathPermissions() {
@@ -88,7 +104,7 @@ import java.util.ArrayList;
     }
 
     public final String getReadPermission() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->getReadPermission()Ljava/lang/String;");
+        return mInfo == null ? null : mInfo.readPermission;
     }
 
     public String[] getStreamTypes(Uri arg0, String arg1) {
@@ -104,7 +120,7 @@ import java.util.ArrayList;
     }
 
     public final String getWritePermission() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->getWritePermission()Ljava/lang/String;");
+        return mInfo == null ? null : mInfo.writePermission;
     }
 
     public Uri insert(Uri arg0, ContentValues arg1) {
@@ -128,7 +144,7 @@ import java.util.ArrayList;
     }
 
     public boolean onCreate() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->onCreate()Z");
+        return true;
     }
 
     public void onLowMemory() {
@@ -188,7 +204,10 @@ import java.util.ArrayList;
     }
 
     public final Context requireContext() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentProvider;->requireContext()Landroid/content/Context;");
+        if (mContext == null) {
+            throw new IllegalStateException("ContentProvider has not been attached");
+        }
+        return mContext;
     }
 
     public final void restoreCallingIdentity(ContentProvider.CallingIdentity arg0) {

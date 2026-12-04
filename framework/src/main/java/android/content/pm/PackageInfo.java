@@ -39,6 +39,8 @@ import android.os.Parcelable;
     public String[] splitNames;
     public int[] splitRevisionCodes;
     public int versionCode;
+    /** AOSP PackageInfo.versionCodeMajor: the high 32 bits of the version. */
+    public int versionCodeMajor;
     public String versionName;
 
     public PackageInfo() {
@@ -56,12 +58,15 @@ import android.os.Parcelable;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageInfo;->getArchiveTimeMillis()J");
     }
 
+    /** AOSP PackageInfo.getLongVersionCode: major << 32 | minor. */
     public long getLongVersionCode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageInfo;->getLongVersionCode()J");
+        return ((long) versionCodeMajor << 32) | (versionCode & 0xFFFFFFFFL);
     }
 
+    /** AOSP PackageInfo.setLongVersionCode: splits the two halves. */
     public void setLongVersionCode(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageInfo;->setLongVersionCode(J)V");
+        versionCodeMajor = (int) (arg0 >>> 32);
+        versionCode = (int) arg0;
     }
 
     public String toString() {

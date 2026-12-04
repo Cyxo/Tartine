@@ -19,4 +19,9 @@ public class PorterDuffXfermode extends Xfermode {
     public PorterDuffXfermode(PorterDuff.Mode mode) {
         porterDuffMode = mode;
     }
+
+    /** The backing operator, read by Paint to update its blend-mode view. */
+    PorterDuff.Mode tartineMode() {
+        return porterDuffMode;
+    }
 }

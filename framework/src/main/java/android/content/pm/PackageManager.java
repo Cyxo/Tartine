@@ -17,11 +17,15 @@ import android.os.UserHandle;
 import java.io.File;
 import java.security.cert.Certificate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import tartine.fw.ContentProviders;
+import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 
     public class PackageManager {
@@ -395,12 +399,39 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getApplicationIcon(Ljava/lang/String;)Landroid/graphics/drawable/Drawable;");
     }
 
-    public ApplicationInfo getApplicationInfo(String arg0, PackageManager.ApplicationInfoFlags arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getApplicationInfo(Ljava/lang/String;Landroid/content/pm/PackageManager$ApplicationInfoFlags;)Landroid/content/pm/ApplicationInfo;");
+    public ApplicationInfo getApplicationInfo(String arg0, PackageManager.ApplicationInfoFlags arg1)
+            throws PackageManager.NameNotFoundException {
+        return getApplicationInfo(arg0, (int) (arg1 == null ? 0L : arg1.getValue()));
     }
 
-    public ApplicationInfo getApplicationInfo(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getApplicationInfo(Ljava/lang/String;I)Landroid/content/pm/ApplicationInfo;");
+    /**
+     * AOSP PackageManager.getApplicationInfo: only the installed package is
+     * visible to the shell. Anything else (Google Play Services above all)
+     * is not installed, so it answers NameNotFoundException — exactly what
+     * GMS's availability probe expects on a device without Play Services.
+     */
+    public ApplicationInfo getApplicationInfo(String arg0, int arg1)
+            throws PackageManager.NameNotFoundException {
+        if (arg0 == null || !PermissionManager.isConfigured()
+                || !arg0.equals(PermissionManager.packageName())) {
+            throw new NameNotFoundException(arg0);
+        }
+        ApplicationInfo info = currentApplicationInfo();
+        if ((arg1 & GET_META_DATA) != 0) {
+            info.metaData = PackageConfig.metaData();
+        }
+        return info;
+    }
+
+    /** The installed app's ApplicationInfo, mirroring the manifest values. */
+    private static ApplicationInfo currentApplicationInfo() {
+        ApplicationInfo info = new ApplicationInfo();
+        info.packageName = PermissionManager.packageName();
+        info.name = info.packageName;
+        info.targetSdkVersion = PackageConfig.targetSdkVersion();
+        info.flags = PackageConfig.applicationFlags();
+        info.enabled = true;
+        return info;
     }
 
     public CharSequence getApplicationLabel(ApplicationInfo arg0) {
@@ -428,7 +459,16 @@ import tartine.fw.PermissionManager;
     }
 
     public int getComponentEnabledSetting(ComponentName arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getComponentEnabledSetting(Landroid/content/ComponentName;)I");
+        // AOSP PackageManagerService keeps a per-component enabled setting.
+        // WorkManager reads SystemJobService's state before enabling it; the
+        // shell owns the same registry so the round trip is stable.
+        if (arg0 == null) {
+            return COMPONENT_ENABLED_STATE_DEFAULT;
+        }
+        synchronized (COMPONENT_ENABLED) {
+            Integer state = COMPONENT_ENABLED.get(arg0.flattenToString());
+            return state == null ? COMPONENT_ENABLED_STATE_DEFAULT : state;
+        }
     }
 
     public Drawable getDefaultActivityIcon() {
@@ -556,6 +596,9 @@ import tartine.fw.PermissionManager;
     private static PackageInfo currentPackageInfo(int flags) {
         PackageInfo info = new PackageInfo();
         info.packageName = PermissionManager.packageName();
+        info.applicationInfo = currentApplicationInfo();
+        info.setLongVersionCode(PackageConfig.versionCode());
+        info.versionName = PackageConfig.versionName();
         if ((flags & GET_PERMISSIONS) != 0) {
             List<String> requested = PermissionManager.declaredPermissions();
             info.requestedPermissions = requested.toArray(new String[0]);
@@ -642,12 +685,28 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getProperty(Ljava/lang/String;Ljava/lang/String;)Landroid/content/pm/PackageManager$Property;");
     }
 
-    public ProviderInfo getProviderInfo(ComponentName arg0, PackageManager.ComponentInfoFlags arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getProviderInfo(Landroid/content/ComponentName;Landroid/content/pm/PackageManager$ComponentInfoFlags;)Landroid/content/pm/ProviderInfo;");
+    /**
+     * AOSP PackageManager.getProviderInfo: the launched app's declared
+     * provider record (name, authorities, exported, init order and, with
+     * {@code GET_META_DATA}, its metadata bundle). A component the manifest
+     * does not declare is not installed, so it answers
+     * NameNotFoundException. AndroidX Startup's InitializationProvider reads
+     * its initializer list through this call.
+     */
+    public ProviderInfo getProviderInfo(ComponentName arg0, PackageManager.ComponentInfoFlags arg1)
+            throws PackageManager.NameNotFoundException {
+        return getProviderInfo(arg0,
+                (int) (arg1 == null ? 0L : arg1.getValue()));
     }
 
-    public ProviderInfo getProviderInfo(ComponentName arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getProviderInfo(Landroid/content/ComponentName;I)Landroid/content/pm/ProviderInfo;");
+    public ProviderInfo getProviderInfo(ComponentName arg0, int arg1)
+            throws PackageManager.NameNotFoundException {
+        ProviderInfo info = ContentProviders.providerInfo(arg0, arg1);
+        if (info == null) {
+            throw new NameNotFoundException(
+                    arg0 == null ? null : arg0.flattenToString());
+        }
+        return info;
     }
 
     public ActivityInfo getReceiverInfo(ComponentName arg0, PackageManager.ComponentInfoFlags arg1) {
@@ -674,12 +733,38 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getResourcesForApplication(Ljava/lang/String;)Landroid/content/res/Resources;");
     }
 
-    public ServiceInfo getServiceInfo(ComponentName arg0, PackageManager.ComponentInfoFlags arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getServiceInfo(Landroid/content/ComponentName;Landroid/content/pm/PackageManager$ComponentInfoFlags;)Landroid/content/pm/ServiceInfo;");
+    public ServiceInfo getServiceInfo(ComponentName arg0, PackageManager.ComponentInfoFlags arg1)
+            throws PackageManager.NameNotFoundException {
+        return getServiceInfo(arg0, (int) (arg1 == null ? 0L : arg1.getValue()));
     }
 
-    public ServiceInfo getServiceInfo(ComponentName arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->getServiceInfo(Landroid/content/ComponentName;I)Landroid/content/pm/ServiceInfo;");
+    /**
+     * AOSP PackageManager.getServiceInfo(ComponentName, int): the launched
+     * package's service record. Like {@link #getActivityInfo}, the shell
+     * knows the requested component belongs to the installed app but carries
+     * no manifest declaration bits, so the record reports the name, owning
+     * package and enabled state. Firebase's ComponentDiscovery reads the
+     * {@code com.google.firebase.components.ComponentDiscoveryService}
+     * metadata this way.
+     */
+    public ServiceInfo getServiceInfo(ComponentName arg0, int arg1)
+            throws PackageManager.NameNotFoundException {
+        if (arg0 == null || !PermissionManager.isConfigured()
+                || !arg0.getPackageName().equals(PermissionManager.packageName())) {
+            throw new NameNotFoundException(arg0 == null
+                    ? null : arg0.flattenToString());
+        }
+        ServiceInfo info = new ServiceInfo();
+        info.packageName = arg0.getPackageName();
+        info.name = arg0.getClassName();
+        info.applicationInfo = currentPackageInfo(0).applicationInfo;
+        info.enabled = true;
+        info.exported = true;
+        info.processName = info.packageName;
+        if ((arg1 & GET_META_DATA) != 0) {
+            info.metaData = PackageConfig.metaData();
+        }
+        return info;
     }
 
     public List<SharedLibraryInfo> getSharedLibraries(PackageManager.PackageInfoFlags arg0) {
@@ -750,12 +835,18 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->hasSigningCertificate(Ljava/lang/String;[BI)Z");
     }
 
+    /**
+     * AOSP PackageManager.hasSystemFeature: the desktop declares no Android
+     * hardware features. In particular no watch/TV/automotive type, which is
+     * what GMS's DeviceProperties probes before picking a device class.
+     */
     public boolean hasSystemFeature(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->hasSystemFeature(Ljava/lang/String;)Z");
+        return false;
     }
 
+    /** Versioned feature probe: same empty feature set. */
     public boolean hasSystemFeature(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->hasSystemFeature(Ljava/lang/String;I)Z");
+        return false;
     }
 
     public boolean isAppArchivable(String arg0) {
@@ -779,11 +870,14 @@ import tartine.fw.PermissionManager;
     }
 
     public boolean isInstantApp() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->isInstantApp()Z");
+        // A Tartine launch is always an installed app (there is no instant-
+        // app runtime); Realm probes this before opening its config.
+        return false;
     }
 
     public boolean isInstantApp(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->isInstantApp(Ljava/lang/String;)Z");
+        // Same answer for the per-package query.
+        return false;
     }
 
     public boolean isPackageStopped(String arg0) {
@@ -867,11 +961,15 @@ import tartine.fw.PermissionManager;
     }
 
     public List<ResolveInfo> queryIntentServices(Intent arg0, PackageManager.ResolveInfoFlags arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->queryIntentServices(Landroid/content/Intent;Landroid/content/pm/PackageManager$ResolveInfoFlags;)Ljava/util/List;");
+        return queryIntentServices(arg0, (int) (arg1 == null ? 0L : arg1.getValue()));
     }
 
+    /**
+     * AOSP queryIntentServices: the shell hosts no external service
+     * packages, so an implicit service query has no matches.
+     */
     public List<ResolveInfo> queryIntentServices(Intent arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->queryIntentServices(Landroid/content/Intent;I)Ljava/util/List;");
+        return java.util.Collections.emptyList();
     }
 
     public List<PermissionInfo> queryPermissionsByGroup(String arg0, int arg1) throws PackageManager.NameNotFoundException {
@@ -929,11 +1027,13 @@ import tartine.fw.PermissionManager;
     }
 
     public ProviderInfo resolveContentProvider(String arg0, PackageManager.ComponentInfoFlags arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->resolveContentProvider(Ljava/lang/String;Landroid/content/pm/PackageManager$ComponentInfoFlags;)Landroid/content/pm/ProviderInfo;");
+        return resolveContentProvider(arg0,
+                (int) (arg1 == null ? 0L : arg1.getValue()));
     }
 
+    /** AOSP resolveContentProvider: declared provider for an authority. */
     public ProviderInfo resolveContentProvider(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->resolveContentProvider(Ljava/lang/String;I)Landroid/content/pm/ProviderInfo;");
+        return ContentProviders.resolveProvider(arg0, arg1);
     }
 
     public ResolveInfo resolveService(Intent arg0, PackageManager.ResolveInfoFlags arg1) {
@@ -957,8 +1057,20 @@ import tartine.fw.PermissionManager;
     }
 
     public void setComponentEnabledSetting(ComponentName arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->setComponentEnabledSetting(Landroid/content/ComponentName;II)V");
+        // AOSP records the new state (and honours DONT_KILL_APP, which the
+        // shell has no process to kill for). WorkManager enables its
+        // SystemJobService through this call.
+        if (arg0 == null) {
+            return;
+        }
+        synchronized (COMPONENT_ENABLED) {
+            COMPONENT_ENABLED.put(arg0.flattenToString(), arg1);
+        }
     }
+
+    /** AOSP PackageManagerService's per-component enabled-state table. */
+    private static final Map<String, Integer> COMPONENT_ENABLED =
+            new HashMap<>();
 
     public void setComponentEnabledSettings(List<PackageManager.ComponentEnabledSetting> arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager;->setComponentEnabledSettings(Ljava/util/List;)V");
@@ -1021,14 +1133,19 @@ import tartine.fw.PermissionManager;
             public ComponentEnabledSetting() {
             }
         }
-        public static class ComponentInfoFlags {
+        public static final class ComponentInfoFlags {
+        private final long value;
+
+        ComponentInfoFlags(long value) {
+            this.value = value;
+        }
 
         public long getValue() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager$ComponentInfoFlags;->getValue()J");
+            return value;
         }
 
         public static PackageManager.ComponentInfoFlags of(long arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/PackageManager$ComponentInfoFlags;->of(J)Landroid/content/pm/PackageManager$ComponentInfoFlags;");
+            return new PackageManager.ComponentInfoFlags(arg0);
         }
         }
         public static interface OnChecksumsReadyListener {

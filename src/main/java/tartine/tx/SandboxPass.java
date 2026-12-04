@@ -62,6 +62,12 @@ final class SandboxPass extends ClassVisitor {
             if (superName.equals("java/io/File")) {
                 throw denied("guest subclasses of java.io.File are not available");
             }
+            if (superName.equals("java/util/zip/ZipFile")) {
+                // The constructor rewrite targets the final GuestZipFile;
+                // a guest subclass would invoke it on a non-GuestZipFile.
+                throw denied("guest subclasses of java.util.zip.ZipFile"
+                        + " are not available");
+            }
             String denial = SandboxPolicy.classDenial(superName, isGuest);
             if (denial != null) {
                 throw denied("superclass " + denial);
@@ -133,19 +139,25 @@ final class SandboxPass extends ClassVisitor {
                     super.visitTypeInsn(opcode, FILE_STREAM_OWNERS.get(type));
                     return;
                 }
+                if (opcode == Opcodes.NEW
+                        && type.equals("java/util/zip/ZipFile")) {
+                    // The archive path resolves through the Vfs; the object
+                    // stays a ZipFile for verifier/type compatibility.
+                    super.visitTypeInsn(opcode,
+                            "tartine/guest/GuestZipFile");
+                    return;
+                }
                 if (opcode == Opcodes.NEW && NETWORK_OWNERS.containsKey(type)) {
                     // Connected constructors check INTERNET in a super
                     // argument, before the JDK can perform DNS or connect.
                     super.visitTypeInsn(opcode, NETWORK_OWNERS.get(type));
                     return;
                 }
-                if (type.equals("java/lang/Runtime")) {
-                    if (opcode == Opcodes.NEW) {
-                        throw denied("Runtime: host runtime access is not"
-                                + " available");
-                    }
-                    super.visitTypeInsn(opcode, "tartine/guest/GuestRuntime");
-                    return;
+                if (opcode == Opcodes.NEW && type.equals("java/lang/Runtime")) {
+                    // Runtime stays a real host type (guest fields hold it);
+                    // only construction is denied, calls gate on the allowlist.
+                    throw denied("Runtime: host runtime access is not"
+                            + " available");
                 }
                 if (type.equals("java/lang/ClassLoader")) {
                     if (opcode == Opcodes.NEW) {
@@ -196,6 +208,17 @@ final class SandboxPass extends ClassVisitor {
                     }
                     delegate.visitMethodInsn(Opcodes.INVOKESPECIAL,
                             FILE_STREAM_OWNERS.get(owner), name, descriptor,
+                            false);
+                    return;
+                }
+                if (name.equals("<init>")
+                        && owner.equals("java/util/zip/ZipFile")) {
+                    if (!SandboxPolicy.zipCtorSupported(descriptor)) {
+                        throw denied("ZipFile construction is not available: "
+                                + descriptor);
+                    }
+                    delegate.visitMethodInsn(Opcodes.INVOKESPECIAL,
+                            "tartine/guest/GuestZipFile", name, descriptor,
                             false);
                     return;
                 }
@@ -265,6 +288,18 @@ final class SandboxPass extends ClassVisitor {
                                 + "Ljava/lang/Class;)Ljava/lang/Class;");
                         return;
                     }
+                    if (name.equals("getResourceAsStream") && descriptor.equals(
+                            "(Ljava/lang/String;)Ljava/io/InputStream;")) {
+                        // The receiver is the calling class, so the static
+                        // bridge keeps the operand stack shape: (Class, name).
+                        // Resources come from the installed APK, never the
+                        // host classpath.
+                        staticCall(delegate, "tartine/guest/GuestResources",
+                                "getResourceAsStream",
+                                "(Ljava/lang/Class;Ljava/lang/String;)"
+                                + "Ljava/io/InputStream;");
+                        return;
+                    }
                 }
                 if (owner.equals("java/util/ServiceLoader")) {
                     serviceLoaderCall(delegate, name, descriptor);
@@ -288,7 +323,33 @@ final class SandboxPass extends ClassVisitor {
                     return;
                 }
                 if (owner.equals("java/lang/Runtime")) {
-                    runtimeCall(delegate, name, descriptor);
+                    runtimeCall(delegate, opcode, owner, name, descriptor,
+                            isInterface);
+                    return;
+                }
+                if (owner.equals("java/lang/Thread")
+                        && (name.equals("getContextClassLoader")
+                                || name.equals("setContextClassLoader"))) {
+                    // Coroutine workers save and restore context loaders.
+                    // The bridge keeps host loaders out of guest frames
+                    // instead of denying every worker class (Sentry/WorkManager
+                    // schedule on Dispatchers.IO).
+                    String bridge = name.equals("getContextClassLoader")
+                            ? "(Ljava/lang/Thread;)Ljava/lang/ClassLoader;"
+                            : "(Ljava/lang/Thread;Ljava/lang/ClassLoader;)V";
+                    delegate.visitMethodInsn(Opcodes.INVOKESTATIC,
+                            "tartine/guest/GuestThreads", name, bridge, false);
+                    return;
+                }
+                if (owner.equals("java/lang/System")
+                        && (name.equals("loadLibrary") || name.equals("load"))
+                        && descriptor.equals("(Ljava/lang/String;)V")) {
+                    // The host has no Android native loader. Treat the load
+                    // as an inert success so libraries that only probe their
+                    // presence can initialize (RealmCore.loadLibrary). The
+                    // native methods themselves remain a loud gap.
+                    staticCall(delegate, "tartine/guest/GuestNative", name,
+                            "(Ljava/lang/String;)V");
                     return;
                 }
                 if (owner.equals("java/lang/System")
@@ -507,6 +568,18 @@ final class SandboxPass extends ClassVisitor {
                     "tartine/guest/GuestClassLoader", name, descriptor, false);
             return;
         }
+        if (name.equals("getResource") && descriptor.equals(
+                "(Ljava/lang/String;)Ljava/net/URL;")) {
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
+                    "tartine/guest/GuestClassLoader", name, descriptor, false);
+            return;
+        }
+        if (name.equals("getResourceAsStream") && descriptor.equals(
+                "(Ljava/lang/String;)Ljava/io/InputStream;")) {
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
+                    "tartine/guest/GuestClassLoader", name, descriptor, false);
+            return;
+        }
         if (name.equals("getParent")
                 && descriptor.equals("()Ljava/lang/ClassLoader;")) {
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
@@ -518,21 +591,19 @@ final class SandboxPass extends ClassVisitor {
     }
 
     /**
-     * Rewrites a {@code java.lang.Runtime} call: {@code getRuntime()} returns
-     * the {@code GuestRuntime} singleton and the allowlisted queries become
-     * static calls on it. Everything else is a named denial.
+     * Gates a {@code java.lang.Runtime} call. Runtime is a real host type
+     * (guest fields and signatures hold it, e.g. Sentry's
+     * ShutdownHookIntegration), so the harmless calls go straight through:
+     * {@code getRuntime()}, the memory/CPU queries and shutdown hooks.
+     * Process control ({@code exec}, {@code exit}, {@code halt}) and native
+     * loading stay named denials.
      */
-    private void runtimeCall(MethodVisitor mv, String name, String descriptor) {
-        if (name.equals("getRuntime")
-                && descriptor.equals("()Ljava/lang/Runtime;")) {
-            staticCall(mv, "tartine/guest/GuestRuntime", "getRuntime",
-                    "()Ltartine/guest/GuestRuntime;");
-            return;
-        }
-        if (SandboxPolicy.RUNTIME_ALLOWED.contains(name)
-                && descriptor.startsWith("()")) {
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL,
-                    "tartine/guest/GuestRuntime", name, descriptor, false);
+    private void runtimeCall(MethodVisitor mv, int opcode, String owner,
+            String name, String descriptor, boolean isInterface) {
+        if ((name.equals("getRuntime")
+                && descriptor.equals("()Ljava/lang/Runtime;"))
+                || SandboxPolicy.RUNTIME_ALLOWED.contains(name)) {
+            mv.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
             return;
         }
         throw denied("Runtime." + name + descriptor

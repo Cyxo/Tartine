@@ -22,15 +22,25 @@ import android.util.Printer;
     public String writePermission;
 
     public ProviderInfo() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ProviderInfo;-><init>()V");
     }
 
     public ProviderInfo(ProviderInfo arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ProviderInfo;-><init>(Landroid/content/pm/ProviderInfo;)V");
+        super(arg0);
+        authority = arg0.authority;
+        flags = arg0.flags;
+        forceUriPermissions = arg0.forceUriPermissions;
+        grantUriPermissions = arg0.grantUriPermissions;
+        initOrder = arg0.initOrder;
+        isSyncable = arg0.isSyncable;
+        multiprocess = arg0.multiprocess;
+        pathPermissions = arg0.pathPermissions;
+        readPermission = arg0.readPermission;
+        uriPermissionPatterns = arg0.uriPermissionPatterns;
+        writePermission = arg0.writePermission;
     }
 
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ProviderInfo;->describeContents()I");
+        return 0;
     }
 
     public void dump(Printer arg0, String arg1) {

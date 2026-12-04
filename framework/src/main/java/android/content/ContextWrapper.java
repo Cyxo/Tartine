@@ -254,16 +254,18 @@ import java.util.function.IntConsumer;
         return super.getAssets();
     }
 
-    public AttributionSource getAttributionSource() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getAttributionSource()Landroid/content/AttributionSource;");
+    public String getAttributionTag() {
+        return mBase == null ? super.getAttributionTag()
+                : mBase.getAttributionTag();
     }
 
-    public String getAttributionTag() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getAttributionTag()Ljava/lang/String;");
+    public AttributionSource getAttributionSource() {
+        return mBase == null ? super.getAttributionSource()
+                : mBase.getAttributionSource();
     }
 
     public File getCacheDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getCacheDir()Ljava/io/File;");
+        return mBase == null ? super.getCacheDir() : mBase.getCacheDir();
     }
 
     public ClassLoader getClassLoader() {
@@ -271,7 +273,7 @@ import java.util.function.IntConsumer;
     }
 
     public File getCodeCacheDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getCodeCacheDir()Ljava/io/File;");
+        return mBase == null ? super.getCodeCacheDir() : mBase.getCodeCacheDir();
     }
 
     public ContentResolver getContentResolver() {
@@ -282,11 +284,11 @@ import java.util.function.IntConsumer;
     }
 
     public File getDataDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getDataDir()Ljava/io/File;");
+        return mBase == null ? super.getDataDir() : mBase.getDataDir();
     }
 
     public File getDatabasePath(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getDatabasePath(Ljava/lang/String;)Ljava/io/File;");
+        return mBase == null ? super.getDatabasePath(arg0) : mBase.getDatabasePath(arg0);
     }
 
     public int getDeviceId() {
@@ -294,7 +296,7 @@ import java.util.function.IntConsumer;
     }
 
     public File getDir(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getDir(Ljava/lang/String;I)Ljava/io/File;");
+        return mBase == null ? super.getDir(arg0, arg1) : mBase.getDir(arg0, arg1);
     }
 
     public Display getDisplay() {
@@ -302,19 +304,19 @@ import java.util.function.IntConsumer;
     }
 
     public File getExternalCacheDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getExternalCacheDir()Ljava/io/File;");
+        return mBase == null ? super.getExternalCacheDir() : mBase.getExternalCacheDir();
     }
 
     public File[] getExternalCacheDirs() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getExternalCacheDirs()[Ljava/io/File;");
+        return mBase == null ? super.getExternalCacheDirs() : mBase.getExternalCacheDirs();
     }
 
     public File getExternalFilesDir(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;");
+        return mBase == null ? super.getExternalFilesDir(arg0) : mBase.getExternalFilesDir(arg0);
     }
 
     public File[] getExternalFilesDirs(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getExternalFilesDirs(Ljava/lang/String;)[Ljava/io/File;");
+        return mBase == null ? super.getExternalFilesDirs(arg0) : mBase.getExternalFilesDirs(arg0);
     }
 
     public File[] getExternalMediaDirs() {
@@ -322,11 +324,11 @@ import java.util.function.IntConsumer;
     }
 
     public File getFileStreamPath(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getFileStreamPath(Ljava/lang/String;)Ljava/io/File;");
+        return mBase == null ? super.getFileStreamPath(arg0) : mBase.getFileStreamPath(arg0);
     }
 
     public File getFilesDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getFilesDir()Ljava/io/File;");
+        return mBase == null ? super.getFilesDir() : mBase.getFilesDir();
     }
 
     public Executor getMainExecutor() {
@@ -334,11 +336,12 @@ import java.util.function.IntConsumer;
     }
 
     public Looper getMainLooper() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getMainLooper()Landroid/os/Looper;");
+        // AOSP ContextWrapper.getMainLooper: delegate to the base context.
+        return mBase == null ? super.getMainLooper() : mBase.getMainLooper();
     }
 
     public File getNoBackupFilesDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getNoBackupFilesDir()Ljava/io/File;");
+        return mBase == null ? super.getNoBackupFilesDir() : mBase.getNoBackupFilesDir();
     }
 
     public File getObbDir() {
@@ -448,7 +451,11 @@ import java.util.function.IntConsumer;
     }
 
     public boolean isDeviceProtectedStorage() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->isDeviceProtectedStorage()Z");
+        // AOSP ContextWrapper: delegate to the base context; a root wrapper
+        // has one credential-protected data dir, so it is never device-
+        // protected (WorkManager's data-path probe).
+        return mBase == null ? super.isDeviceProtectedStorage()
+                : mBase.isDeviceProtectedStorage();
     }
 
     public boolean isRestricted() {
@@ -468,12 +475,16 @@ import java.util.function.IntConsumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->moveSharedPreferencesFrom(Landroid/content/Context;Ljava/lang/String;)Z");
     }
 
-    public FileInputStream openFileInput(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->openFileInput(Ljava/lang/String;)Ljava/io/FileInputStream;");
+    public FileInputStream openFileInput(String arg0)
+            throws java.io.FileNotFoundException {
+        return mBase == null ? super.openFileInput(arg0)
+                : mBase.openFileInput(arg0);
     }
 
-    public FileOutputStream openFileOutput(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->openFileOutput(Ljava/lang/String;I)Ljava/io/FileOutputStream;");
+    public FileOutputStream openFileOutput(String arg0, int arg1)
+            throws java.io.FileNotFoundException {
+        return mBase == null ? super.openFileOutput(arg0, arg1)
+                : mBase.openFileOutput(arg0, arg1);
     }
 
     public SQLiteDatabase openOrCreateDatabase(String arg0, int arg1, SQLiteDatabase.CursorFactory arg2) {
@@ -500,27 +511,27 @@ import java.util.function.IntConsumer;
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;");
+        return mBase.registerReceiver(arg0, arg1);
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;I)Landroid/content/Intent;");
+        return mBase.registerReceiver(arg0, arg1, arg2);
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1, String arg2, Handler arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;Ljava/lang/String;Landroid/os/Handler;)Landroid/content/Intent;");
+        return mBase.registerReceiver(arg0, arg1, arg2, arg3);
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1, String arg2, Handler arg3, int arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;Ljava/lang/String;Landroid/os/Handler;I)Landroid/content/Intent;");
+        return mBase.registerReceiver(arg0, arg1, arg2, arg3, arg4);
     }
 
     public void removeStickyBroadcast(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->removeStickyBroadcast(Landroid/content/Intent;)V");
+        mBase.removeStickyBroadcast(arg0);
     }
 
     public void removeStickyBroadcastAsUser(Intent arg0, UserHandle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->removeStickyBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)V");
+        mBase.removeStickyBroadcastAsUser(arg0, arg1);
     }
 
     public void revokeSelfPermissionsOnKill(Collection<String> arg0) {
@@ -536,71 +547,76 @@ import java.util.function.IntConsumer;
     }
 
     public void sendBroadcast(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendBroadcast(Landroid/content/Intent;)V");
+        mBase.sendBroadcast(arg0);
     }
 
     public void sendBroadcast(Intent arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendBroadcast(Landroid/content/Intent;Ljava/lang/String;)V");
+        mBase.sendBroadcast(arg0, arg1);
     }
 
     public void sendBroadcast(Intent arg0, String arg1, Bundle arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendBroadcast(arg0, arg1, arg2);
     }
 
     public void sendBroadcastAsUser(Intent arg0, UserHandle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)V");
+        mBase.sendBroadcastAsUser(arg0, arg1);
     }
 
     public void sendBroadcastAsUser(Intent arg0, UserHandle arg1, String arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;Ljava/lang/String;)V");
+        mBase.sendBroadcastAsUser(arg0, arg1, arg2);
+    }
+
+    @Override
+    public void sendBroadcastWithMultiplePermissions(Intent arg0, String[] arg1) {
+        mBase.sendBroadcastWithMultiplePermissions(arg0, arg1);
     }
 
     public void sendOrderedBroadcast(Intent arg0, int arg1, String arg2, String arg3, BroadcastReceiver arg4, Handler arg5, String arg6, Bundle arg7, Bundle arg8) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcast(Landroid/content/Intent;ILjava/lang/String;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;Ljava/lang/String;Landroid/os/Bundle;Landroid/os/Bundle;)V");
+        mBase.sendOrderedBroadcast(arg0, arg3, arg2, arg4, arg5, 0, arg6, arg7);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;)V");
+        mBase.sendOrderedBroadcast(arg0, arg1);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, BroadcastReceiver arg2, Handler arg3, int arg4, String arg5, Bundle arg6) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendOrderedBroadcast(arg0, arg1, arg2, arg3, arg4, arg5, arg6);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, Bundle arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendOrderedBroadcast(arg0, arg1, arg2);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, Bundle arg2, BroadcastReceiver arg3, Handler arg4, int arg5, String arg6, Bundle arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/os/Bundle;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendOrderedBroadcast(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, String arg2, BroadcastReceiver arg3, Handler arg4, int arg5, String arg6, Bundle arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendOrderedBroadcast(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
     }
 
     public void sendOrderedBroadcastAsUser(Intent arg0, UserHandle arg1, String arg2, BroadcastReceiver arg3, Handler arg4, int arg5, String arg6, Bundle arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendOrderedBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendOrderedBroadcastAsUser(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
     }
 
     public void sendStickyBroadcast(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendStickyBroadcast(Landroid/content/Intent;)V");
+        mBase.sendStickyBroadcast(arg0);
     }
 
     public void sendStickyBroadcast(Intent arg0, Bundle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendStickyBroadcast(Landroid/content/Intent;Landroid/os/Bundle;)V");
+        mBase.sendStickyBroadcast(arg0, arg1);
     }
 
     public void sendStickyBroadcastAsUser(Intent arg0, UserHandle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendStickyBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)V");
+        mBase.sendStickyBroadcastAsUser(arg0, arg1);
     }
 
     public void sendStickyOrderedBroadcast(Intent arg0, BroadcastReceiver arg1, Handler arg2, int arg3, String arg4, Bundle arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendStickyOrderedBroadcast(Landroid/content/Intent;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendStickyOrderedBroadcast(arg0, arg1, arg2, arg3, arg4, arg5);
     }
 
     public void sendStickyOrderedBroadcastAsUser(Intent arg0, UserHandle arg1, BroadcastReceiver arg2, Handler arg3, int arg4, String arg5, Bundle arg6) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->sendStickyOrderedBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        mBase.sendStickyOrderedBroadcastAsUser(arg0, arg1, arg2, arg3, arg4, arg5, arg6);
     }
 
     public void setTheme(int arg0) {
@@ -684,7 +700,7 @@ import java.util.function.IntConsumer;
     }
 
     public void unregisterReceiver(BroadcastReceiver arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->unregisterReceiver(Landroid/content/BroadcastReceiver;)V");
+        mBase.unregisterReceiver(arg0);
     }
 
     public void updateServiceGroup(ServiceConnection arg0, int arg1, int arg2) {

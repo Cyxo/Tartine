@@ -1,5 +1,7 @@
 package tartine.fw;
 
+import android.os.Bundle;
+
 /**
  * Installed-app metadata seam. The host reads the manifest before guest code
  * launches (package name, target SDK, application flags) and installs it here;
@@ -13,6 +15,9 @@ public final class PackageConfig {
     private static volatile String packageName = "";
     private static volatile int targetSdkVersion = 1;
     private static volatile int applicationFlags;
+    private static volatile Bundle metaData;
+    private static volatile long versionCode;
+    private static volatile String versionName = "";
 
     private PackageConfig() {
     }
@@ -28,11 +33,25 @@ public final class PackageConfig {
         applicationFlags = flags;
     }
 
+    /** Installs the manifest {@code <meta-data>} bundle (null when absent). */
+    public static void installMetadata(Bundle applicationMetaData) {
+        metaData = applicationMetaData;
+    }
+
+    /** Installs the manifest version code/name for PackageInfo answers. */
+    public static void installVersion(long appVersionCode, String appVersionName) {
+        versionCode = appVersionCode;
+        versionName = appVersionName == null ? "" : appVersionName;
+    }
+
     /** Test seam: return to the unattached-context defaults. */
     public static void reset() {
         packageName = "";
         targetSdkVersion = 1;
         applicationFlags = 0;
+        metaData = null;
+        versionCode = 0;
+        versionName = "";
     }
 
     public static String packageName() {
@@ -45,5 +64,20 @@ public final class PackageConfig {
 
     public static int applicationFlags() {
         return applicationFlags;
+    }
+
+    /** Manifest {@code <meta-data>} values, or null when none were declared. */
+    public static Bundle metaData() {
+        return metaData;
+    }
+
+    /** Manifest {@code android:versionCode} (0 when undeclared). */
+    public static long versionCode() {
+        return versionCode;
+    }
+
+    /** Manifest {@code android:versionName} (empty when undeclared). */
+    public static String versionName() {
+        return versionName;
     }
 }

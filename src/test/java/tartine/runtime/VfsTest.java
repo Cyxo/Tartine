@@ -135,6 +135,17 @@ class VfsTest {
     }
 
     @Test
+    void leadingDotNamesAreLegalSegments() {
+        // Realm creates <filesDir>/.realm.temp; a Unix hidden name is a legal
+        // guest segment (only the exact "." / ".." segments are traversal).
+        assertEquals(root.resolve("data").resolve("com.example").resolve("files")
+                        .resolve(".realm.temp"),
+                guestPath("/data/data/com.example/files/.realm.temp"));
+        assertNull(guestPath("/sdcard/.."));
+        assertNull(guestPath("/sdcard/a/.."));
+    }
+
+    @Test
     void exactMountRootResolvesToItsDirectory() {
         assertEquals(root.resolve("data").resolve("com.example"),
                     guestPath("/data/data/com.example"));

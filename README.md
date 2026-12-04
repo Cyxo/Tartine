@@ -298,6 +298,10 @@ Environment knobs:
   read-only default.
 - `TARTINE_FONT_FAMILIES` - same family list as `font.families` (the
   config file wins).
+- `TARTINE_HEAP` - JVM max heap for `run`/`gui` (default `8g`). A whole-app
+  install translates every dex class in one JVM, so a large APK (100k+
+  classes) does not fit in the default ~4 GB heap; lower it for small apps,
+  e.g. `TARTINE_HEAP=4g`, or raise it for huge ones.
 
 Command-line flags (host-side, anywhere on the command line):
 

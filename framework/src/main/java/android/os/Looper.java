@@ -37,6 +37,9 @@ public class Looper {
     /** AOSP ctor line 433. */
     private final Thread mThread;
 
+    /** Set while {@link #loop()} is draining this looper's queue. */
+    private volatile boolean mPumping;
+
     /** AOSP line 432: pin the thread and build its queue. */
     private Looper() {
         mThread = Thread.currentThread();
@@ -120,13 +123,27 @@ public class Looper {
                     + "called on this thread.");
         }
         MessageQueue queue = me.mQueue;
-        while (true) {
-            Runnable action = queue.take();
-            if (action == null) {
-                return;
+        me.mPumping = true;
+        try {
+            while (true) {
+                Runnable action = queue.take();
+                if (action == null) {
+                    return;
+                }
+                action.run();
             }
-            action.run();
+        } finally {
+            me.mPumping = false;
         }
+    }
+
+    /**
+     * Whether this looper is currently draining its queue on its own thread.
+     * A Handler uses this to decide between queued delivery (a pumping
+     * looper will dispatch) and the desktop's inline fallback.
+     */
+    public boolean isPumping() {
+        return mPumping;
     }
 
     /**

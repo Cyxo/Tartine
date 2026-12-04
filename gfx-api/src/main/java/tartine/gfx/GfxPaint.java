@@ -15,6 +15,8 @@ public final class GfxPaint {
     public final GfxColorFilter colorFilter;
     /** Whether bitmap scaling uses linear rather than nearest sampling. */
     public final boolean filterBitmap;
+    /** Compositing operator; {@link GfxBlendMode#SRC_OVER} when unset. */
+    public final GfxBlendMode blendMode;
 
     /** Builds a snapshot; a null style means FILL. */
     public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
@@ -28,16 +30,29 @@ public final class GfxPaint {
         this(color, antiAlias, style, strokeWidth, colorFilter, false);
     }
 
-    /** Builds a complete snapshot; a null style means FILL. */
+    /** Builds a snapshot with default SRC_OVER compositing. */
     public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
             float strokeWidth, GfxColorFilter colorFilter,
             boolean filterBitmap) {
+        this(color, antiAlias, style, strokeWidth, colorFilter, filterBitmap,
+                null);
+    }
+
+    /**
+     * Builds a complete snapshot; a null style means FILL and a null blend
+     * mode means SRC_OVER.
+     */
+    public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
+            float strokeWidth, GfxColorFilter colorFilter,
+            boolean filterBitmap, GfxBlendMode blendMode) {
         this.color = color;
         this.antiAlias = antiAlias;
         this.style = style == null ? GfxPaintStyle.FILL : style;
         this.strokeWidth = strokeWidth;
         this.colorFilter = colorFilter;
         this.filterBitmap = filterBitmap;
+        this.blendMode = blendMode == null
+                ? GfxBlendMode.SRC_OVER : blendMode;
     }
 
     @Override
@@ -54,7 +69,8 @@ public final class GfxPaint {
                 && style == paint.style
                 && Float.compare(strokeWidth, paint.strokeWidth) == 0
                 && java.util.Objects.equals(colorFilter, paint.colorFilter)
-                && filterBitmap == paint.filterBitmap;
+                && filterBitmap == paint.filterBitmap
+                && blendMode == paint.blendMode;
     }
 
     @Override
@@ -65,6 +81,7 @@ public final class GfxPaint {
         result = 31 * result + Float.floatToIntBits(strokeWidth);
         result = 31 * result + java.util.Objects.hashCode(colorFilter);
         result = 31 * result + (filterBitmap ? 1 : 0);
+        result = 31 * result + blendMode.hashCode();
         return result;
     }
 
@@ -73,6 +90,7 @@ public final class GfxPaint {
         return "GfxPaint[color=0x" + Integer.toHexString(color)
                 + ", antiAlias=" + antiAlias + ", style=" + style
                 + ", strokeWidth=" + strokeWidth
-                + ", colorFilter=" + colorFilter + "]";
+                + ", colorFilter=" + colorFilter
+                + ", blendMode=" + blendMode + "]";
     }
 }

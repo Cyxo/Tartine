@@ -56,7 +56,8 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.classDenial("java/nio/file/Path"));
         assertNotNull(SandboxPolicy.classDenial("java/nio/channels/FileChannel"));
         assertNotNull(SandboxPolicy.classDenial("java/nio/channels/SocketChannel"));
-        assertNotNull(SandboxPolicy.classDenial("java/lang/Runtime"));
+        // Runtime is a real host type now; only its dangerous members deny.
+        assertNull(SandboxPolicy.classDenial("java/lang/Runtime"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/ProcessBuilder"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/ProcessHandle"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/ClassLoader"));
@@ -68,8 +69,11 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.classDenial("java/util/ResourceBundle"));
         assertNotNull(SandboxPolicy.classDenial("java/util/logging/LogManager"));
         assertNotNull(SandboxPolicy.classDenial("java/util/logging/FileHandler"));
+        assertNull(SandboxPolicy.classDenial("java/util/logging/Handler"));
+        assertNull(SandboxPolicy.classDenial("java/util/logging/LogRecord"));
         assertNotNull(SandboxPolicy.classDenial("java/util/prefs/Preferences"));
-        assertNotNull(SandboxPolicy.classDenial("java/util/zip/ZipFile"));
+        // ZipFile construction is rerouted to the Vfs-mapped GuestZipFile.
+        assertNull(SandboxPolicy.classDenial("java/util/zip/ZipFile"));
         assertNotNull(SandboxPolicy.classDenial("java/util/jar/JarFile"));
         assertNotNull(SandboxPolicy.classDenial("java/rmi/Remote"));
         assertNotNull(SandboxPolicy.classDenial("java/sql/DriverManager"));
@@ -143,7 +147,7 @@ class SandboxPolicyTest {
                 true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/System", "getenv",
                 "(Ljava/lang/String;)Ljava/lang/String;", true));
-        assertNotNull(SandboxPolicy.memberDenial("java/lang/Runtime",
+        assertNull(SandboxPolicy.memberDenial("java/lang/Runtime",
                 "getRuntime", "()Ljava/lang/Runtime;", true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Runtime", "exec",
                 "(Ljava/lang/String;)Ljava/lang/Process;", true));
@@ -151,7 +155,7 @@ class SandboxPolicyTest {
                 "(I)V", true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Runtime", "halt",
                 "(I)V", true));
-        assertNotNull(SandboxPolicy.memberDenial("java/lang/Runtime",
+        assertNull(SandboxPolicy.memberDenial("java/lang/Runtime",
                 "addShutdownHook", "(Ljava/lang/Thread;)V", true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Runtime", "load",
                 "(Ljava/lang/String;)V", true));

@@ -67,6 +67,17 @@ public final class Process {
         return arch.contains("64");
     }
 
+    /**
+     * AOSP Process.getStartUptimeMillis: the process start time on the
+     * elapsed-realtime clock (Sentry anchors its app-start span to it).
+     */
+    public static long getStartUptimeMillis() {
+        long startedAt = java.lang.management.ManagementFactory
+                .getRuntimeMXBean().getStartTime();
+        long ageMs = Math.max(0, System.currentTimeMillis() - startedAt);
+        return SystemClock.elapsedRealtime() - ageMs;
+    }
+
     /** AOSP Process.supportsProcesses: the host is a full JVM. */
     public static boolean supportsProcesses() {
         return true;

@@ -71,6 +71,10 @@ import tartine.gfx.GfxTypeface;
     private boolean mElegantTextHeight;
     private Typeface mTypeface;
     private Shader mShader;
+    // Blend mode and Xfermode are two views of the same compositing state in
+    // AOSP (both write the native paint's SkBlendMode); the last setter wins
+    // here too, and mBlendMode is the canonical value.
+    private BlendMode mBlendMode = BlendMode.SRC_OVER;
     private Xfermode mXfermode;
     private ColorFilter mColorFilter;
     private String mFontFeatureSettings;
@@ -118,6 +122,7 @@ import tartine.gfx.GfxTypeface;
         mStyle = arg0.mStyle;
         mStrokeWidth = arg0.mStrokeWidth;
         mTextSize = arg0.mTextSize;
+        mBlendMode = arg0.mBlendMode;
         mXfermode = arg0.mXfermode;
         mColorFilter = arg0.mColorFilter;
         mShadowLayerRadius = arg0.mShadowLayerRadius;
@@ -172,7 +177,8 @@ import tartine.gfx.GfxTypeface;
     }
 
     public BlendMode getBlendMode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getBlendMode()Landroid/graphics/BlendMode;");
+        // AOSP Paint.java getBlendMode: read back the native composite mode.
+        return mBlendMode;
     }
 
     public int getColor() {
@@ -184,8 +190,9 @@ import tartine.gfx.GfxTypeface;
         return mColorFilter;
     }
 
+    /** AOSP Paint.getColorLong: the current color packed as a color long. */
     public long getColorLong() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getColorLong()J");
+        return Color.pack(getColor());
     }
 
     public int getEndHyphenEdit() {
@@ -394,7 +401,8 @@ import tartine.gfx.GfxTypeface;
         }
         return new GfxPaint(mColor, (mFlags & ANTI_ALIAS_FLAG) != 0,
                 style, mStrokeWidth, tartineColorFilter(),
-                (mFlags & FILTER_BITMAP_FLAG) != 0);
+                (mFlags & FILTER_BITMAP_FLAG) != 0,
+                tartineBlendMode(mBlendMode));
     }
 
     /**
@@ -405,12 +413,86 @@ import tartine.gfx.GfxTypeface;
      * source pixels unchanged" rather than painting them wrong.
      */
     private GfxColorFilter tartineColorFilter() {
-        if (!(mColorFilter instanceof PorterDuffColorFilter)) {
-            return null;
+        if (mColorFilter instanceof PorterDuffColorFilter) {
+            PorterDuffColorFilter filter = (PorterDuffColorFilter) mColorFilter;
+            return new GfxColorFilter(filter.tartineColor(),
+                    tartineBlendMode(filter.tartineMode()));
         }
-        PorterDuffColorFilter filter = (PorterDuffColorFilter) mColorFilter;
-        return new GfxColorFilter(filter.tartineColor(),
-                tartineBlendMode(filter.tartineMode()));
+        if (mColorFilter instanceof BlendModeColorFilter) {
+            BlendModeColorFilter filter = (BlendModeColorFilter) mColorFilter;
+            return new GfxColorFilter(filter.getColor(),
+                    tartineBlendMode(filter.getMode()));
+        }
+        return null;
+    }
+
+    /** Maps an API 29 {@link BlendMode} onto the seam's blend set. */
+    private static GfxBlendMode tartineBlendMode(BlendMode mode) {
+        if (mode == null) {
+            return GfxBlendMode.SRC_IN;
+        }
+        switch (mode) {
+            case CLEAR:
+                return GfxBlendMode.CLEAR;
+            case COLOR:
+                return GfxBlendMode.COLOR;
+            case COLOR_BURN:
+                return GfxBlendMode.COLOR_BURN;
+            case COLOR_DODGE:
+                return GfxBlendMode.COLOR_DODGE;
+            case DARKEN:
+                return GfxBlendMode.DARKEN;
+            case DIFFERENCE:
+                return GfxBlendMode.DIFFERENCE;
+            case DST:
+                return GfxBlendMode.DST;
+            case DST_ATOP:
+                return GfxBlendMode.DST_ATOP;
+            case DST_IN:
+                return GfxBlendMode.DST_IN;
+            case DST_OUT:
+                return GfxBlendMode.DST_OUT;
+            case DST_OVER:
+                return GfxBlendMode.DST_OVER;
+            case EXCLUSION:
+                return GfxBlendMode.EXCLUSION;
+            case HARD_LIGHT:
+                return GfxBlendMode.HARD_LIGHT;
+            case HUE:
+                return GfxBlendMode.HUE;
+            case LIGHTEN:
+                return GfxBlendMode.LIGHTEN;
+            case LUMINOSITY:
+                return GfxBlendMode.LUMINOSITY;
+            case MODULATE:
+                return GfxBlendMode.MODULATE;
+            case MULTIPLY:
+                return GfxBlendMode.MULTIPLY;
+            case OVERLAY:
+                return GfxBlendMode.OVERLAY;
+            case PLUS:
+                return GfxBlendMode.PLUS;
+            case SATURATION:
+                return GfxBlendMode.SATURATION;
+            case SCREEN:
+                return GfxBlendMode.SCREEN;
+            case SOFT_LIGHT:
+                return GfxBlendMode.SOFT_LIGHT;
+            case SRC:
+                return GfxBlendMode.SRC;
+            case SRC_ATOP:
+                return GfxBlendMode.SRC_ATOP;
+            case SRC_IN:
+                return GfxBlendMode.SRC_IN;
+            case SRC_OUT:
+                return GfxBlendMode.SRC_OUT;
+            case SRC_OVER:
+                return GfxBlendMode.SRC_OVER;
+            case XOR:
+                return GfxBlendMode.XOR;
+            default:
+                return GfxBlendMode.SRC_IN;
+        }
     }
 
     private static GfxBlendMode tartineBlendMode(PorterDuff.Mode mode) {
@@ -806,6 +888,7 @@ import tartine.gfx.GfxTypeface;
         mColor = 0xFF000000;
         mStyle = null;
         mStrokeWidth = 0.0f;
+        mBlendMode = BlendMode.SRC_OVER;
         mXfermode = null;
         mColorFilter = null;
     }
@@ -820,6 +903,7 @@ import tartine.gfx.GfxTypeface;
             mStyle = arg0.mStyle;
             mStrokeWidth = arg0.mStrokeWidth;
             mTextSize = arg0.mTextSize;
+            mBlendMode = arg0.mBlendMode;
             mXfermode = arg0.mXfermode;
             mColorFilter = arg0.mColorFilter;
         }
@@ -846,7 +930,12 @@ import tartine.gfx.GfxTypeface;
     }
 
     public void setBlendMode(BlendMode arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setBlendMode(Landroid/graphics/BlendMode;)V");
+        // AOSP Paint.java:1439-1444 rejects null and writes the native mode.
+        if (arg0 == null) {
+            throw new IllegalArgumentException("blendMode cannot be null");
+        }
+        mBlendMode = arg0;
+        mXfermode = null;
     }
 
     public void setColor(int arg0) {
@@ -854,8 +943,9 @@ import tartine.gfx.GfxTypeface;
         mColor = arg0;
     }
 
+    /** AOSP Paint.setColor(long): convert the color long to sRGB ARGB. */
     public void setColor(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setColor(J)V");
+        setColor(Color.toArgb(arg0));
     }
 
     public ColorFilter setColorFilter(ColorFilter arg0) {
@@ -1019,9 +1109,64 @@ import tartine.gfx.GfxTypeface;
 
     public Xfermode setXfermode(Xfermode arg0) {
         // AOSP Paint.java:1390-1392: swap the transfer mode, answer the old.
+        // Xfermode and BlendMode are two views of one native blend state, so
+        // a PorterDuff transfer mode also updates the blend-mode view.
         Xfermode previous = mXfermode;
         mXfermode = arg0;
+        if (arg0 == null) {
+            mBlendMode = BlendMode.SRC_OVER;
+        } else if (arg0 instanceof PorterDuffXfermode) {
+            mBlendMode = blendModeOf(
+                    ((PorterDuffXfermode) arg0).tartineMode());
+        }
         return previous;
+    }
+
+    /** Maps a legacy {@link PorterDuff.Mode} onto the API 29 blend modes. */
+    private static BlendMode blendModeOf(PorterDuff.Mode mode) {
+        if (mode == null) {
+            return BlendMode.SRC_OVER;
+        }
+        switch (mode) {
+            case ADD:
+                return BlendMode.PLUS;
+            case CLEAR:
+                return BlendMode.CLEAR;
+            case DARKEN:
+                return BlendMode.DARKEN;
+            case DST:
+                return BlendMode.DST;
+            case DST_ATOP:
+                return BlendMode.DST_ATOP;
+            case DST_IN:
+                return BlendMode.DST_IN;
+            case DST_OUT:
+                return BlendMode.DST_OUT;
+            case DST_OVER:
+                return BlendMode.DST_OVER;
+            case LIGHTEN:
+                return BlendMode.LIGHTEN;
+            case MULTIPLY:
+                return BlendMode.MULTIPLY;
+            case OVERLAY:
+                return BlendMode.OVERLAY;
+            case SCREEN:
+                return BlendMode.SCREEN;
+            case SRC:
+                return BlendMode.SRC;
+            case SRC_ATOP:
+                return BlendMode.SRC_ATOP;
+            case SRC_IN:
+                return BlendMode.SRC_IN;
+            case SRC_OUT:
+                return BlendMode.SRC_OUT;
+            case SRC_OVER:
+                return BlendMode.SRC_OVER;
+            case XOR:
+                return BlendMode.XOR;
+            default:
+                return BlendMode.SRC_OVER;
+        }
     }
         public static enum Align {
             CENTER, LEFT, RIGHT;

@@ -33,23 +33,25 @@ import android.util.Printer;
     public String permission;
 
     public ServiceInfo() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ServiceInfo;-><init>()V");
     }
 
     public ServiceInfo(ServiceInfo arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ServiceInfo;-><init>(Landroid/content/pm/ServiceInfo;)V");
+        super(arg0);
+        flags = arg0.flags;
+        permission = arg0.permission;
     }
 
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ServiceInfo;->describeContents()I");
+        return 0;
     }
 
     public void dump(Printer arg0, String arg1) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ServiceInfo;->dump(Landroid/util/Printer;Ljava/lang/String;)V");
     }
 
+    /** AOSP ServiceInfo.getForegroundServiceType: the manifest type bits. */
     public int getForegroundServiceType() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ServiceInfo;->getForegroundServiceType()I");
+        return flags & FOREGROUND_SERVICE_TYPE_MANIFEST;
     }
 
     public String toString() {

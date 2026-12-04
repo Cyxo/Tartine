@@ -503,9 +503,11 @@ public final class Vfs {
     }
 
     /**
-     * Reject traversal ({@code ..}), drive letters and Windows reserved
-     * device names so a "legal" guest name never escapes the mapped root
-     * or breaks NT path syntax. {@code .} was already skipped.
+     * Reject traversal ({@code .}/{@code ..}), drive letters and Windows
+     * reserved device names so a "legal" guest name never escapes the mapped
+     * root or breaks NT path syntax. A leading-dot name (Unix hidden file,
+     * e.g. Realm's {@code .realm.temp}) is legal: only the exact {@code .}
+     * and {@code ..} segments are traversal.
      */
     private static boolean legalSegment(String seg) {
         if (seg.contains(":")) {
@@ -514,12 +516,12 @@ public final class Vfs {
         if (seg.contains("/")) {
             return false;
         }
+        if (seg.isEmpty() || seg.equals(".") || seg.equals("..")) {
+            return false;
+        }
         String lower = seg.toLowerCase(Locale.ROOT);
         int dot = lower.indexOf('.');
         String stem = dot < 0 ? lower : lower.substring(0, dot);
-        if (stem.equals("..") || stem.isEmpty()) {
-            return false;
-        }
         return !Arrays.asList("con", "prn", "aux", "nul", "com1", "com2", "com3",
                 "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2",
                 "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9")

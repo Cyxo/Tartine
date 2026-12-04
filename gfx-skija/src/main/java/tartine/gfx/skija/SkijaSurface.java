@@ -16,13 +16,21 @@ final class SkijaSurface implements GfxSurface {
 
     private final Surface surface;
     private final SkijaCanvas canvas;
+    /** Pixel wrapper kept alive while the surface references its memory. */
+    private final Pixmap pixmap;
     /** Native readback storage; allocated on the first read, reused after. */
     private Bitmap readback;
+    private boolean closed;
 
     SkijaSurface(Surface surface) {
+        this(surface, null, null);
+    }
+
+    SkijaSurface(Surface surface, SkijaImage target, Pixmap pixmap) {
         this.surface = surface;
+        this.pixmap = pixmap;
         this.canvas = new SkijaCanvas(surface.getCanvas(),
-                surface.getWidth(), surface.getHeight());
+                surface.getWidth(), surface.getHeight(), target);
     }
 
     @Override
@@ -65,32 +73,44 @@ final class SkijaSurface implements GfxSurface {
         if (!surface.readPixels(readback, 0, 0)) {
             throw new IllegalStateException("readPixels failed");
         }
-        Pixmap pixmap = readback.peekPixels();
-        if (pixmap == null) {
+        Pixmap readbackPixels = readback.peekPixels();
+        if (readbackPixels == null) {
             throw new IllegalStateException("peekPixels failed");
         }
         try {
-            ByteBuffer buffer = pixmap.getBuffer();
-            for (int i = 0; i < out.length; i++) {
-                int base = i * 4;
-                int bb = buffer.get(base) & 0xFF;
-                int gg = buffer.get(base + 1) & 0xFF;
-                int rr = buffer.get(base + 2) & 0xFF;
-                int aa = buffer.get(base + 3) & 0xFF;
-                out[i] = (aa << 24) | (rr << 16) | (gg << 8) | bb;
+            ByteBuffer buffer = readbackPixels.getBuffer();
+            int rowBytes = readbackPixels.getRowBytes();
+            for (int y = 0; y < height; y++) {
+                int row = y * rowBytes;
+                int target = y * width;
+                for (int x = 0; x < width; x++) {
+                    int base = row + x * 4;
+                    int bb = buffer.get(base) & 0xFF;
+                    int gg = buffer.get(base + 1) & 0xFF;
+                    int rr = buffer.get(base + 2) & 0xFF;
+                    int aa = buffer.get(base + 3) & 0xFF;
+                    out[target + x] = (aa << 24) | (rr << 16) | (gg << 8) | bb;
+                }
             }
         } finally {
-            pixmap.close();
+            readbackPixels.close();
         }
     }
 
     @Override
     public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
         Bitmap bitmap = readback;
         readback = null;
         if (bitmap != null) {
             bitmap.close();
         }
         surface.close();
+        if (pixmap != null) {
+            pixmap.close();
+        }
     }
 }

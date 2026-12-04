@@ -1,5 +1,6 @@
 package android.content;
 
+import android.app.Application;
 import android.app.SharedPreferencesImpl;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -23,13 +24,21 @@ import android.view.accessibility.AccessibilityManager;
 import android.view.autofill.AutofillManager;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.IntConsumer;
 import tartine.fw.ActivityTaskManager;
+import tartine.fw.AppFiles;
 import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 
@@ -37,6 +46,14 @@ import tartine.fw.PermissionManager;
 
     /** Desktop mapping: one stateless façade shared by every context. */
     private static final PackageManager PACKAGE_MANAGER = new PackageManager();
+
+    /** In-process broadcast registrations (AOSP keeps them in the AMS). */
+    private final List<ReceiverRegistration> mRegisteredReceivers =
+            new CopyOnWriteArrayList<>();
+
+    /** Sticky broadcasts keyed by action (AOSP keeps them in the AMS). */
+    private final Map<String, Intent> mStickyBroadcasts =
+            new ConcurrentHashMap<>();
 
     public static final String ACCESSIBILITY_SERVICE = "accessibility";
     public static final String ACCOUNT_SERVICE = "account";
@@ -358,10 +375,12 @@ import tartine.fw.PermissionManager;
     }
 
     public Context getApplicationContext() {
-        // AOSP frameworks-base core/java/android/content/Context.java:
-        // getApplicationContext is the base's own context; the shell
-        // context is its own application root.
-        return this;
+        // AOSP ContextImpl.getApplicationContext answers the process's
+        // Application (LoadedApk.getApplication), not the ContextImpl itself.
+        // The host installs it through tartine.fw.AppContext at launch; an
+        // unattached shell context stays its own application root.
+        Application app = tartine.fw.AppContext.application();
+        return app != null ? app : this;
     }
 
     private ApplicationInfo mApplicationInfo;
@@ -393,16 +412,36 @@ import tartine.fw.PermissionManager;
         return getResources().getAssets();
     }
 
-    public AttributionSource getAttributionSource() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getAttributionSource()Landroid/content/AttributionSource;");
-    }
-
+    /** AOSP ContextImpl.getAttributionTag: none is set for the shell. */
     public String getAttributionTag() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getAttributionTag()Ljava/lang/String;");
+        return null;
     }
 
+    /** AOSP ContextImpl.getAttributionSource: this package's identity. */
+    public AttributionSource getAttributionSource() {
+        return new AttributionSource.Builder(getPackageName())
+                .setAttributionTag(getAttributionTag())
+                .build();
+    }
+
+    /**
+     * AOSP ContextImpl directory answers, as guest paths the sandbox maps
+     * ({@code /data/data/<pkg>/...}). Returning guest paths rather than host
+     * paths keeps every consumer inside the Vfs: a File built from one of
+     * these resolves through the guest file bridge, never the raw host disk.
+     */
+    private File appPath(String... segments) {
+        StringBuilder path = new StringBuilder("/data/data/");
+        path.append(getPackageName());
+        for (String segment : segments) {
+            path.append('/').append(segment);
+        }
+        return new File(path.toString());
+    }
+
+    /** AOSP ContextImpl.getCacheDir: {@code /data/data/<pkg>/cache}. */
     public File getCacheDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getCacheDir()Ljava/io/File;");
+        return appPath("cache");
     }
 
     public ClassLoader getClassLoader() {
@@ -410,7 +449,7 @@ import tartine.fw.PermissionManager;
     }
 
     public File getCodeCacheDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getCodeCacheDir()Ljava/io/File;");
+        return appPath("code_cache");
     }
 
     public final int getColor(int arg0) {
@@ -428,19 +467,20 @@ import tartine.fw.PermissionManager;
     }
 
     public File getDataDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getDataDir()Ljava/io/File;");
+        return appPath();
     }
 
     public File getDatabasePath(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getDatabasePath(Ljava/lang/String;)Ljava/io/File;");
+        return appPath("databases", arg0);
     }
 
     public int getDeviceId() {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getDeviceId()I");
     }
 
+    /** AOSP ContextImpl.getDir: the {@code app_<name>} directory. */
     public File getDir(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getDir(Ljava/lang/String;I)Ljava/io/File;");
+        return appPath("app_" + arg0);
     }
 
     public Display getDisplay() {
@@ -456,20 +496,23 @@ import tartine.fw.PermissionManager;
         return getResources().getDrawable(arg0, getTheme());
     }
 
+    /** AOSP external cache: the shared card's per-package cache dir. */
     public File getExternalCacheDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getExternalCacheDir()Ljava/io/File;");
+        return new File("/sdcard/Android/data/" + getPackageName() + "/cache");
     }
 
     public File[] getExternalCacheDirs() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getExternalCacheDirs()[Ljava/io/File;");
+        return new File[] {getExternalCacheDir()};
     }
 
+    /** AOSP external files: the shared card's per-package files dir. */
     public File getExternalFilesDir(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;");
+        String type = arg0 == null ? "" : "/" + arg0;
+        return new File("/sdcard/Android/data/" + getPackageName() + "/files" + type);
     }
 
     public File[] getExternalFilesDirs(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getExternalFilesDirs(Ljava/lang/String;)[Ljava/io/File;");
+        return new File[] {getExternalFilesDir(arg0)};
     }
 
     public File[] getExternalMediaDirs() {
@@ -477,11 +520,11 @@ import tartine.fw.PermissionManager;
     }
 
     public File getFileStreamPath(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getFileStreamPath(Ljava/lang/String;)Ljava/io/File;");
+        return appPath("files", arg0);
     }
 
     public File getFilesDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getFilesDir()Ljava/io/File;");
+        return appPath("files");
     }
 
     public Executor getMainExecutor() {
@@ -489,11 +532,13 @@ import tartine.fw.PermissionManager;
     }
 
     public Looper getMainLooper() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getMainLooper()Landroid/os/Looper;");
+        // AOSP ContextImpl.getMainLooper: the process main looper, which the
+        // host prepares before guest launch.
+        return Looper.getMainLooper();
     }
 
     public File getNoBackupFilesDir() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getNoBackupFilesDir()Ljava/io/File;");
+        return appPath("no_backup");
     }
 
     public File getObbDir() {
@@ -583,8 +628,17 @@ import tartine.fw.PermissionManager;
      * service registry is future work once the shell needs more services.
      */
     public Object getSystemService(String name) {
+        if (JOB_SCHEDULER_SERVICE.equals(name)) {
+            return new android.app.job.JobScheduler();
+        }
+        if (CONNECTIVITY_SERVICE.equals(name)) {
+            return new android.net.ConnectivityManager();
+        }
         if (ACTIVITY_SERVICE.equals(name)) {
             return new android.app.ActivityManager();
+        }
+        if (USER_SERVICE.equals(name)) {
+            return new android.os.UserManager(this);
         }
         if ("accessibility".equals(name)) {
             return new
@@ -639,6 +693,13 @@ import tartine.fw.PermissionManager;
                 "android.view.accessibility.AccessibilityManager")) {
             return "accessibility";
         }
+        if (serviceClass.getName().equals(
+                "android.app.job.JobScheduler")) {
+            return JOB_SCHEDULER_SERVICE;
+        }
+        if (serviceClass.getName().equals("android.os.UserManager")) {
+            return USER_SERVICE;
+        }
         return null;
     }
 
@@ -671,8 +732,14 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->grantUriPermission(Ljava/lang/String;Landroid/net/Uri;I)V");
     }
 
+    /**
+     * AOSP Context.isDeviceProtectedStorage: the shell has one credential-
+     * protected data dir, so a context is never device-protected. WorkManager
+     * probes this to choose a data path; answering false keeps it on the
+     * normal app dir.
+     */
     public boolean isDeviceProtectedStorage() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->isDeviceProtectedStorage()Z");
+        return false;
     }
 
     public boolean isRestricted() {
@@ -709,12 +776,41 @@ import tartine.fw.PermissionManager;
         return getTheme().obtainStyledAttributes(arg0);
     }
 
-    public FileInputStream openFileInput(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->openFileInput(Ljava/lang/String;)Ljava/io/FileInputStream;");
+    /**
+     * AOSP ContextImpl.openFileInput: {@code files/<name>} inside the app
+     * data mount. The framework opens the host-mapped file directly; guest
+     * code calling through this API gets the same Vfs-backed file as the
+     * guest File bridge would.
+     */
+    public FileInputStream openFileInput(String arg0)
+            throws FileNotFoundException {
+        return new FileInputStream(appFile(arg0).toFile());
     }
 
-    public FileOutputStream openFileOutput(String arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->openFileOutput(Ljava/lang/String;I)Ljava/io/FileOutputStream;");
+    /** AOSP ContextImpl.openFileOutput, honoring {@link #MODE_APPEND}. */
+    public FileOutputStream openFileOutput(String arg0, int arg1)
+            throws FileNotFoundException {
+        java.nio.file.Path file = appFile(arg0);
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+        } catch (IOException e) {
+            throw new FileNotFoundException(file.toString());
+        }
+        return new FileOutputStream(file.toFile(), (arg1 & MODE_APPEND) != 0);
+    }
+
+    /** AOSP ContextImpl.makeFilename: no path separators in a file name. */
+    private java.nio.file.Path appFile(String name)
+            throws FileNotFoundException {
+        if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
+            throw new IllegalArgumentException(
+                    "File " + name + " contains a path separator");
+        }
+        java.nio.file.Path dir = AppFiles.dataDir();
+        if (dir == null) {
+            throw new FileNotFoundException(name);
+        }
+        return dir.resolve("files").resolve(name);
     }
 
     public SQLiteDatabase openOrCreateDatabase(String arg0, int arg1, SQLiteDatabase.CursorFactory arg2) {
@@ -738,27 +834,48 @@ import tartine.fw.PermissionManager;
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;");
+        return registerReceiver(arg0, arg1, null, null, 0);
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;I)Landroid/content/Intent;");
+        return registerReceiver(arg0, arg1, null, null, arg2);
     }
 
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1, String arg2, Handler arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;Ljava/lang/String;Landroid/os/Handler;)Landroid/content/Intent;");
+        return registerReceiver(arg0, arg1, arg2, arg3, 0);
     }
 
+    /**
+     * AOSP ContextImpl.registerReceiverInternal: stores the registration and
+     * returns the first matching sticky broadcast, or null. System broadcasts
+     * are not produced on the desktop, but in-process sendBroadcast calls
+     * reach these registrations.
+     */
     public Intent registerReceiver(BroadcastReceiver arg0, IntentFilter arg1, String arg2, Handler arg3, int arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;Ljava/lang/String;Landroid/os/Handler;I)Landroid/content/Intent;");
+        if (arg0 == null) {
+            throw new IllegalArgumentException("Receiver must not be null");
+        }
+        if (arg1 == null) {
+            throw new IllegalArgumentException("Filter must not be null");
+        }
+        mRegisteredReceivers.add(new ReceiverRegistration(
+                arg0, arg1, arg2, arg3, arg4));
+        for (Intent sticky : mStickyBroadcasts.values()) {
+            if (matchesFilter(arg1, sticky)) {
+                return new Intent(sticky);
+            }
+        }
+        return null;
     }
 
     public void removeStickyBroadcast(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->removeStickyBroadcast(Landroid/content/Intent;)V");
+        if (arg0 != null && arg0.getAction() != null) {
+            mStickyBroadcasts.remove(arg0.getAction());
+        }
     }
 
     public void removeStickyBroadcastAsUser(Intent arg0, UserHandle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->removeStickyBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)V");
+        removeStickyBroadcast(arg0);
     }
 
     public void revokeSelfPermissionOnKill(String arg0) {
@@ -778,71 +895,81 @@ import tartine.fw.PermissionManager;
     }
 
     public void sendBroadcast(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;)V");
+        sendBroadcast(arg0, null, null);
     }
 
     public void sendBroadcast(Intent arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;Ljava/lang/String;)V");
+        sendBroadcast(arg0, arg1, null);
     }
 
     public void sendBroadcast(Intent arg0, String arg1, Bundle arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/os/Bundle;)V");
+        deliverBroadcast(arg0, arg1, null);
     }
 
     public void sendBroadcastAsUser(Intent arg0, UserHandle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)V");
+        sendBroadcast(arg0);
     }
 
     public void sendBroadcastAsUser(Intent arg0, UserHandle arg1, String arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;Ljava/lang/String;)V");
+        sendBroadcast(arg0, arg2);
     }
 
     public void sendBroadcastWithMultiplePermissions(Intent arg0, String[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendBroadcastWithMultiplePermissions(Landroid/content/Intent;[Ljava/lang/String;)V");
+        deliverBroadcast(arg0, null, arg1);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;)V");
+        sendOrderedBroadcast(arg0, arg1, null, null, 0, null, null);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, BroadcastReceiver arg2, Handler arg3, int arg4, String arg5, Bundle arg6) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        deliverOrderedBroadcast(arg0, arg1, null, arg2, arg3, arg4, arg5, arg6);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, Bundle arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/os/Bundle;)V");
+        sendOrderedBroadcast(arg0, arg1, null, null, 0, null, arg2);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, Bundle arg2, BroadcastReceiver arg3, Handler arg4, int arg5, String arg6, Bundle arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Landroid/os/Bundle;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        deliverOrderedBroadcast(arg0, arg1, null, arg3, arg4, arg5, arg6, arg7);
     }
 
     public void sendOrderedBroadcast(Intent arg0, String arg1, String arg2, BroadcastReceiver arg3, Handler arg4, int arg5, String arg6, Bundle arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendOrderedBroadcast(Landroid/content/Intent;Ljava/lang/String;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        deliverOrderedBroadcast(arg0, arg1, null, arg3, arg4, arg5, arg6, arg7);
     }
 
     public void sendOrderedBroadcastAsUser(Intent arg0, UserHandle arg1, String arg2, BroadcastReceiver arg3, Handler arg4, int arg5, String arg6, Bundle arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendOrderedBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;Ljava/lang/String;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        deliverOrderedBroadcast(arg0, arg2, null, arg3, arg4, arg5, arg6, arg7);
     }
 
     public void sendStickyBroadcast(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendStickyBroadcast(Landroid/content/Intent;)V");
+        sendStickyBroadcast(arg0, null);
     }
 
     public void sendStickyBroadcast(Intent arg0, Bundle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendStickyBroadcast(Landroid/content/Intent;Landroid/os/Bundle;)V");
+        if (arg0 == null || arg0.getAction() == null) {
+            throw new IllegalArgumentException(
+                    "Sticky broadcast requires an intent with an action");
+        }
+        mStickyBroadcasts.put(arg0.getAction(), new Intent(arg0));
+        deliverBroadcast(arg0, null, null);
     }
 
     public void sendStickyBroadcastAsUser(Intent arg0, UserHandle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendStickyBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;)V");
+        sendStickyBroadcast(arg0);
     }
 
     public void sendStickyOrderedBroadcast(Intent arg0, BroadcastReceiver arg1, Handler arg2, int arg3, String arg4, Bundle arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendStickyOrderedBroadcast(Landroid/content/Intent;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        if (arg0 == null || arg0.getAction() == null) {
+            throw new IllegalArgumentException(
+                    "Sticky broadcast requires an intent with an action");
+        }
+        mStickyBroadcasts.put(arg0.getAction(), new Intent(arg0));
+        deliverOrderedBroadcast(arg0, null, null, arg1, arg2, arg3, arg4, arg5);
     }
 
     public void sendStickyOrderedBroadcastAsUser(Intent arg0, UserHandle arg1, BroadcastReceiver arg2, Handler arg3, int arg4, String arg5, Bundle arg6) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->sendStickyOrderedBroadcastAsUser(Landroid/content/Intent;Landroid/os/UserHandle;Landroid/content/BroadcastReceiver;Landroid/os/Handler;ILjava/lang/String;Landroid/os/Bundle;)V");
+        sendStickyOrderedBroadcast(arg0, arg2, arg3, arg4, arg5, arg6);
     }
 
     public void setTheme(int arg0) {
@@ -918,12 +1045,159 @@ import tartine.fw.PermissionManager;
     }
 
     public void unregisterReceiver(BroadcastReceiver arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->unregisterReceiver(Landroid/content/BroadcastReceiver;)V");
+        boolean removed = false;
+        for (ReceiverRegistration registration : mRegisteredReceivers) {
+            if (registration.receiver == arg0) {
+                removed |= mRegisteredReceivers.remove(registration);
+            }
+        }
+        if (!removed) {
+            throw new IllegalArgumentException(
+                    "Receiver not registered: " + arg0);
+        }
     }
 
     public void updateServiceGroup(ServiceConnection arg0, int arg1, int arg2) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->updateServiceGroup(Landroid/content/ServiceConnection;II)V");
     }
+
+    /** Whether an intent matches a registered filter (AOSP IntentFilter.match). */
+    private boolean matchesFilter(IntentFilter filter, Intent intent) {
+        return filter.match(intent.getAction(), intent.getType(),
+                intent.getScheme(), intent.getData(), intent.getCategories(),
+                null) >= 0;
+    }
+
+    /**
+     * AOSP broadcast permission checks: the registration's permission gates
+     * senders, and sendBroadcast's permission gates receivers. All receivers
+     * live in this app, so one self-permission check covers both sides.
+     */
+    private boolean canReceive(ReceiverRegistration registration,
+            String receiverPermission, String[] receiverPermissions) {
+        if (registration.broadcastPermission != null
+                && checkSelfPermission(registration.broadcastPermission)
+                        != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        if (receiverPermission != null
+                && checkSelfPermission(receiverPermission)
+                        != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        if (receiverPermissions != null && receiverPermissions.length > 0) {
+            for (String permission : receiverPermissions) {
+                if (permission == null || checkSelfPermission(permission)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /** AOSP unordered broadcast dispatch to every matching registration. */
+    private void deliverBroadcast(Intent intent, String receiverPermission,
+            String[] receiverPermissions) {
+        if (intent == null) {
+            throw new IllegalArgumentException("Intent must not be null");
+        }
+        for (ReceiverRegistration registration : mRegisteredReceivers) {
+            if (matchesFilter(registration.filter, intent)
+                    && canReceive(registration, receiverPermission,
+                            receiverPermissions)) {
+                dispatchReceiver(registration, intent);
+            }
+        }
+    }
+
+    /** AOSP PostRunnable equivalent: honour the registration's scheduler. */
+    private void dispatchReceiver(ReceiverRegistration registration,
+            Intent intent) {
+        Runnable delivery = () -> registration.receiver.onReceive(this, intent);
+        if (registration.scheduler != null) {
+            registration.scheduler.post(delivery);
+        } else {
+            delivery.run();
+        }
+    }
+
+    /**
+     * AOSP ordered broadcast: highest-priority registrations first, each sees
+     * the shared pending result, abort stops the chain, and the result
+     * receiver runs last with the accumulated result.
+     */
+    private void deliverOrderedBroadcast(Intent intent, String receiverPermission,
+            String[] receiverPermissions, BroadcastReceiver resultReceiver,
+            Handler scheduler, int initialCode, String initialData,
+            Bundle initialExtras) {
+        if (intent == null) {
+            throw new IllegalArgumentException("Intent must not be null");
+        }
+        List<ReceiverRegistration> matches = new ArrayList<>();
+        for (ReceiverRegistration registration : mRegisteredReceivers) {
+            if (matchesFilter(registration.filter, intent)
+                    && canReceive(registration, receiverPermission,
+                            receiverPermissions)) {
+                matches.add(registration);
+            }
+        }
+        matches.sort(Comparator.comparingInt(
+                (ReceiverRegistration registration)
+                        -> registration.filter.getPriority()).reversed());
+        BroadcastReceiver.PendingResult result =
+                new BroadcastReceiver.PendingResult();
+        result.mResultCode = initialCode;
+        result.mResultData = initialData;
+        result.mResultExtras = initialExtras;
+        result.mOrderedHint = true;
+        for (ReceiverRegistration registration : matches) {
+            if (result.mAbortBroadcast) {
+                break;
+            }
+            registration.receiver.setPendingResult(result);
+            try {
+                registration.receiver.onReceive(this, intent);
+            } finally {
+                registration.receiver.setPendingResult(null);
+            }
+        }
+        if (resultReceiver != null && !result.mAbortBroadcast) {
+            resultReceiver.setPendingResult(result);
+            Runnable delivery = () -> {
+                try {
+                    resultReceiver.onReceive(this, intent);
+                } finally {
+                    resultReceiver.setPendingResult(null);
+                }
+            };
+            if (scheduler != null) {
+                scheduler.post(delivery);
+            } else {
+                delivery.run();
+            }
+        }
+    }
+
+    /** One context-registered receiver and the filter it registered with. */
+    private static final class ReceiverRegistration {
+        final BroadcastReceiver receiver;
+        final IntentFilter filter;
+        final String broadcastPermission;
+        final Handler scheduler;
+        final int flags;
+
+        ReceiverRegistration(BroadcastReceiver receiver, IntentFilter filter,
+                String broadcastPermission, Handler scheduler, int flags) {
+            this.receiver = receiver;
+            this.filter = filter;
+            this.broadcastPermission = broadcastPermission;
+            this.scheduler = scheduler;
+            this.flags = flags;
+        }
+    }
+
         public static class BindServiceFlags {
 
         public static Context.BindServiceFlags of(long arg0) {

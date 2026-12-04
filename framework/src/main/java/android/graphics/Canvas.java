@@ -2,6 +2,7 @@ package android.graphics;
 
 import android.graphics.fonts.Font;
 import android.graphics.text.MeasuredText;
+import tartine.gfx.GfxBackend;
 import tartine.gfx.GfxCanvas;
 import tartine.gfx.GfxClipMode;
 import tartine.gfx.GfxPaint;
@@ -9,6 +10,7 @@ import tartine.gfx.GfxPaintStyle;
 import tartine.gfx.GfxPicture;
 import tartine.gfx.GfxPictureRecorder;
 import tartine.gfx.GfxRect;
+import tartine.gfx.GfxSurface;
 
     public class Canvas {
 
@@ -37,6 +39,13 @@ import tartine.gfx.GfxRect;
     // Renderer backing. null = rootless canvas (AOSP Canvas() = "empty raster
     // canvas" per :90-104, draw state still applies, pixels are nowhere).
     GfxCanvas gfx;
+
+    // Surface bound to a bitmap target (Canvas(Bitmap)/setBitmap). Owned by
+    // the canvas and closed when the target changes.
+    private GfxSurface mSurface;
+
+    // Target density, AOSP Canvas.mDensity.
+    private int mDensity = Bitmap.DENSITY_NONE;
 
     // Recorder/recorded picture for the recording variant obtained through
     // RenderNode#beginRecording (AOSP RenderNode.java:485-526 stores the
@@ -72,12 +81,36 @@ import tartine.gfx.GfxRect;
         return canvas;
     }
 
-    public Canvas(Bitmap arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;-><init>(Landroid/graphics/Bitmap;)V");
+    public Canvas(Bitmap bitmap) {
+        if (bitmap == null) {
+            throw new NullPointerException("bitmap");
+        }
+        if (!bitmap.isMutable()) {
+            throw new IllegalStateException(
+                    "Immutable bitmap passed to Canvas constructor");
+        }
+        bindBitmap(bitmap);
     }
 
-    public boolean clipOutPath(Path arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->clipOutPath(Landroid/graphics/Path;)Z");
+    /** Binds a bitmap target and creates the renderer surface over it. */
+    private void bindBitmap(Bitmap bitmap) {
+        mBitmap = bitmap;
+        mDensity = bitmap.getDensity();
+        mSurface = GfxBackend.get().createSurface(bitmap.tartineImage());
+        gfx = mSurface.getCanvas();
+    }
+
+    private void releaseSurface() {
+        GfxSurface surface = mSurface;
+        mSurface = null;
+        gfx = null;
+        if (surface != null) {
+            surface.close();
+        }
+    }
+
+    public boolean clipOutPath(Path path) {
+        return clipPath(path, Region.Op.DIFFERENCE);
     }
 
     public boolean clipOutRect(Rect arg0) {
@@ -102,12 +135,24 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->clipOutShader(Landroid/graphics/Shader;)V");
     }
 
-    public boolean clipPath(Path arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->clipPath(Landroid/graphics/Path;)Z");
+    public boolean clipPath(Path path) {
+        return clipPath(path, Region.Op.INTERSECT);
     }
 
-    public boolean clipPath(Path arg0, Region.Op arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->clipPath(Landroid/graphics/Path;Landroid/graphics/Region$Op;)Z");
+    public boolean clipPath(Path path, Region.Op op) {
+        if (path == null) {
+            throw new NullPointerException("path");
+        }
+        if (op != Region.Op.INTERSECT && op != Region.Op.DIFFERENCE) {
+            throw new IllegalArgumentException(
+                    "Invalid Region.Op - only INTERSECT and DIFFERENCE are allowed");
+        }
+        GfxClipMode mode = op == Region.Op.DIFFERENCE
+                ? GfxClipMode.DIFFERENCE : GfxClipMode.INTERSECT;
+        if (gfx == null) {
+            return true;
+        }
+        return gfx.clipPath(path.tartineGfx(), mode);
     }
 
     public boolean clipRect(Rect arg0) {
@@ -176,8 +221,15 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->clipShader(Landroid/graphics/Shader;)V");
     }
 
-    public void concat(Matrix arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->concat(Landroid/graphics/Matrix;)V");
+    public void concat(Matrix matrix) {
+        if (matrix == null) {
+            throw new NullPointerException("matrix");
+        }
+        if (gfx != null) {
+            float[] values = new float[9];
+            matrix.getValues(values);
+            gfx.concat(values);
+        }
     }
 
     public void concat(Matrix44 arg0) {
@@ -189,20 +241,38 @@ import tartine.gfx.GfxRect;
         // variant handled in its own class. No-op without reorder support yet.
     }
 
-    public void drawARGB(int arg0, int arg1, int arg2, int arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawARGB(IIII)V");
+    public void drawARGB(int a, int r, int g, int b) {
+        // AOSP Canvas.drawARGB: pack the channels and fill.
+        drawColor((a << 24) | (r << 16) | (g << 8) | b);
     }
 
-    public void drawArc(RectF arg0, float arg1, float arg2, boolean arg3, Paint arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawArc(Landroid/graphics/RectF;FFZLandroid/graphics/Paint;)V");
+    public void drawArc(RectF oval, float startAngle, float sweepAngle,
+            boolean useCenter, Paint paint) {
+        drawArc(oval.left, oval.top, oval.right, oval.bottom, startAngle,
+                sweepAngle, useCenter, paint);
     }
 
-    public void drawArc(float arg0, float arg1, float arg2, float arg3, float arg4, float arg5, boolean arg6, Paint arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawArc(FFFFFFZLandroid/graphics/Paint;)V");
+    public void drawArc(float left, float top, float right, float bottom,
+            float startAngle, float sweepAngle, boolean useCenter,
+            Paint paint) {
+        if (gfx != null) {
+            gfx.drawArc(left, top, right, bottom, startAngle, sweepAngle,
+                    useCenter, paintOf(paint));
+        }
     }
 
-    public void drawBitmap(Bitmap arg0, Matrix arg1, Paint arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Matrix;Landroid/graphics/Paint;)V");
+    public void drawBitmap(Bitmap bitmap, Matrix matrix, Paint paint) {
+        checkBitmap(bitmap);
+        if (matrix == null) {
+            throw new NullPointerException("matrix");
+        }
+        if (gfx == null) {
+            return;
+        }
+        save();
+        concat(matrix);
+        drawBitmap(bitmap, 0.0f, 0.0f, paint);
+        restore();
     }
 
     /** AOSP Canvas.drawBitmap with integer destination bounds. */
@@ -268,8 +338,10 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawBitmapMesh(Landroid/graphics/Bitmap;II[FI[IILandroid/graphics/Paint;)V");
     }
 
-    public void drawCircle(float arg0, float arg1, float arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawCircle(FFFLandroid/graphics/Paint;)V");
+    public void drawCircle(float cx, float cy, float radius, Paint paint) {
+        if (gfx != null) {
+            gfx.drawCircle(cx, cy, radius, paintOf(paint));
+        }
     }
 
     public void drawColor(int arg0) {
@@ -280,19 +352,41 @@ import tartine.gfx.GfxRect;
     }
 
     public void drawColor(int arg0, BlendMode arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawColor(ILandroid/graphics/BlendMode;)V");
+        // AOSP Canvas.drawColor(int, BlendMode): fill with the mode's paint.
+        drawColorWithMode(arg0, arg1);
     }
 
     public void drawColor(int arg0, PorterDuff.Mode arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawColor(ILandroid/graphics/PorterDuff$Mode;)V");
+        drawColorWithMode(arg0, arg1);
     }
 
     public void drawColor(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawColor(J)V");
+        // AOSP Canvas.drawColor(long): sRGB long to ARGB, then SRC_OVER.
+        drawColor(Color.toArgb(arg0));
     }
 
     public void drawColor(long arg0, BlendMode arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawColor(JLandroid/graphics/BlendMode;)V");
+        drawColor(Color.toArgb(arg0), arg1);
+    }
+
+    private void drawColorWithMode(int color, BlendMode mode) {
+        if (gfx == null) {
+            return;
+        }
+        Paint paint = new Paint();
+        paint.setColor(color);
+        paint.setBlendMode(mode);
+        drawPaint(paint);
+    }
+
+    private void drawColorWithMode(int color, PorterDuff.Mode mode) {
+        if (gfx == null) {
+            return;
+        }
+        Paint paint = new Paint();
+        paint.setColor(color);
+        paint.setXfermode(new PorterDuffXfermode(mode));
+        drawPaint(paint);
     }
 
     public void drawDoubleRoundRect(RectF arg0, float arg1, float arg2, RectF arg3, float arg4, float arg5, Paint arg6) {
@@ -307,16 +401,32 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawGlyphs([II[FIILandroid/graphics/fonts/Font;Landroid/graphics/Paint;)V");
     }
 
-    public void drawLine(float arg0, float arg1, float arg2, float arg3, Paint arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawLine(FFFFLandroid/graphics/Paint;)V");
+    public void drawLine(float x0, float y0, float x1, float y1, Paint paint) {
+        if (gfx != null) {
+            gfx.drawLine(x0, y0, x1, y1, paintOf(paint));
+        }
     }
 
-    public void drawLines(float[] arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawLines([FLandroid/graphics/Paint;)V");
+    public void drawLines(float[] pts, Paint paint) {
+        if (pts == null) {
+            throw new NullPointerException("pts");
+        }
+        drawLines(pts, 0, pts.length, paint);
     }
 
-    public void drawLines(float[] arg0, int arg1, int arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawLines([FIILandroid/graphics/Paint;)V");
+    public void drawLines(float[] pts, int offset, int count, Paint paint) {
+        if (pts == null) {
+            throw new NullPointerException("pts");
+        }
+        if (gfx == null) {
+            return;
+        }
+        GfxPaint snapshot = paintOf(paint);
+        int end = offset + count;
+        for (int at = offset; at + 3 < end && at + 3 < pts.length; at += 4) {
+            gfx.drawLine(pts[at], pts[at + 1], pts[at + 2], pts[at + 3],
+                    snapshot);
+        }
     }
 
     public void drawMesh(Mesh arg0, BlendMode arg1, Paint arg2) {
@@ -342,8 +452,18 @@ import tartine.gfx.GfxRect;
         drawPath(oval, arg4);
     }
 
-    public void drawPaint(Paint arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPaint(Landroid/graphics/Paint;)V");
+    public void drawPaint(Paint paint) {
+        // AOSP Canvas.drawPaint: fill the whole clip with the paint, ignoring
+        // its style (the paint acts as the source shader). The seam's rect
+        // fill is the equivalent solid-color operation.
+        if (gfx == null) {
+            return;
+        }
+        GfxPaint source = paintOf(paint);
+        GfxPaint fill = new GfxPaint(source.color, source.antiAlias,
+                GfxPaintStyle.FILL, source.strokeWidth, source.colorFilter,
+                source.filterBitmap, source.blendMode);
+        gfx.drawRect(0.0f, 0.0f, gfx.getWidth(), gfx.getHeight(), fill);
     }
 
     public void drawPatch(NinePatch arg0, Rect arg1, Paint arg2) {
@@ -374,16 +494,31 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPicture(Landroid/graphics/Picture;Landroid/graphics/RectF;)V");
     }
 
-    public void drawPoint(float arg0, float arg1, Paint arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPoint(FFLandroid/graphics/Paint;)V");
+    public void drawPoint(float x, float y, Paint paint) {
+        if (gfx != null) {
+            gfx.drawPoint(x, y, paintOf(paint));
+        }
     }
 
-    public void drawPoints(float[] arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPoints([FLandroid/graphics/Paint;)V");
+    public void drawPoints(float[] pts, Paint paint) {
+        if (pts == null) {
+            throw new NullPointerException("pts");
+        }
+        drawPoints(pts, 0, pts.length, paint);
     }
 
-    public void drawPoints(float[] arg0, int arg1, int arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPoints([FIILandroid/graphics/Paint;)V");
+    public void drawPoints(float[] pts, int offset, int count, Paint paint) {
+        if (pts == null) {
+            throw new NullPointerException("pts");
+        }
+        if (gfx == null) {
+            return;
+        }
+        GfxPaint snapshot = paintOf(paint);
+        int end = offset + count;
+        for (int at = offset; at + 1 < end && at + 1 < pts.length; at += 2) {
+            gfx.drawPoint(pts[at], pts[at + 1], snapshot);
+        }
     }
 
     public void drawPosText(char[] arg0, int arg1, int arg2, float[] arg3, Paint arg4) {
@@ -394,8 +529,9 @@ import tartine.gfx.GfxRect;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPosText(Ljava/lang/String;[FLandroid/graphics/Paint;)V");
     }
 
-    public void drawRGB(int arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawRGB(III)V");
+    public void drawRGB(int r, int g, int b) {
+        // AOSP Canvas.drawRGB: opaque packed channels, SRC_OVER fill.
+        drawColor(0xFF000000 | (r << 16) | (g << 8) | b);
     }
 
     public void drawRect(Rect arg0, Paint arg1) {
@@ -559,7 +695,7 @@ import tartine.gfx.GfxRect;
     }
 
     public int getDensity() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->getDensity()I");
+        return mDensity;
     }
 
     public DrawFilter getDrawFilter() {
@@ -576,11 +712,22 @@ import tartine.gfx.GfxRect;
     }
 
     public final Matrix getMatrix() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->getMatrix()Landroid/graphics/Matrix;");
+        Matrix matrix = new Matrix();
+        getMatrix(matrix);
+        return matrix;
     }
 
-    public void getMatrix(Matrix arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->getMatrix(Landroid/graphics/Matrix;)V");
+    public void getMatrix(Matrix matrix) {
+        if (matrix == null) {
+            throw new NullPointerException("matrix");
+        }
+        if (gfx == null) {
+            matrix.reset();
+            return;
+        }
+        float[] values = new float[9];
+        gfx.getMatrix(values);
+        matrix.setValues(values);
     }
 
     public int getMaximumBitmapHeight() {
@@ -612,7 +759,7 @@ import tartine.gfx.GfxRect;
     }
 
     public boolean isOpaque() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->isOpaque()Z");
+        return mBitmap != null && !mBitmap.hasAlpha();
     }
 
     public boolean quickReject(Path arg0) {
@@ -690,20 +837,35 @@ import tartine.gfx.GfxRect;
         return saveStack++;
     }
 
-    public int saveLayer(RectF arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayer(Landroid/graphics/RectF;Landroid/graphics/Paint;)I");
+    public int saveLayer(RectF bounds, Paint paint) {
+        return saveLayer(bounds, paint, 0);
     }
 
-    public int saveLayer(RectF arg0, Paint arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayer(Landroid/graphics/RectF;Landroid/graphics/Paint;I)I");
+    public int saveLayer(RectF bounds, Paint paint, int saveFlags) {
+        // saveFlags are deprecated and have no effect on current Android.
+        if (bounds == null) {
+            return saveLayerLtrb(0, 0, getWidth(), getHeight(), paint);
+        }
+        return saveLayerLtrb(bounds.left, bounds.top, bounds.right,
+                bounds.bottom, paint);
     }
 
-    public int saveLayer(float arg0, float arg1, float arg2, float arg3, Paint arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayer(FFFFLandroid/graphics/Paint;)I");
+    public int saveLayer(float left, float top, float right, float bottom,
+            Paint paint) {
+        return saveLayerLtrb(left, top, right, bottom, paint);
     }
 
-    public int saveLayer(float arg0, float arg1, float arg2, float arg3, Paint arg4, int arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->saveLayer(FFFFLandroid/graphics/Paint;I)I");
+    public int saveLayer(float left, float top, float right, float bottom,
+            Paint paint, int saveFlags) {
+        return saveLayerLtrb(left, top, right, bottom, paint);
+    }
+
+    private int saveLayerLtrb(float left, float top, float right,
+            float bottom, Paint paint) {
+        if (gfx != null) {
+            gfx.saveLayer(left, top, right, bottom, paintOf(paint));
+        }
+        return saveStack++;
     }
 
     public int saveLayerAlpha(RectF arg0, int arg1) {
@@ -747,12 +909,29 @@ import tartine.gfx.GfxRect;
         translate(-arg2, -arg3);
     }
 
-    public void setBitmap(Bitmap arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->setBitmap(Landroid/graphics/Bitmap;)V");
+    public void setBitmap(Bitmap bitmap) {
+        if (bitmap == mBitmap) {
+            return;
+        }
+        if (bitmap != null) {
+            if (!bitmap.isMutable()) {
+                throw new IllegalStateException(
+                        "Immutable bitmap passed to setBitmap");
+            }
+            // AOSP throwIfCannotDraw: a recycled target is rejected.
+            bitmap.tartineImage();
+        }
+        releaseSurface();
+        mBitmap = null;
+        if (bitmap == null) {
+            mDensity = Bitmap.DENSITY_NONE;
+            return;
+        }
+        bindBitmap(bitmap);
     }
 
-    public void setDensity(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->setDensity(I)V");
+    public void setDensity(int density) {
+        mDensity = density;
     }
 
     public void setDrawFilter(DrawFilter arg0) {
@@ -761,8 +940,17 @@ import tartine.gfx.GfxRect;
         mDrawFilter = arg0;
     }
 
-    public void setMatrix(Matrix arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->setMatrix(Landroid/graphics/Matrix;)V");
+    public void setMatrix(Matrix matrix) {
+        if (gfx == null) {
+            return;
+        }
+        if (matrix == null) {
+            gfx.setMatrix(new float[] {1, 0, 0, 0, 1, 0, 0, 0, 1});
+            return;
+        }
+        float[] values = new float[9];
+        matrix.getValues(values);
+        gfx.setMatrix(values);
     }
 
     public void skew(float arg0, float arg1) {

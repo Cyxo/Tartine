@@ -93,8 +93,16 @@ public class Handler {
         return new Handler(arg0, arg1, true);
     }
 
+    /** AOSP Handler.dispatchMessage: callback, then Callback, then subclass. */
     public void dispatchMessage(Message arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->dispatchMessage(Landroid/os/Message;)V");
+        if (arg0.callback != null) {
+            arg0.callback.run();
+            return;
+        }
+        if (mCallback != null && mCallback.handleMessage(arg0)) {
+            return;
+        }
+        handleMessage(arg0);
     }
 
     public final void dump(Printer arg0, String arg1) {
@@ -110,8 +118,9 @@ public class Handler {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->getMessageName(Landroid/os/Message;)Ljava/lang/String;");
     }
 
+    /** AOSP Handler.handleMessage: the base implementation is a no-op. */
     public void handleMessage(Message arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->handleMessage(Landroid/os/Message;)V");
+        // Subclasses override; the platform base does nothing.
     }
 
     public final boolean hasCallbacks(Runnable arg0) {
@@ -130,23 +139,23 @@ public class Handler {
     }
 
     public final Message obtainMessage() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->obtainMessage()Landroid/os/Message;");
+        return Message.obtain(this);
     }
 
     public final Message obtainMessage(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->obtainMessage(I)Landroid/os/Message;");
+        return Message.obtain(this, arg0);
     }
 
     public final Message obtainMessage(int arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->obtainMessage(III)Landroid/os/Message;");
+        return Message.obtain(this, arg0, arg1, arg2);
     }
 
     public final Message obtainMessage(int arg0, int arg1, int arg2, Object arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->obtainMessage(IIILjava/lang/Object;)Landroid/os/Message;");
+        return Message.obtain(this, arg0, arg1, arg2, arg3);
     }
 
     public final Message obtainMessage(int arg0, Object arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->obtainMessage(ILjava/lang/Object;)Landroid/os/Message;");
+        return Message.obtain(this, arg0, arg1);
     }
 
     /** Handler.java:438-440; desktop inline mapping (see class javadoc). */
@@ -179,12 +188,16 @@ public class Handler {
         return true;
     }
 
-    /** Handler.java:510-512; desktop inline mapping (see class javadoc). */
+    /** Handler.java:510-512; inline on the main looper, queued on others. */
     public final boolean postDelayed(Runnable arg0, long arg1) {
         if (arg0 == null) {
             throw new NullPointerException("runnable must not be null");
         }
-        arg0.run();
+        if (shouldQueue()) {
+            mQueue.post(arg0);
+        } else {
+            arg0.run();
+        }
         return true;
     }
 
@@ -214,31 +227,60 @@ public class Handler {
     }
 
     public final boolean sendEmptyMessage(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendEmptyMessage(I)Z");
+        return sendMessage(obtainMessage(arg0));
     }
 
     public final boolean sendEmptyMessageAtTime(int arg0, long arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendEmptyMessageAtTime(IJ)Z");
+        return sendMessageAtTime(obtainMessage(arg0), arg1);
     }
 
     public final boolean sendEmptyMessageDelayed(int arg0, long arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendEmptyMessageDelayed(IJ)Z");
+        return sendMessage(obtainMessage(arg0));
     }
 
+    /**
+     * AOSP sendMessage. A HandlerThread's looper is pumped by its own thread
+     * (see HandlerThread.run), so a message sent from another thread is
+     * queued there and dispatched on the handler thread — GMS's
+     * GoogleApiManager asserts exactly that confinement. The main looper is
+     * not pumped by the desktop driver yet, so its delivery stays inline.
+     */
     public final boolean sendMessage(Message arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendMessage(Landroid/os/Message;)Z");
+        if (shouldQueue()) {
+            mQueue.post(() -> dispatchMessage(arg0));
+        } else {
+            dispatchMessage(arg0);
+        }
+        return true;
+    }
+
+    /**
+     * Whether this handler's looper dispatches on a different thread. Only a
+     * looper that is actually pumped (a HandlerThread, or any thread inside
+     * Looper.loop) can accept queued work; every other looper keeps the
+     * desktop's inline delivery so a prepared-but-unpumped queue cannot
+     * silently drop the action.
+     */
+    private boolean shouldQueue() {
+        if (mLooper == null || mLooper == Looper.getMainLooper()) {
+            return false;
+        }
+        Thread owner = mLooper.getThread();
+        return owner != Thread.currentThread()
+                && (owner instanceof HandlerThread || mLooper.isPumping());
     }
 
     public final boolean sendMessageAtFrontOfQueue(Message arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendMessageAtFrontOfQueue(Landroid/os/Message;)Z");
+        return sendMessage(arg0);
     }
 
     public boolean sendMessageAtTime(Message arg0, long arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendMessageAtTime(Landroid/os/Message;J)Z");
+        arg0.when = arg1;
+        return sendMessage(arg0);
     }
 
     public final boolean sendMessageDelayed(Message arg0, long arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Handler;->sendMessageDelayed(Landroid/os/Message;J)Z");
+        return sendMessage(arg0);
     }
 
     public String toString() {

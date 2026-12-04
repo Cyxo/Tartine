@@ -1,5 +1,6 @@
 package tartine.gfx.skija;
 
+import io.github.humbleui.skija.Bitmap;
 import io.github.humbleui.skija.Data;
 import io.github.humbleui.skija.FontMgr;
 import io.github.humbleui.skija.FontStyle;
@@ -42,6 +43,27 @@ public final class SkijaBackend implements GfxBackend {
     @Override
     public GfxSurface createSurface(int width, int height) {
         return new SkijaSurface(Surface.makeRasterN32Premul(width, height));
+    }
+
+    @Override
+    public GfxSurface createSurface(GfxImage image) {
+        if (!(image instanceof SkijaImage)) {
+            throw new IllegalArgumentException(
+                    "Tartine: SkijaBackend requires a SkijaImage");
+        }
+        return ((SkijaImage) image).createSurface();
+    }
+
+    @Override
+    public GfxImage createImage(int width, int height) {
+        Bitmap bitmap = new Bitmap();
+        if (!bitmap.allocN32Pixels(width, height, false)) {
+            bitmap.close();
+            throw new IllegalArgumentException(
+                    "Tartine: cannot allocate a " + width + "x" + height
+                            + " bitmap");
+        }
+        return new SkijaImage(bitmap);
     }
 
     @Override

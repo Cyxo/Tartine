@@ -2,10 +2,12 @@ package tartine;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ContentProvider;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ProviderInfo;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.os.Looper;
@@ -37,6 +39,7 @@ import tartine.apk.Abi;
 import tartine.apk.ApkReader;
 import tartine.apk.ApkSignature;
 import tartine.apk.AppIcon;
+import tartine.apk.AppMetadata;
 import tartine.apk.AppName;
 import tartine.apk.BinaryXml;
 import tartine.apk.ResourceHostAdapter;
@@ -47,8 +50,10 @@ import tartine.dex.DexClass;
 import tartine.dex.DexDump;
 import tartine.dex.DexSet;
 import tartine.fw.ActivityTaskManager;
+import tartine.fw.AppContext;
 import tartine.fw.AppFiles;
 import tartine.fw.AppResources;
+import tartine.fw.ContentProviders;
 import tartine.fw.DisplayConfig;
 import tartine.fw.InstallationManager;
 import tartine.fw.PackageConfig;
@@ -62,6 +67,7 @@ import tartine.graphics.HostDisplay;
 import tartine.graphics.HostDisplays;
 import tartine.graphics.RenderLoop;
 import tartine.graphics.WindowIcon;
+import tartine.guest.GuestResources;
 import tartine.runtime.Vfs;
 import tartine.tx.InstallProgress;
 import tartine.tx.Installer;
@@ -201,9 +207,58 @@ public final class Main {
                     }
                     break;
             }
-        } catch (Exception e) {
-            log.log(Level.SEVERE, "tartine", e);
+        } catch (Throwable e) {
+            // A guest Throwable may override getMessage/toString (or even
+            // getCause); format and walk it defensively so the real failure
+            // is never replaced by an UncaughtExceptionHandler error.
+            log.severe("tartine: " + describeFailure(e));
+            printFailureFrames(e);
             System.exit(1);
+        }
+    }
+
+    /** Class + message of a throwable, tolerating guest overrides. */
+    private static String describeFailure(Throwable error) {
+        String name = error.getClass().getName();
+        String message;
+        try {
+            message = error.getMessage();
+        } catch (RuntimeException ignored) {
+            message = null;
+        }
+        if (message == null) {
+            return name;
+        }
+        return name + " (" + message.replace('\n', ' ') + ")";
+    }
+
+    /** Stack frames of a throwable and its causes, tolerating overrides. */
+    // The cause walk compares identity on purpose: a self-caused throwable
+    // (Throwable.initCause refuses it, guest code may not) must end the walk.
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private static void printFailureFrames(Throwable error) {
+        Throwable current = error;
+        int causes = 8;
+        while (current != null && causes-- > 0) {
+            log.severe("caused by " + describeFailure(current));
+            try {
+                StackTraceElement[] frames = current.getStackTrace();
+                int depth = 24;
+                for (StackTraceElement frame : frames) {
+                    log.severe("    at " + frame);
+                    if (--depth <= 0) {
+                        break;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // A guest override cannot provide frames; keep the class.
+            }
+            try {
+                Throwable cause = current.getCause();
+                current = cause == current ? null : cause;
+            } catch (RuntimeException ignored) {
+                current = null;
+            }
         }
     }
 
@@ -409,6 +464,9 @@ public final class Main {
 
         @Override
         public void close() throws IOException {
+            AppContext.reset();
+            ContentProviders.reset();
+            GuestResources.reset();
             if (loader != null) {
                 loader.close();
             }
@@ -453,6 +511,7 @@ public final class Main {
      */
     private static TxApp txLaunch(File apk, InstallProgress progress)
             throws Exception {
+        GuestResources.configure(apk.toPath());
         ApkReader reader = ApkReader.open(apk.toPath());
         BinaryXml.Element manifest = reader.manifest();
         String packageName = manifest.attr("package");
@@ -460,7 +519,14 @@ public final class Main {
         configurePermissions(reader, packageName, targetSdk);
         installAppResources(reader);
         installPackageConfig(manifest, packageName, targetSdk);
+        // Manifest <meta-data> feeds ApplicationInfo.metaData. AOSP has the
+        // whole ApplicationInfo populated before any content provider starts
+        // (GMS's com.google.android.gms.version probe and Sentry's
+        // io.sentry.auto-init both read it from their provider), so install it
+        // before configureProviders creates the providers.
+        PackageConfig.installMetadata(AppMetadata.load(reader));
         configureActivities(manifest, packageName);
+        configureProviders(reader, manifest, packageName);
         String activity = findLauncher(manifest);
         if (activityOverrideName != null) {
             activity = activityOverrideName;
@@ -535,11 +601,41 @@ public final class Main {
                     "attachBaseContext", Context.class);
             attach.setAccessible(true);
             attach.invoke(app, new Context());
+            // AOSP installs content providers between attachBaseContext and
+            // Application.onCreate (ActivityThread.handleBindApplication).
+            AppContext.install(app);
+            installProviders(loader, app);
             app.onCreate();
             log.info("application: " + name + " created");
         } catch (Exception | Error e) {
             log.info("application " + name + ": " + sanitize(e));
             printRootFrames(e);
+        }
+    }
+
+    /**
+     * AOSP ActivityThread.installContentProviders: instantiate each declared
+     * main-process provider, attach the application context and its manifest
+     * record, then run {@code onCreate}. A provider that fails is logged and
+     * skipped so one vendor SDK cannot hide the rest of the app (the same
+     * containment the application onCreate gets); real Android would kill the
+     * process instead.
+     */
+    private static void installProviders(TranslatedLoader loader,
+            Application app) {
+        for (ContentProviders.Entry entry : ContentProviders.entries()) {
+            try {
+                ContentProvider provider = (ContentProvider) loader
+                        .loadClass(entry.name).getDeclaredConstructor()
+                        .newInstance();
+                ProviderInfo info = ContentProviders.info(entry);
+                provider.attachInfo(app, info);
+                provider.onCreate();
+                log.info("provider: " + entry.name + " created");
+            } catch (Exception | LinkageError e) {
+                log.info("provider " + entry.name + ": " + sanitize(e));
+                printRootFrames(e);
+            }
         }
     }
 
@@ -690,6 +786,84 @@ public final class Main {
         log.info("activities: " + entries.size() + " declared");
     }
 
+    /**
+     * Publishes the manifest's main-process {@code <provider>} declarations to
+     * the framework's {@link ContentProviders} table. AOSP ActivityThread
+     * instantiates these providers after {@code Application.attachBaseContext}
+     * and before {@code Application.onCreate}, which is how AndroidX Startup
+     * (Koin, EmojiCompat, ProcessLifecycle, WorkManager's startup path...)
+     * receives its initialization hook. Declarations pinned to a private
+     * {@code android:process} belong to another process and are skipped.
+     */
+    private static void configureProviders(ApkReader reader,
+            BinaryXml.Element manifest, String packageName) throws IOException {
+        BinaryXml.Element application = manifest.child("application");
+        List<ContentProviders.Entry> entries = new ArrayList<>();
+        if (application != null) {
+            for (BinaryXml.Element child : application.children) {
+                if (!"provider".equals(child.name)) {
+                    continue;
+                }
+                String name = qualify(packageName, child.attr("name"));
+                if (name == null) {
+                    continue;
+                }
+                String process = child.attr("process");
+                if (process != null && !process.isEmpty()
+                        && !process.equals(packageName)) {
+                    continue;
+                }
+                if (!manifestBoolean(child, "enabled", true)) {
+                    continue;
+                }
+                entries.add(new ContentProviders.Entry(name,
+                        child.attr("authorities"),
+                        manifestBoolean(child, "exported", false),
+                        manifestInt(child, "initOrder", 0),
+                        AppMetadata.load(reader, child),
+                        manifestBoolean(child, "grantUriPermissions", false),
+                        child.attr("readPermission"),
+                        child.attr("writePermission")));
+            }
+        }
+        ContentProviders.install(entries);
+        log.info("providers: " + entries.size() + " declared");
+    }
+
+    /** A manifest boolean; resource references keep their default. */
+    private static boolean manifestBoolean(BinaryXml.Element element,
+            String name, boolean fallback) {
+        BinaryXml.Attribute attribute = element.typed(name);
+        if (attribute == null) {
+            return fallback;
+        }
+        if (attribute.dataType == BinaryXml.TYPE_INT_BOOLEAN) {
+            return attribute.data != 0;
+        }
+        if (attribute.dataType == BinaryXml.TYPE_STRING) {
+            return Boolean.parseBoolean(attribute.value);
+        }
+        return fallback;
+    }
+
+    /** A manifest integer attribute; malformed or referenced values fall back. */
+    private static int manifestInt(BinaryXml.Element element, String name,
+            int fallback) {
+        BinaryXml.Attribute attribute = element.typed(name);
+        if (attribute == null) {
+            return fallback;
+        }
+        if (attribute.dataType == BinaryXml.TYPE_INT_DEC
+                || attribute.dataType == BinaryXml.TYPE_INT_HEX) {
+            return attribute.data;
+        }
+        try {
+            return Integer.parseInt(attribute.value);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
     /** One declaration's {@code <intent-filter>} children, in document order. */
     private static List<ActivityTaskManager.Filter> intentFilters(
             BinaryXml.Element activity) {
@@ -784,10 +958,18 @@ public final class Main {
                     ApplicationInfo.FLAG_ALLOW_BACKUP);
         }
         PackageConfig.install(packageName, targetSdk, flags);
+        PackageConfig.installVersion(manifestVersionCode(manifest),
+                manifest.attr("versionName"));
         // The guest /data/data/<pkg> mount (Vfs), published to the
         // framework so SharedPreferences persists shared_prefs/*.xml there.
         AppFiles.configure(Vfs.root().resolve("data")
                 .resolve(sanitizePackage(packageName)));
+    }
+
+    /** The manifest android:versionCode as a long (0 when undeclared). */
+    private static long manifestVersionCode(BinaryXml.Element manifest) {
+        BinaryXml.Attribute version = manifest.typed("versionCode");
+        return version == null ? 0 : version.data;
     }
 
     /** One manifest boolean attribute as an ApplicationInfo flag bit. */

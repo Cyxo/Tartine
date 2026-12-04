@@ -18,7 +18,15 @@ import android.util.Printer;
     }
 
     public ComponentInfo(ComponentInfo arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ComponentInfo;-><init>(Landroid/content/pm/ComponentInfo;)V");
+        super(arg0);
+        applicationInfo = arg0.applicationInfo;
+        attributionTags = arg0.attributionTags;
+        descriptionRes = arg0.descriptionRes;
+        directBootAware = arg0.directBootAware;
+        enabled = arg0.enabled;
+        exported = arg0.exported;
+        processName = arg0.processName;
+        splitName = arg0.splitName;
     }
 
     protected ComponentInfo(Parcel arg0) {
@@ -45,8 +53,9 @@ import android.util.Printer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ComponentInfo;->getLogoResource()I");
     }
 
+    /** AOSP ComponentInfo.isEnabled: enabled on an enabled application. */
     public boolean isEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ComponentInfo;->isEnabled()Z");
+        return enabled && (applicationInfo == null || applicationInfo.enabled);
     }
 
     public void writeToParcel(Parcel arg0, int arg1) {

@@ -58,31 +58,31 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawARGB(int arg0, int arg1, int arg2, int arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawARGB(IIII)V");
+        super.drawARGB(arg0, arg1, arg2, arg3);
     }
 
     public final void drawArc(RectF arg0, float arg1, float arg2, boolean arg3, Paint arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawArc(Landroid/graphics/RectF;FFZLandroid/graphics/Paint;)V");
+        super.drawArc(arg0, arg1, arg2, arg3, arg4);
     }
 
     public final void drawArc(float arg0, float arg1, float arg2, float arg3, float arg4, float arg5, boolean arg6, Paint arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawArc(FFFFFFZLandroid/graphics/Paint;)V");
+        super.drawArc(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
     }
 
     public final void drawBitmap(Bitmap arg0, Matrix arg1, Paint arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Matrix;Landroid/graphics/Paint;)V");
+        super.drawBitmap(arg0, arg1, arg2);
     }
 
     public final void drawBitmap(Bitmap arg0, Rect arg1, Rect arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V");
+        super.drawBitmap(arg0, arg1, arg2, arg3);
     }
 
     public final void drawBitmap(Bitmap arg0, Rect arg1, RectF arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/RectF;Landroid/graphics/Paint;)V");
+        super.drawBitmap(arg0, arg1, arg2, arg3);
     }
 
     public final void drawBitmap(Bitmap arg0, float arg1, float arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawBitmap(Landroid/graphics/Bitmap;FFLandroid/graphics/Paint;)V");
+        super.drawBitmap(arg0, arg1, arg2, arg3);
     }
 
     public final void drawBitmap(int[] arg0, int arg1, int arg2, float arg3, float arg4, int arg5, int arg6, boolean arg7, Paint arg8) {
@@ -98,7 +98,7 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawCircle(float arg0, float arg1, float arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawCircle(FFFLandroid/graphics/Paint;)V");
+        super.drawCircle(arg0, arg1, arg2, arg3);
     }
 
     public final void drawColor(int arg0) {
@@ -108,15 +108,15 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawColor(int arg0, BlendMode arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawColor(ILandroid/graphics/BlendMode;)V");
+        super.drawColor(arg0, arg1);
     }
 
     public final void drawColor(int arg0, PorterDuff.Mode arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawColor(ILandroid/graphics/PorterDuff$Mode;)V");
+        super.drawColor(arg0, arg1);
     }
 
     public final void drawColor(long arg0, BlendMode arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawColor(JLandroid/graphics/BlendMode;)V");
+        super.drawColor(arg0, arg1);
     }
 
     public final void drawDoubleRoundRect(RectF arg0, float arg1, float arg2, RectF arg3, float arg4, float arg5, Paint arg6) {
@@ -132,15 +132,15 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawLine(float arg0, float arg1, float arg2, float arg3, Paint arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawLine(FFFFLandroid/graphics/Paint;)V");
+        super.drawLine(arg0, arg1, arg2, arg3, arg4);
     }
 
     public final void drawLines(float[] arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawLines([FLandroid/graphics/Paint;)V");
+        super.drawLines(arg0, arg1);
     }
 
     public final void drawLines(float[] arg0, int arg1, int arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawLines([FIILandroid/graphics/Paint;)V");
+        super.drawLines(arg0, arg1, arg2, arg3);
     }
 
     public final void drawMesh(Mesh arg0, BlendMode arg1, Paint arg2) {
@@ -148,15 +148,15 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawOval(RectF arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawOval(Landroid/graphics/RectF;Landroid/graphics/Paint;)V");
+        super.drawOval(arg0, arg1);
     }
 
     public final void drawOval(float arg0, float arg1, float arg2, float arg3, Paint arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawOval(FFFFLandroid/graphics/Paint;)V");
+        super.drawOval(arg0, arg1, arg2, arg3, arg4);
     }
 
     public final void drawPaint(Paint arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawPaint(Landroid/graphics/Paint;)V");
+        super.drawPaint(arg0);
     }
 
     public final void drawPatch(NinePatch arg0, Rect arg1, Paint arg2) {
@@ -168,7 +168,7 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawPath(Path arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V");
+        super.drawPath(arg0, arg1);
     }
 
     public final void drawPicture(Picture arg0) {
@@ -184,15 +184,15 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawPoint(float arg0, float arg1, Paint arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawPoint(FFLandroid/graphics/Paint;)V");
+        super.drawPoint(arg0, arg1, arg2);
     }
 
     public final void drawPoints(float[] arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawPoints([FLandroid/graphics/Paint;)V");
+        super.drawPoints(arg0, arg1);
     }
 
     public final void drawPoints(float[] arg0, int arg1, int arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawPoints([FIILandroid/graphics/Paint;)V");
+        super.drawPoints(arg0, arg1, arg2, arg3);
     }
 
     public final void drawPosText(char[] arg0, int arg1, int arg2, float[] arg3, Paint arg4) {
@@ -204,7 +204,7 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawRGB(int arg0, int arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawRGB(III)V");
+        super.drawRGB(arg0, arg1, arg2);
     }
 
     public final void drawRect(Rect arg0, Paint arg1) {
@@ -243,19 +243,19 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawText(char[] arg0, int arg1, int arg2, float arg3, float arg4, Paint arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawText([CIIFFLandroid/graphics/Paint;)V");
+        super.drawText(arg0, arg1, arg2, arg3, arg4, arg5);
     }
 
     public final void drawText(CharSequence arg0, int arg1, int arg2, float arg3, float arg4, Paint arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawText(Ljava/lang/CharSequence;IIFFLandroid/graphics/Paint;)V");
+        super.drawText(arg0, arg1, arg2, arg3, arg4, arg5);
     }
 
     public final void drawText(String arg0, float arg1, float arg2, Paint arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawText(Ljava/lang/String;FFLandroid/graphics/Paint;)V");
+        super.drawText(arg0, arg1, arg2, arg3);
     }
 
     public final void drawText(String arg0, int arg1, int arg2, float arg3, float arg4, Paint arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawText(Ljava/lang/String;IIFFLandroid/graphics/Paint;)V");
+        super.drawText(arg0, arg1, arg2, arg3, arg4, arg5);
     }
 
     public final void drawTextOnPath(char[] arg0, int arg1, int arg2, Path arg3, float arg4, float arg5, Paint arg6) {
@@ -271,11 +271,11 @@ import tartine.gfx.GfxPictureRecorder;
     }
 
     public final void drawTextRun(char[] arg0, int arg1, int arg2, int arg3, int arg4, float arg5, float arg6, boolean arg7, Paint arg8) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawTextRun([CIIIIFFZLandroid/graphics/Paint;)V");
+        super.drawTextRun(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
     }
 
     public final void drawTextRun(CharSequence arg0, int arg1, int arg2, int arg3, int arg4, float arg5, float arg6, boolean arg7, Paint arg8) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RecordingCanvas;->drawTextRun(Ljava/lang/CharSequence;IIIIFFZLandroid/graphics/Paint;)V");
+        super.drawTextRun(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
     }
 
     public final void drawVertices(Canvas.VertexMode arg0, int arg1, float[] arg2, int arg3, float[] arg4, int arg5, int[] arg6, int arg7, short[] arg8, int arg9, int arg10, Paint arg11) {

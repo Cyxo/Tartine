@@ -25,10 +25,11 @@ import tartine.dex.DexClass;
  * member denials run:
  *
  * <ul>
- *   <li>{@code tartine.guest.GuestRuntime} - allowlist:
- *       {@code getRuntime}, {@code availableProcessors}, {@code totalMemory},
- *       {@code freeMemory}, {@code maxMemory}, and a no-op {@code gc}.
- *       {@code exec}, {@code exit}, {@code halt}, shutdown hooks, and
+ *   <li>{@code java.lang.Runtime} - a real host type (guest fields and
+ *       signatures hold it) gated by the {@code RUNTIME_ALLOWED} member
+ *       allowlist: {@code getRuntime}, the memory/CPU queries, and
+ *       add/remove shutdown hook (Sentry flushes on exit).
+ *       {@code exec}, {@code exit}, {@code halt} and
  *       {@code load}/{@code loadLibrary} stay denied.</li>
  *   <li>{@code tartine.guest.GuestSystem.getProperty} - allowlist:
  *       {@code java.version}, {@code java.vendor}, {@code java.vm.name},
@@ -159,7 +160,6 @@ final class SandboxPolicy {
             "java.lang.Process",
             "java.lang.ProcessBuilder",
             "java.lang.ProcessHandle",
-            "java.lang.Runtime",
             "java.lang.SecurityManager",
             "java.lang.StackWalker");
 
@@ -223,9 +223,7 @@ final class SandboxPolicy {
      */
     private static final Set<String> THREAD_DENIED = Set.of(
             "getAllStackTraces",
-            "getContextClassLoader",
             "resume",
-            "setContextClassLoader",
             "stop",
             "suspend");
 
@@ -294,17 +292,21 @@ final class SandboxPolicy {
             "setLong",
             "setShort");
 
-    /** Runtime members the pass routes to {@code GuestRuntime}. */
+    /** Runtime members the pass lets through to the real host Runtime. */
     static final Set<String> RUNTIME_ALLOWED = Set.of(
+            "addShutdownHook",
             "availableProcessors",
             "freeMemory",
             "gc",
             "maxMemory",
+            "removeShutdownHook",
             "totalMemory");
 
     /** ClassLoader members the pass routes to {@code GuestClassLoader}. */
     static final Set<String> CLASS_LOADER_ALLOWED = Set.of(
             "getParent",
+            "getResource",
+            "getResourceAsStream",
             "getResources",
             "loadClass");
 
@@ -389,6 +391,24 @@ final class SandboxPolicy {
         };
     }
 
+    /**
+     * Whether this {@code java.util.zip.ZipFile} constructor is rewritten by
+     * the pass to {@code GuestZipFile}. The mapped path goes through the Vfs
+     * exactly like a guest {@code FileInputStream}; the delete-on-close mode
+     * is not part of the read-only archive surface.
+     */
+    static boolean zipCtorSupported(String desc) {
+        return switch (desc) {
+            case "(Ljava/lang/String;)V",
+                    "(Ljava/io/File;)V",
+                    "(Ljava/io/File;I)V",
+                    "(Ljava/io/File;Ljava/nio/charset/Charset;)V",
+                    "(Ljava/lang/String;Ljava/nio/charset/Charset;)V",
+                    "(Ljava/io/File;ILjava/nio/charset/Charset;)V" -> true;
+            default -> false;
+        };
+    }
+
     /** Host loading policy for a class the dex set does not define. */
     static String classDenial(String internalName) {
         if (internalName == null) {
@@ -409,6 +429,13 @@ final class SandboxPolicy {
         }
         if (name.startsWith("org.xmlpull.")) {
             return null; // framework XML pull interfaces
+        }
+        if (name.startsWith("org.json.")
+                || name.startsWith("org.conscrypt.")) {
+            // Android boot-classpath packages the framework models: org.json
+            // is the platform JSON API, org.conscrypt is the platform TLS
+            // provider surface (modelled as unavailable, see Conscrypt).
+            return null;
         }
         if (name.startsWith("org.")) {
             return "host library is not available: " + name;
@@ -498,11 +525,20 @@ final class SandboxPolicy {
             return "host desktop/database access is not available: " + name;
         }
         if (name.equals("java.util.logging.Logger")
-                || name.equals("java.util.logging.Level")) {
-            // OkHttp's Platform keeps a java.util.logging logger; JUL is
-            // Tartine's own diagnostics backend (ADR-0011), so the type is
-            // present on the guest's Android API surface too.
+                || name.equals("java.util.logging.Level")
+                || name.equals("java.util.logging.Handler")
+                || name.equals("java.util.logging.LogRecord")
+                || name.equals("java.util.logging.Formatter")
+                || name.equals("java.util.logging.ErrorManager")) {
+            // OkHttp's AndroidLog installs a Handler subclass that forwards
+            // log records to android.util.Log; Android's JUL includes this
+            // surface. FileHandler/SocketHandler stay denied below because
+            // they would write host files/sockets outside the Vfs.
             return null;
+        }
+        if (name.equals("java.util.logging.FileHandler")
+                || name.equals("java.util.logging.SocketHandler")) {
+            return "host file/network logging is not available: " + name;
         }
         if (name.startsWith("java.util.logging.")
                 || name.startsWith("java.util.prefs.")
@@ -519,7 +555,10 @@ final class SandboxPolicy {
         }
         if (name.equals("java.util.zip.ZipFile")
                 || name.startsWith("java.util.zip.ZipFile$")) {
-            return "host archive paths are not available: " + name;
+            // Constructors are rerouted to tartine.guest.GuestZipFile, which
+            // resolves the guest path through the Vfs; other uses (getEntry,
+            // getInputStream, close) are archive reads on that mapped file.
+            return null;
         }
         if (name.equals("java.util.jar.JarFile")
                 || name.startsWith("java.util.jar.JarFile$")) {
@@ -714,6 +753,15 @@ final class SandboxPolicy {
         String networkDenial = networkMemberDenial(owner, name, desc);
         if (networkDenial != null) {
             return networkDenial;
+        }
+        if (owner.equals("java/lang/Runtime")) {
+            // Runtime is a real host type; only the allowlisted members pass
+            // (getRuntime, the memory/CPU queries, shutdown hooks). Process
+            // control and native loading stay denied, as in SandboxPass.
+            if (name.equals("getRuntime") || RUNTIME_ALLOWED.contains(name)) {
+                return null;
+            }
+            return "Runtime." + name + " is not available";
         }
         if (owner.equals("java/lang/System")) {
             if (SYSTEM_DENIED.contains(name)) {

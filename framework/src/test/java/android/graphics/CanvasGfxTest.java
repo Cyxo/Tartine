@@ -2,6 +2,7 @@ package android.graphics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -134,7 +135,7 @@ class CanvasGfxTest {
         assertTrue(backend.calls.contains(
                 "drawRect(1.0,2.0,3.0,4.0,GfxPaint[color=0xff336699,"
                         + " antiAlias=true, style=STROKE, strokeWidth=3.0,"
-                        + " colorFilter=null])"));
+                        + " colorFilter=null, blendMode=SRC_OVER])"));
     }
 
     @Test
@@ -149,6 +150,31 @@ class CanvasGfxTest {
 
         assertTrue(backend.calls.stream().anyMatch(call -> call.contains(
                 "colorFilter=GfxColorFilter[color=0xff6750a4, mode=SRC_IN]")));
+    }
+
+    @Test
+    void blendModeRidesThePaintSnapshot() {
+        final Canvas canvas = canvas(100, 100);
+        Paint paint = new Paint(0);
+        assertEquals(BlendMode.SRC_OVER, paint.getBlendMode());
+
+        paint.setBlendMode(BlendMode.MULTIPLY);
+        assertEquals(BlendMode.MULTIPLY, paint.getBlendMode());
+        canvas.drawRect(0, 0, 10, 10, paint);
+        assertTrue(backend.calls.stream().anyMatch(call -> call.contains(
+                "blendMode=MULTIPLY")));
+
+        // The legacy Xfermode view writes the same compositing state.
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
+        assertEquals(BlendMode.PLUS, paint.getBlendMode());
+        canvas.drawRect(0, 0, 10, 10, paint);
+        assertTrue(backend.calls.stream().anyMatch(call -> call.contains(
+                "blendMode=PLUS")));
+
+        paint.setBlendMode(BlendMode.CLEAR);
+        assertNull(paint.getXfermode());
+        assertThrows(IllegalArgumentException.class,
+                () -> paint.setBlendMode(null));
     }
 
     @Test
@@ -169,8 +195,8 @@ class CanvasGfxTest {
                 "drawImage(GfxRect[0.0, 0.0, 1.0, 2.0]->"
                         + "GfxRect[1.5, 2.5, 11.5, 22.5],"
                         + "GfxPaint[color=0xff000000, antiAlias=false,"
-                        + " style=FILL, strokeWidth=0.0, colorFilter=null],"
-                        + "filter=true)"));
+                        + " style=FILL, strokeWidth=0.0, colorFilter=null,"
+                        + " blendMode=SRC_OVER],filter=true)"));
 
         bitmap.recycle();
         assertThrows(RuntimeException.class,
@@ -190,7 +216,8 @@ class CanvasGfxTest {
         assertTrue(backend.calls.contains(
                 "drawText(abc,1.0,2.0,FakeFont[size=14.0],"
                         + "GfxPaint[color=0xff000000, antiAlias=false,"
-                        + " style=FILL, strokeWidth=0.0, colorFilter=null])"));
+                        + " style=FILL, strokeWidth=0.0, colorFilter=null,"
+                        + " blendMode=SRC_OVER])"));
         assertEquals(1, backend.fonts.size());
         assertFalse(backend.fonts.get(0).isClosed());
 

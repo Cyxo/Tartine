@@ -46,9 +46,50 @@ public class ActivityManager {
         return 512;
     }
 
+    /**
+     * AOSP ActivityManager.getMyMemoryState: fill the caller's record with
+     * this process's importance. The single guest process is the foreground
+     * app, so it reports IMPORTANCE_FOREGROUND / PROCESS_STATE_TOP.
+     */
+    public static void getMyMemoryState(RunningAppProcessInfo outState) {
+        RunningAppProcessInfo current = new ActivityManager()
+                .getRunningAppProcesses().get(0);
+        outState.processName = current.processName;
+        outState.pid = current.pid;
+        outState.uid = current.uid;
+        outState.pkgList = current.pkgList;
+        outState.importance = current.importance;
+        outState.processState = current.processState;
+        outState.lastTrimLevel = 0;
+    }
+
     /** AOSP ActivityManager.isLowRamDevice: desktops are not low-RAM. */
     public boolean isLowRamDevice() {
         return false;
+    }
+
+    /**
+     * AOSP ActivityManager.getMemoryInfo: the host heap answers the same
+     * fields the platform fills from /proc/meminfo. totalMem is the JVM's
+     * maximum heap, availMem what can still be allocated before it is
+     * exhausted, and lowMemory trips under a 64 MiB threshold.
+     */
+    public void getMemoryInfo(MemoryInfo outInfo) {
+        Runtime runtime = Runtime.getRuntime();
+        long max = runtime.maxMemory();
+        long used = runtime.totalMemory() - runtime.freeMemory();
+        outInfo.totalMem = max;
+        outInfo.availMem = Math.max(0L, max - used);
+        outInfo.threshold = 64L * 1024L * 1024L;
+        outInfo.lowMemory = outInfo.availMem < outInfo.threshold;
+    }
+
+    /** AOSP ActivityManager.MemoryInfo value record. */
+    public static class MemoryInfo {
+        public long availMem;
+        public long totalMem;
+        public long threshold;
+        public boolean lowMemory;
     }
 
     /** AOSP RunningAppProcessInfo: process name, pid and uid are the keys. */
@@ -59,6 +100,7 @@ public class ActivityManager {
         public String[] pkgList;
         public int importance;
         public int processState;
+        public int lastTrimLevel;
 
         public RunningAppProcessInfo() {
         }

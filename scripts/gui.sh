@@ -39,7 +39,10 @@ ACTIVITY="${usage_activity:-}"
 # allocateInstance failover run without JEP 498 terminal-deprecation warnings.
 # GLFW owns the process's main thread on macOS, so the window must be created
 # there: -XstartOnFirstThread (Windows/Linux dispatch to main either way).
-JVM_FLAGS=(--enable-native-access=ALL-UNNAMED
+# Whole-app installs translate every dex class in one JVM, so a large APK
+# needs a big heap; TARTINE_HEAP overrides the default (e.g. "4g" or "12g").
+JVM_FLAGS=(-Xmx"${TARTINE_HEAP:-8g}"
+    --enable-native-access=ALL-UNNAMED
     --add-exports java.base/jdk.internal.misc=ALL-UNNAMED
     --sun-misc-unsafe-memory-access=allow)
 case "$(uname -s)" in

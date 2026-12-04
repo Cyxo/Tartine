@@ -63,7 +63,6 @@ class SandboxLoaderTest {
             "java.net.DatagramSocket",
             "java.nio.file.Path",
             "java.nio.channels.FileChannel",
-            "java.lang.Runtime",
             "java.lang.ProcessBuilder",
             "java.lang.ClassLoader",
             "java.lang.invoke.MethodHandles",
@@ -120,7 +119,7 @@ class SandboxLoaderTest {
         assertSame(String.class, GuestSandbox.forName("java.lang.String", hello));
         assertSame(hello, GuestSandbox.forName("test.Hello", hello));
         assertThrows(ClassNotFoundException.class,
-                () -> GuestSandbox.forName("java.lang.Runtime", hello));
+                () -> GuestSandbox.forName("java.lang.ProcessBuilder", hello));
         // A host caller is refused rather than falling back to the host loader.
         assertThrows(ClassNotFoundException.class,
                 () -> GuestSandbox.forName("java.lang.String", String.class));

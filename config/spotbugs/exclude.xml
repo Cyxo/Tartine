@@ -140,4 +140,31 @@
         <Bug pattern="LG_LOST_LOGGER_DUE_TO_WEAK_REFERENCE"/>
     </Match>
 
+    <!-- GuestRuntime.getRuntime returns the stateless singleton facade the
+         translator rewrites Runtime.getRuntime() to; there is no mutable
+         internal state for a caller to corrupt. -->
+    <Match>
+        <Class name="tartine.guest.GuestRuntime"/>
+        <Bug pattern="MS_EXPOSE_REP"/>
+    </Match>
+
+    <!-- SkijaSurface.getCanvas returns the surface's own draw target; that
+         handle is the GfxSurface API, not leaked state (same contract as
+         GuestSurface.canvas above). -->
+    <Match>
+        <Class name="tartine.gfx.skija.SkijaSurface"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+
+    <!-- The recording test fixture hands out its fake canvas/recorder so the
+         tests can assert on the recorded calls; sharing them is the point. -->
+    <Match>
+        <Class name="tartine.gfx.testing.RecordingBackend$FakePictureRecorder"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+    <Match>
+        <Class name="tartine.gfx.testing.RecordingBackend$FakeSurface"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+
 </FindBugsFilter>

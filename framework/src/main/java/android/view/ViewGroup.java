@@ -204,8 +204,16 @@ import java.util.function.Consumer;
         List<View> children = mChildren;
         // Ported from AOSP ViewGroup#addView-to-addViewInLayout flow: null
         // params falls back to generateDefaultLayoutParams() (the base
-        // returns a WRAP_CONTENT pair, never null).
-        arg0.setLayoutParams(arg2 == null ? generateDefaultLayoutParams() : arg2);
+        // returns a WRAP_CONTENT pair, never null), and params of another
+        // family are converted through generateLayoutParams (AOSP
+        // addViewInner's checkLayoutParams gate), so a FrameLayout never
+        // measures a bare ViewGroup.LayoutParams.
+        ViewGroup.LayoutParams params = arg2 == null
+                ? generateDefaultLayoutParams() : arg2;
+        if (!checkLayoutParams(params)) {
+            params = generateLayoutParams(params);
+        }
+        arg0.setLayoutParams(params);
         arg0.mParent = this;
         if (mAttached != 0) {
             arg0.mAttached = 1;

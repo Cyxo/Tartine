@@ -221,34 +221,63 @@ public class Window {
     }
 
     /**
-     * AOSP Window.setStatusBarColor is abstract (PhoneWindow implements in
-     * com/android/internal/policy/PhoneWindow.java); the desktop shell has
-     * no system status bar, so the color has no visual channel and the
-     * body is inert until the window-chrome layer decides to render one.
+     * AOSP Window.setStatusBarColor stores the chrome color; the desktop
+     * shell has no system status bar, so the recorded color has no visual
+     * channel but reads back exactly as written (PhoneWindow's field).
      */
     public void setStatusBarColor(int arg0) {
+        mStatusBarColor = arg0;
+    }
+
+    /** AOSP Window.getStatusBarColor: the recorded chrome color. */
+    public int getStatusBarColor() {
+        return mStatusBarColor;
     }
 
     /**
-     * AOSP Window.setNavigationBarColor is abstract (PhoneWindow implements
-     * in com/android/internal/policy/PhoneWindow.java); the desktop shell
-     * has no system navigation bar, so the body is inert until the
-     * window-chrome layer decides to render one.
+     * AOSP Window.setNavigationBarColor stores the chrome color; the desktop
+     * shell has no system navigation bar, so the recorded color has no
+     * visual channel but reads back exactly as written.
      */
     public void setNavigationBarColor(int arg0) {
+        mNavigationBarColor = arg0;
     }
 
-    /** AOSP Window.setStatusBarContrastEnforced is abstract (PhoneWindow
-     * stores the flag for the system bar chrome); the desktop shell has no
-     * status bar to enforce contrast on, so the body is inert. */
+    /** AOSP Window.getNavigationBarColor: the recorded chrome color. */
+    public int getNavigationBarColor() {
+        return mNavigationBarColor;
+    }
+
+    /**
+     * AOSP Window.setStatusBarContrastEnforced stores the flag for system-bar
+     * chrome; the desktop shell has no status bar to enforce contrast on.
+     */
     public void setStatusBarContrastEnforced(boolean arg0) {
+        mStatusBarContrastEnforced = arg0;
     }
 
-    /** AOSP Window.setNavigationBarContrastEnforced is abstract (PhoneWindow
-     * stores the flag for the system bar chrome); the desktop shell has no
-     * navigation bar to enforce contrast on, so the body is inert. */
-    public void setNavigationBarContrastEnforced(boolean arg0) {
+    /** AOSP Window.getStatusBarContrastEnforced. */
+    public boolean getStatusBarContrastEnforced() {
+        return mStatusBarContrastEnforced;
     }
+
+    /**
+     * AOSP Window.setNavigationBarContrastEnforced stores the flag;
+     * the desktop shell has no navigation bar to enforce contrast on.
+     */
+    public void setNavigationBarContrastEnforced(boolean arg0) {
+        mNavigationBarContrastEnforced = arg0;
+    }
+
+    /** AOSP Window.getNavigationBarContrastEnforced. */
+    public boolean getNavigationBarContrastEnforced() {
+        return mNavigationBarContrastEnforced;
+    }
+
+    private int mStatusBarColor;
+    private int mNavigationBarColor;
+    private boolean mStatusBarContrastEnforced;
+    private boolean mNavigationBarContrastEnforced;
 
     /**
      * AOSP Window.getAttributes (line 1597, final, returns mAttributes);
@@ -281,4 +310,25 @@ public class Window {
     }
 
     private WindowInsetsController mInsetsController;
+
+    /**
+     * AOSP Window.OnFrameMetricsAvailableListener: frame-timing callbacks.
+     * The host render loop does not report per-frame metrics yet, so
+     * registration is inert (Sentry's ActivityFramesTracker subscribes on
+     * init and simply never receives samples).
+     */
+    public interface OnFrameMetricsAvailableListener {
+        void onFrameMetricsAvailable(Window window, FrameMetrics frameMetrics,
+                int dropCount);
+    }
+
+    /** AOSP Window.addOnFrameMetricsAvailableListener: inert registration. */
+    public void addOnFrameMetricsAvailableListener(
+            OnFrameMetricsAvailableListener listener) {
+    }
+
+    /** AOSP Window.removeOnFrameMetricsAvailableListener: inert removal. */
+    public void removeOnFrameMetricsAvailableListener(
+            OnFrameMetricsAvailableListener listener) {
+    }
 }

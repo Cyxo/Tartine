@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +55,19 @@ final class StrictTranslationTest {
             "Ltest/Hello;->handlerDemo()I",
             "Ltest/Hello;->lineBreakDemo()Ljava/lang/Object;");
 
+    /**
+     * Native methods are stubbed (no host JNI library), and strict mode
+     * reports every one it stubbed. {@code NativeHolder} is a class outside
+     * {@code Hello}, so it appears only in whole-corpus audits.
+     */
+    private static final Set<String> NATIVE_STUB_GAPS = Set.of(
+            "Ltest/NativeHolder;->nativeProbe()I");
+
+    /** Every method strict mode degrades across the whole fixture corpus. */
+    private static final Set<String> CORPUS_GAPS = Stream
+            .concat(FIXTURE_ONLY_GAPS.stream(), NATIVE_STUB_GAPS.stream())
+            .collect(Collectors.toUnmodifiableSet());
+
     /** Fixture classes that deliberately extend an absent host class. */
     private static final Set<String> EXPECTED_CLASS_DENIALS = Set.of(
             "Ltest/Orphan;", "Ltest/Sub2;");
@@ -81,7 +96,7 @@ final class StrictTranslationTest {
         }
 
         assertEquals(EXPECTED_SANDBOX_DENIALS, denials);
-        assertEquals(FIXTURE_ONLY_GAPS, translatorGaps);
+        assertEquals(CORPUS_GAPS, translatorGaps);
         assertEquals(EXPECTED_CLASS_DENIALS, classDenials);
     }
 
@@ -105,7 +120,7 @@ final class StrictTranslationTest {
                 : all.translatorGaps()) {
             gapSignatures.add(degradation.signature());
         }
-        assertEquals(FIXTURE_ONLY_GAPS, gapSignatures);
+        assertEquals(CORPUS_GAPS, gapSignatures);
 
         StrictAudit.Result filtered = StrictAudit.run(
                 context.dex, context.loader, "Ltest/Orphan");

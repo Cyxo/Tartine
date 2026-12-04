@@ -68,6 +68,22 @@ public final class RecordingBackend implements GfxBackend {
     }
 
     @Override
+    public GfxSurface createSurface(GfxImage image) {
+        calls.add("createSurface(image " + image.getWidth() + "x"
+                + image.getHeight() + ")");
+        lastSurface = new FakeSurface(image.getWidth(), image.getHeight(),
+                calls);
+        return lastSurface;
+    }
+
+    @Override
+    public GfxImage createImage(int width, int height) {
+        calls.add("createImage(" + width + "x" + height + ")");
+        lastImage = new FakeImage(width, height, calls, true);
+        return lastImage;
+    }
+
+    @Override
     public GfxPictureRecorder newPictureRecorder() {
         calls.add("newPictureRecorder");
         lastRecorder = new FakePictureRecorder(calls);
@@ -174,6 +190,7 @@ public final class RecordingBackend implements GfxBackend {
         private final List<String> calls;
         private final List<String> ops = new ArrayList<>();
         private final ArrayDeque<GfxRect> clipStack = new ArrayDeque<>();
+        private final float[] matrix = {1, 0, 0, 0, 1, 0, 0, 0, 1};
         private GfxRect clip;
         private int saveDepth;
 
@@ -214,6 +231,15 @@ public final class RecordingBackend implements GfxBackend {
         }
 
         @Override
+        public void saveLayer(float left, float top, float right, float bottom,
+                GfxPaint paint) {
+            clipStack.push(clip);
+            saveDepth++;
+            record("saveLayer(" + left + "," + top + "," + right + ","
+                    + bottom + "," + paint + ")");
+        }
+
+        @Override
         public void restore() {
             if (saveDepth > 0) {
                 saveDepth--;
@@ -243,6 +269,23 @@ public final class RecordingBackend implements GfxBackend {
         }
 
         @Override
+        public void concat(float[] matrix) {
+            record("concat(" + java.util.Arrays.toString(matrix) + ")");
+        }
+
+        @Override
+        public void setMatrix(float[] matrix) {
+            System.arraycopy(matrix, 0, this.matrix, 0, 9);
+            record("setMatrix(" + java.util.Arrays.toString(matrix) + ")");
+        }
+
+        @Override
+        public void getMatrix(float[] out) {
+            System.arraycopy(matrix, 0, out, 0, 9);
+            record("getMatrix");
+        }
+
+        @Override
         public boolean clipRect(float left, float top, float right, float bottom,
                 GfxClipMode mode) {
             GfxRect rect = new GfxRect(left, top, right, bottom);
@@ -253,6 +296,14 @@ public final class RecordingBackend implements GfxBackend {
             }
             boolean nonEmpty = !clip.isEmpty();
             record("clipRect(" + left + "," + top + "," + right + "," + bottom
+                    + "," + mode + ")=" + nonEmpty);
+            return nonEmpty;
+        }
+
+        @Override
+        public boolean clipPath(GfxPath path, GfxClipMode mode) {
+            boolean nonEmpty = !clip.isEmpty();
+            record("clipPath(verbs=" + java.util.Arrays.toString(path.verbs)
                     + "," + mode + ")=" + nonEmpty);
             return nonEmpty;
         }
@@ -290,6 +341,34 @@ public final class RecordingBackend implements GfxBackend {
                 float bottom, float rx, float ry, GfxPaint paint) {
             record("drawRoundRect(" + left + "," + top + "," + right + ","
                     + bottom + "," + rx + "," + ry + "," + paint + ")");
+        }
+
+        @Override
+        public void drawCircle(float cx, float cy, float radius,
+                GfxPaint paint) {
+            record("drawCircle(" + cx + "," + cy + "," + radius + "," + paint
+                    + ")");
+        }
+
+        @Override
+        public void drawLine(float x0, float y0, float x1, float y1,
+                GfxPaint paint) {
+            record("drawLine(" + x0 + "," + y0 + "," + x1 + "," + y1 + ","
+                    + paint + ")");
+        }
+
+        @Override
+        public void drawPoint(float x, float y, GfxPaint paint) {
+            record("drawPoint(" + x + "," + y + "," + paint + ")");
+        }
+
+        @Override
+        public void drawArc(float left, float top, float right, float bottom,
+                float startAngle, float sweepAngle, boolean useCenter,
+                GfxPaint paint) {
+            record("drawArc(" + left + "," + top + "," + right + "," + bottom
+                    + "," + startAngle + "," + sweepAngle + "," + useCenter
+                    + "," + paint + ")");
         }
 
         @Override
@@ -469,12 +548,26 @@ public final class RecordingBackend implements GfxBackend {
         private final int width;
         private final int height;
         private final List<String> calls;
+        private final int[] pixels;
+        private final boolean mutable;
         private boolean closed;
 
         FakeImage(int width, int height, List<String> calls) {
+            this(width, height, calls, false);
+        }
+
+        FakeImage(int width, int height, List<String> calls,
+                boolean mutable) {
             this.width = width;
             this.height = height;
             this.calls = calls;
+            this.mutable = mutable;
+            this.pixels = new int[width * height];
+            if (!mutable) {
+                for (int i = 0; i < pixels.length; i++) {
+                    pixels[i] = 0xFF000000 | i;
+                }
+            }
         }
 
         @Override
@@ -489,11 +582,47 @@ public final class RecordingBackend implements GfxBackend {
 
         @Override
         public int[] readPixels() {
-            int[] pixels = new int[width * height];
-            for (int i = 0; i < pixels.length; i++) {
-                pixels[i] = 0xFF000000 | i;
+            return pixels.clone();
+        }
+
+        @Override
+        public boolean isMutable() {
+            return mutable && !closed;
+        }
+
+        @Override
+        public void writePixels(int[] source, int offset, int stride,
+                int x, int y, int regionWidth, int regionHeight) {
+            if (!isMutable()) {
+                throw new UnsupportedOperationException(
+                        "Tartine: this image is immutable");
             }
-            return pixels;
+            calls.add("image.writePixels(" + x + "," + y + ","
+                    + regionWidth + "x" + regionHeight + ")");
+            for (int row = 0; row < regionHeight; row++) {
+                System.arraycopy(source, offset + row * stride,
+                        pixels, (y + row) * width + x, regionWidth);
+            }
+        }
+
+        @Override
+        public void writePixel(int x, int y, int color) {
+            if (!isMutable()) {
+                throw new UnsupportedOperationException(
+                        "Tartine: this image is immutable");
+            }
+            calls.add("image.writePixel(" + x + "," + y + ")");
+            pixels[y * width + x] = color;
+        }
+
+        @Override
+        public void erase(int color) {
+            if (!isMutable()) {
+                throw new UnsupportedOperationException(
+                        "Tartine: this image is immutable");
+            }
+            calls.add("image.erase(0x" + Integer.toHexString(color) + ")");
+            java.util.Arrays.fill(pixels, color);
         }
 
         @Override

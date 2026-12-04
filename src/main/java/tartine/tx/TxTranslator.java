@@ -244,6 +244,23 @@ public final class TxTranslator implements Opcodes {
             Function<String, DexClass> dexLookup,
             ClassLoader hostLoader,
             ReferenceResolver resolver) {
+        return translate(cls, synthsByOwner, guestInterfaces, dexLookup,
+                hostLoader, resolver, Set.of());
+    }
+
+    /**
+     * {@code forceGap}: method signatures to emit as their named stub even
+     * when their body would translate. The loader uses this to degrade a
+     * method the JVM verifier rejected (a {@link VerifyError} the probe's
+     * kind lattice cannot see) without discarding the whole class.
+     */
+    public static byte[] translate(DexClass cls,
+            Map<String, List<DexClass.DexField>> synthsByOwner,
+            Set<String> guestInterfaces,
+            Function<String, DexClass> dexLookup,
+            ClassLoader hostLoader,
+            ReferenceResolver resolver,
+            Set<String> forceGap) {
         final boolean strict = strictGaps;
         // Class-level flags come from the dex class_def_item (interfaces are
         // emitted ACC_INTERFACE: implementers fail at defineClass time
@@ -308,16 +325,41 @@ public final class TxTranslator implements Opcodes {
         for (DexMethod method : cls.methods) {
             int flags = method.accessFlags;
             int base = asmAccess(flags);
+            if ((flags & ACC_NATIVE) != 0) {
+                // Temporary native bridge (user-approved): the host cannot
+                // link the APK's Android/ARM libraries, so emit a concrete
+                // stub returning the zero value instead of an ACC_NATIVE
+                // method. Libraries that only probe/initialize native state
+                // (Realm.init) can proceed; real native linkage is future
+                // work. Strict mode records every stub so the correctness
+                // gate still names them.
+                if (strict) {
+                    degraded.add(new TxGap.Degradation(
+                            method.owner + "->" + method.signature(),
+                            "native method stubbed (no host JNI library)"));
+                }
+                emitNativeStub(out, method, base);
+                continue;
+            }
             if (!method.hasImplementation) {
                 // Abstract: signature only, no code.
                 out.visitMethod(base | ACC_ABSTRACT, method.name,
                         asmDesc(method), null, null).visitEnd();
                 continue;
             }
-            if ((flags & ACC_NATIVE) != 0) {
-                // Native DEX bodies have nothing to translate; keep the gap loud.
-                out.visitMethod(base | ACC_NATIVE, method.name,
-                        asmDesc(method), null, null).visitEnd();
+            if (forceGap.contains(method.signature())) {
+                // The JVM verifier rejected this method's frames (a shape the
+                // kind-lattice probe cannot see, e.g. an uninitialized
+                // new-instance local merged with null at a handler). Degrade
+                // just this method to its named gap; the class still defines.
+                if (strict) {
+                    degraded.add(new TxGap.Degradation(
+                            method.owner + "->" + method.signature(),
+                            "degraded after JVM verification failure"));
+                } else {
+                    emitGapStub(out, method, base,
+                            "degraded after JVM verification failure");
+                }
                 continue;
             }
             // Two-pass: probe the method on a throwaway one-method class so
@@ -679,6 +721,51 @@ public final class TxTranslator implements Opcodes {
         mv.visitEnd();
     }
 
+    /**
+     * Emits a Java body for a native guest method: return the zero value of
+     * the declared return type (or nothing for {@code void}). This is the
+     * temporary native bridge; see the native-method branch in
+     * {@link #translate}.
+     */
+    private static void emitNativeStub(ClassVisitor out, DexMethod method,
+            int access) {
+        MethodVisitor mv = out.visitMethod(access, method.name,
+                asmDesc(method), null, null);
+        mv.visitCode();
+        switch (method.returnType) {
+            case "V":
+                mv.visitInsn(RETURN);
+                break;
+            case "J":
+                mv.visitInsn(LCONST_0);
+                mv.visitInsn(LRETURN);
+                break;
+            case "D":
+                mv.visitInsn(DCONST_0);
+                mv.visitInsn(DRETURN);
+                break;
+            case "F":
+                mv.visitInsn(FCONST_0);
+                mv.visitInsn(FRETURN);
+                break;
+            case "Z":
+            case "B":
+            case "C":
+            case "S":
+            case "I":
+                mv.visitInsn(ICONST_0);
+                mv.visitInsn(IRETURN);
+                break;
+            default:
+                mv.visitInsn(ACONST_NULL);
+                mv.visitInsn(ARETURN);
+                break;
+        }
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    /** Maps the dex access mask onto the JVM access mask. */
     private static int asmAccess(int dexFlags) {
         int out = 0;
         if ((dexFlags & ACC_PUBLIC) != 0) {

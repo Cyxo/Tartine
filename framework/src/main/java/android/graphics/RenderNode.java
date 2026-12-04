@@ -118,12 +118,14 @@ import tartine.gfx.GfxPicture;
         return mCurrentRecordingCanvas;
     }
 
+    /** AOSP memory estimate: one ARGB bitmap's worth for the node bounds. */
     public long computeApproximateMemoryUsage() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->computeApproximateMemoryUsage()J");
+        return 4L * getWidth() * getHeight();
     }
 
+    /** Ported from AOSP {@code RenderNode#discardDisplayList}: drop the picture. */
     public void discardDisplayList() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->discardDisplayList()V");
+        tartinePicture = null;
     }
 
     public void endRecording() {
@@ -163,8 +165,9 @@ import tartine.gfx.GfxPicture;
         return -mCameraDistance;
     }
 
+    /** Ported from AOSP {@code RenderNode#getClipToBounds} (native there). */
     public boolean getClipToBounds() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->getClipToBounds()Z");
+        return mClipToBounds;
     }
 
     /**
@@ -175,6 +178,25 @@ import tartine.gfx.GfxPicture;
      * the value changed, per nSetClipToOutline).
      */
     protected boolean mClipToOutline;
+
+    /** AOSP RenderProperties clip-to-bounds flag; defaults to true. */
+    protected boolean mClipToBounds = true;
+
+    /** AOSP outline for shadows/outline clipping; null means no outline. */
+    protected Outline mOutline;
+
+    /** AOSP RenderProperties behavior flags. */
+    protected boolean mHasOverlappingRendering = true;
+    protected boolean mForceDarkAllowed = true;
+    protected boolean mUseCompositingLayer;
+    protected boolean mProjectBackwards;
+    protected boolean mProjectionReceiver;
+
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_UNIQUE_ID =
+            new java.util.concurrent.atomic.AtomicLong(1);
+
+    /** AOSP RenderNode unique id, assigned at construction. */
+    private final long mUniqueId = NEXT_UNIQUE_ID.getAndIncrement();
 
     public boolean getClipToOutline() {
         return mClipToOutline;
@@ -298,12 +320,14 @@ import tartine.gfx.GfxPicture;
         return mTranslationZ;
     }
 
+    /** Ported from AOSP {@code RenderNode#getUniqueId} (native there). */
     public long getUniqueId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->getUniqueId()J");
+        return mUniqueId;
     }
 
+    /** Ported from AOSP {@code RenderNode#getUseCompositingLayer} (native there). */
     public boolean getUseCompositingLayer() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->getUseCompositingLayer()Z");
+        return mUseCompositingLayer;
     }
 
     public int getWidth() {
@@ -317,16 +341,24 @@ import tartine.gfx.GfxPicture;
         return tartinePicture != null;
     }
 
+    /** Ported from AOSP {@code RenderNode#hasOverlappingRendering} (native there). */
     public boolean hasOverlappingRendering() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->hasOverlappingRendering()Z");
+        return mHasOverlappingRendering;
     }
 
+    /**
+     * Ported from AOSP RenderProperties::hasShadow: an elevation or a
+     * non-black ambient/spot shadow color means the node paints a shadow.
+     */
     public boolean hasShadow() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->hasShadow()Z");
+        return mElevation > 0
+                || mAmbientShadowColor != 0xFF000000
+                || mSpotShadowColor != 0xFF000000;
     }
 
+    /** Ported from AOSP {@code RenderNode#isForceDarkAllowed} (native there). */
     public boolean isForceDarkAllowed() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->isForceDarkAllowed()Z");
+        return mForceDarkAllowed;
     }
 
     /**
@@ -358,8 +390,16 @@ import tartine.gfx.GfxPicture;
         return changed;
     }
 
+    /**
+     * Ported from AOSP {@code RenderNode#resetPivot}: the native call returns
+     * whether an explicit pivot was set before the reset.
+     */
     public boolean resetPivot() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->resetPivot()Z");
+        boolean changed = mPivotExplicitlySet;
+        mPivotExplicitlySet = false;
+        mPivotX = 0.0f;
+        mPivotY = 0.0f;
+        return changed;
     }
 
     /** Ported from AOSP {@code RenderNode#setAmbientShadowColor} semantics. */
@@ -413,8 +453,11 @@ import tartine.gfx.GfxPicture;
         return changed;
     }
 
+    /** Ported from AOSP {@code RenderNode#setClipToBounds} semantics. */
     public boolean setClipToBounds(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setClipToBounds(Z)Z");
+        boolean changed = mClipToBounds != arg0;
+        mClipToBounds = arg0;
+        return changed;
     }
 
     /** Ported from AOSP {@code RenderNode#setClipToOutline} semantics. */
@@ -431,16 +474,24 @@ import tartine.gfx.GfxPicture;
         return changed;
     }
 
+    /** AOSP force-dark flag; the raster path does not force-darken yet. */
     public boolean setForceDarkAllowed(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setForceDarkAllowed(Z)Z");
+        boolean changed = mForceDarkAllowed != arg0;
+        mForceDarkAllowed = arg0;
+        return changed;
     }
 
+    /** AOSP overlapping-rendering flag, returned by hasOverlappingRendering. */
     public boolean setHasOverlappingRendering(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setHasOverlappingRendering(Z)Z");
+        boolean changed = mHasOverlappingRendering != arg0;
+        mHasOverlappingRendering = arg0;
+        return changed;
     }
 
+    /** AOSP setOutline: stores the outline used for shadow/clip state. */
     public boolean setOutline(Outline arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setOutline(Landroid/graphics/Outline;)Z");
+        mOutline = arg0;
+        return true;
     }
 
     /**
@@ -492,12 +543,18 @@ import tartine.gfx.GfxPicture;
         return changed;
     }
 
+    /** Ported from AOSP {@code RenderNode#setProjectBackwards} (native there). */
     public boolean setProjectBackwards(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setProjectBackwards(Z)Z");
+        boolean changed = mProjectBackwards != arg0;
+        mProjectBackwards = arg0;
+        return changed;
     }
 
+    /** Ported from AOSP {@code RenderNode#setProjectionReceiver} (native there). */
     public boolean setProjectionReceiver(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setProjectionReceiver(Z)Z");
+        boolean changed = mProjectionReceiver != arg0;
+        mProjectionReceiver = arg0;
+        return changed;
     }
 
     /** Ported from AOSP {@code RenderNode#getRenderEffect}. */
@@ -568,8 +625,14 @@ import tartine.gfx.GfxPicture;
         return changed;
     }
 
+    /**
+     * Ported from AOSP {@code RenderNode#setUseCompositingLayer}: the paint
+     * filters the layer on device; the raster path only tracks the flag.
+     */
     public boolean setUseCompositingLayer(boolean arg0, Paint arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/RenderNode;->setUseCompositingLayer(ZLandroid/graphics/Paint;)Z");
+        boolean changed = mUseCompositingLayer != arg0;
+        mUseCompositingLayer = arg0;
+        return changed;
     }
 
         /** Scratch mirror constructor (SkeletonGen). */

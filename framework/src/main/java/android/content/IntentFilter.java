@@ -5,7 +5,9 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import android.os.PatternMatcher;
 import android.util.Printer;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.xmlpull.v1.XmlPullParser;
@@ -31,32 +33,51 @@ import org.xmlpull.v1.XmlSerializer;
     public static final int SYSTEM_HIGH_PRIORITY = 1000;
     public static final int SYSTEM_LOW_PRIORITY = -1000;
 
+    /** AOSP IntentFilter state: actions, categories and the data filters. */
+    private final List<String> mActions = new ArrayList<>();
+    private final List<String> mCategories = new ArrayList<>();
+    private final List<String> mDataSchemes = new ArrayList<>();
+    private final List<String> mDataTypes = new ArrayList<>();
+    private boolean mHasPartialTypes;
+    private int mPriority;
+
     public IntentFilter() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;-><init>()V");
     }
 
+    /** AOSP copy constructor: duplicates every list and the priority. */
     public IntentFilter(IntentFilter arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;-><init>(Landroid/content/IntentFilter;)V");
+        mActions.addAll(arg0.mActions);
+        mCategories.addAll(arg0.mCategories);
+        mDataSchemes.addAll(arg0.mDataSchemes);
+        mDataTypes.addAll(arg0.mDataTypes);
+        mPriority = arg0.mPriority;
     }
 
+    /** AOSP IntentFilter(String action): a single-action filter. */
     public IntentFilter(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;-><init>(Ljava/lang/String;)V");
+        addAction(arg0);
     }
 
+    /** AOSP IntentFilter(String action, String dataType). */
     public IntentFilter(String arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;-><init>(Ljava/lang/String;Ljava/lang/String;)V");
+        addAction(arg0);
+        addDataType(arg1);
     }
 
     public final Iterator<String> actionsIterator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->actionsIterator()Ljava/util/Iterator;");
+        return mActions.iterator();
     }
 
     public final void addAction(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V");
+        if (!mActions.contains(arg0)) {
+            mActions.add(arg0);
+        }
     }
 
     public final void addCategory(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->addCategory(Ljava/lang/String;)V");
+        if (!mCategories.contains(arg0)) {
+            mCategories.add(arg0);
+        }
     }
 
     public final void addDataAuthority(String arg0, String arg1) {
@@ -68,27 +89,51 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final void addDataScheme(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->addDataScheme(Ljava/lang/String;)V");
+        // AOSP normalises a null scheme to the empty string.
+        String scheme = arg0 == null ? "" : arg0;
+        if (!mDataSchemes.contains(scheme)) {
+            mDataSchemes.add(scheme);
+        }
     }
 
     public final void addDataSchemeSpecificPart(String arg0, int arg1) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->addDataSchemeSpecificPart(Ljava/lang/String;I)V");
     }
 
+    /** Ported from AOSP IntentFilter.addDataType: wildcard types fold. */
     public final void addDataType(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->addDataType(Ljava/lang/String;)V");
+        final int slashpos = arg0.indexOf('/');
+        final int typelen = arg0.length();
+        if (slashpos > 0 && typelen >= slashpos + 2) {
+            if (typelen == slashpos + 2 && arg0.charAt(slashpos + 1) == '*') {
+                // "image/*" stores the "image" prefix for partial matching.
+                String str = arg0.substring(0, slashpos);
+                if (!mDataTypes.contains(str)) {
+                    mDataTypes.add(str);
+                }
+                mHasPartialTypes = true;
+            } else {
+                if (!mDataTypes.contains(arg0)) {
+                    mDataTypes.add(arg0);
+                }
+            }
+        }
     }
 
     public final void addUriRelativeFilterGroup(UriRelativeFilterGroup arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->addUriRelativeFilterGroup(Landroid/content/UriRelativeFilterGroup;)V");
     }
 
+    /** Ported from AOSP IntentFilter.asPredicate. */
     public Predicate<Intent> asPredicate() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->asPredicate()Ljava/util/function/Predicate;");
+        return intent -> match(intent.getAction(), intent.getType(),
+                intent.getScheme(), intent.getData(), intent.getCategories(),
+                null) >= 0;
     }
 
+    /** Ported from AOSP IntentFilter.asPredicateWithTypeResolution. */
     public Predicate<Intent> asPredicateWithTypeResolution(ContentResolver arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->asPredicateWithTypeResolution(Landroid/content/ContentResolver;)Ljava/util/function/Predicate;");
+        return intent -> match(arg0, intent, true, null) >= 0;
     }
 
     public final Iterator<IntentFilter.AuthorityEntry> authoritiesIterator() {
@@ -96,7 +141,7 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final Iterator<String> categoriesIterator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->categoriesIterator()Ljava/util/Iterator;");
+        return mCategories.iterator();
     }
 
     public final void clearUriRelativeFilterGroups() {
@@ -104,11 +149,11 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final int countActions() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->countActions()I");
+        return mActions.size();
     }
 
     public final int countCategories() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->countCategories()I");
+        return mCategories.size();
     }
 
     public final int countDataAuthorities() {
@@ -124,11 +169,11 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final int countDataSchemes() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->countDataSchemes()I");
+        return mDataSchemes.size();
     }
 
     public final int countDataTypes() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->countDataTypes()I");
+        return mDataTypes.size();
     }
 
     public final int countUriRelativeFilterGroups() {
@@ -148,7 +193,7 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final String getAction(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->getAction(I)Ljava/lang/String;");
+        return mActions.get(arg0);
     }
 
     public final String getCategory(int arg0) {
@@ -164,7 +209,7 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final String getDataScheme(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->getDataScheme(I)Ljava/lang/String;");
+        return mDataSchemes.get(arg0);
     }
 
     public final PatternMatcher getDataSchemeSpecificPart(int arg0) {
@@ -172,11 +217,11 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final String getDataType(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->getDataType(I)Ljava/lang/String;");
+        return mDataTypes.get(arg0);
     }
 
     public final int getPriority() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->getPriority()I");
+        return mPriority;
     }
 
     public final UriRelativeFilterGroup getUriRelativeFilterGroup(int arg0) {
@@ -184,11 +229,11 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final boolean hasAction(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->hasAction(Ljava/lang/String;)Z");
+        return mActions.contains(arg0);
     }
 
     public final boolean hasCategory(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->hasCategory(Ljava/lang/String;)Z");
+        return mCategories.contains(arg0);
     }
 
     public final boolean hasDataAuthority(Uri arg0) {
@@ -211,24 +256,107 @@ import org.xmlpull.v1.XmlSerializer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->hasDataType(Ljava/lang/String;)Z");
     }
 
+    /** Ported from AOSP IntentFilter.match(ContentResolver, Intent, ...). */
     public final int match(ContentResolver arg0, Intent arg1, boolean arg2, String arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->match(Landroid/content/ContentResolver;Landroid/content/Intent;ZLjava/lang/String;)I");
+        String type = arg2 ? arg1.resolveType(arg0) : arg1.getType();
+        return match(arg1.getAction(), type, arg1.getScheme(),
+                arg1.getData(), arg1.getCategories(), arg3);
     }
 
+    /** Ported from AOSP IntentFilter.match(action, type, scheme, data, ...). */
     public final int match(String arg0, String arg1, String arg2, Uri arg3, Set<String> arg4, String arg5) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->match(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/net/Uri;Ljava/util/Set;Ljava/lang/String;)I");
+        if (arg0 != null && !matchAction(arg0)) {
+            return NO_MATCH_ACTION;
+        }
+        int dataMatch = matchData(arg1, arg2, arg3);
+        if (dataMatch < 0) {
+            return dataMatch;
+        }
+        if (matchCategories(arg4) != null) {
+            return NO_MATCH_CATEGORY;
+        }
+        return dataMatch;
     }
 
     public final boolean matchAction(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->matchAction(Ljava/lang/String;)Z");
+        return mActions.contains(arg0);
     }
 
+    /**
+     * Ported from AOSP IntentFilter.matchCategories: returns the first
+     * intent category the filter does not contain, or null when all match.
+     */
     public final String matchCategories(Set<String> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->matchCategories(Ljava/util/Set;)Ljava/lang/String;");
+        if (arg0 == null) {
+            return null;
+        }
+        Iterator<String> it = arg0.iterator();
+        while (it.hasNext()) {
+            String category = it.next();
+            if (!mCategories.contains(category)) {
+                return category;
+            }
+        }
+        return null;
     }
 
+    /** Ported from AOSP IntentFilter.matchData (scheme and MIME type). */
     public final int matchData(String arg0, String arg1, Uri arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->matchData(Ljava/lang/String;Ljava/lang/String;Landroid/net/Uri;)I");
+        int match = MATCH_CATEGORY_EMPTY;
+        if (mDataTypes.isEmpty() && mDataSchemes.isEmpty()) {
+            return arg0 == null && arg2 == null
+                    ? MATCH_CATEGORY_EMPTY + MATCH_ADJUSTMENT_NORMAL
+                    : NO_MATCH_DATA;
+        }
+        if (!mDataSchemes.isEmpty()) {
+            String scheme = arg1 == null ? "" : arg1;
+            if (!mDataSchemes.contains(scheme)) {
+                return NO_MATCH_DATA;
+            }
+            match = MATCH_CATEGORY_SCHEME;
+        }
+        if (!mDataTypes.isEmpty()) {
+            if (findMimeType(arg0)) {
+                match = MATCH_CATEGORY_TYPE;
+            } else {
+                return NO_MATCH_TYPE;
+            }
+        } else if (arg0 != null) {
+            return NO_MATCH_TYPE;
+        }
+        return match + MATCH_ADJUSTMENT_NORMAL;
+    }
+
+    /** Ported from AOSP IntentFilter.findMimeType (wildcard aware). */
+    private boolean findMimeType(String type) {
+        if (type == null) {
+            return false;
+        }
+        if (mDataTypes.contains(type)) {
+            return true;
+        }
+        if ("*/*".equals(type)) {
+            return !mDataTypes.isEmpty();
+        }
+        if (mHasPartialTypes && mDataTypes.contains("*")) {
+            return true;
+        }
+        int slashpos = type.indexOf('/');
+        if (slashpos > 0) {
+            if (mHasPartialTypes
+                    && mDataTypes.contains(type.substring(0, slashpos))) {
+                return true;
+            }
+            if (type.length() == slashpos + 2
+                    && type.charAt(slashpos + 1) == '*') {
+                for (String value : mDataTypes) {
+                    if (type.regionMatches(0, value, 0, slashpos + 1)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public final int matchDataAuthority(Uri arg0) {
@@ -248,15 +376,15 @@ import org.xmlpull.v1.XmlSerializer;
     }
 
     public final Iterator<String> schemesIterator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->schemesIterator()Ljava/util/Iterator;");
+        return mDataSchemes.iterator();
     }
 
     public final void setPriority(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->setPriority(I)V");
+        mPriority = arg0;
     }
 
     public final Iterator<String> typesIterator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/IntentFilter;->typesIterator()Ljava/util/Iterator;");
+        return mDataTypes.iterator();
     }
 
     public final void writeToParcel(Parcel arg0, int arg1) {

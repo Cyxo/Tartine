@@ -43,7 +43,7 @@ public final class GuestClassLoader extends ClassLoader {
 
     @Override
     public InputStream getResourceAsStream(String name) {
-        return null;
+        return GuestResources.getResourceAsStream(name);
     }
 
     @Override

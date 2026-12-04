@@ -22,6 +22,7 @@ final class SkijaPaint implements AutoCloseable {
     SkijaPaint(GfxPaint source) {
         paint.setColor(source.color);
         paint.setAntiAlias(source.antiAlias);
+        paint.setBlendMode(blendMode(source.blendMode));
         switch (source.style) {
             case STROKE:
                 paint.setMode(PaintMode.STROKE);
@@ -47,11 +48,20 @@ final class SkijaPaint implements AutoCloseable {
     private static BlendMode blendMode(GfxBlendMode mode) {
         switch (mode) {
             case ADD:
+            case PLUS:
                 return BlendMode.PLUS;
             case CLEAR:
                 return BlendMode.CLEAR;
+            case COLOR:
+                return BlendMode.COLOR;
+            case COLOR_BURN:
+                return BlendMode.COLOR_BURN;
+            case COLOR_DODGE:
+                return BlendMode.COLOR_DODGE;
             case DARKEN:
                 return BlendMode.DARKEN;
+            case DIFFERENCE:
+                return BlendMode.DIFFERENCE;
             case DST:
                 return BlendMode.DST;
             case DST_ATOP:
@@ -62,14 +72,28 @@ final class SkijaPaint implements AutoCloseable {
                 return BlendMode.DST_OUT;
             case DST_OVER:
                 return BlendMode.DST_OVER;
+            case EXCLUSION:
+                return BlendMode.EXCLUSION;
+            case HARD_LIGHT:
+                return BlendMode.HARD_LIGHT;
+            case HUE:
+                return BlendMode.HUE;
             case LIGHTEN:
                 return BlendMode.LIGHTEN;
+            case LUMINOSITY:
+                return BlendMode.LUMINOSITY;
+            case MODULATE:
+                return BlendMode.MODULATE;
             case MULTIPLY:
                 return BlendMode.MULTIPLY;
             case OVERLAY:
                 return BlendMode.OVERLAY;
+            case SATURATION:
+                return BlendMode.SATURATION;
             case SCREEN:
                 return BlendMode.SCREEN;
+            case SOFT_LIGHT:
+                return BlendMode.SOFT_LIGHT;
             case SRC:
                 return BlendMode.SRC;
             case SRC_ATOP:

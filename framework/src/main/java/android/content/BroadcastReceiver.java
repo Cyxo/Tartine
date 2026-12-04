@@ -93,6 +93,11 @@ public class BroadcastReceiver {
         mDebugUnregister = arg0;
     }
 
+    /** AOSP BroadcastReceiver.setPendingResult (framework-internal). */
+    final void setPendingResult(PendingResult result) {
+        mPendingResult = result;
+    }
+
     public final void setOrderedHint(boolean arg0) {
         mOrderedHint = arg0;
     }

@@ -18,6 +18,14 @@ import android.view.KeyEvent;
 
         public abstract void onCancel(DialogInterface arg0);
         }
+        public static interface OnClickListener {
+
+        public abstract void onClick(DialogInterface arg0, int arg1);
+        }
+        public static interface OnMultiChoiceClickListener {
+
+        public abstract void onClick(DialogInterface arg0, int arg1, boolean arg2);
+        }
         public static interface OnDismissListener {
 
         public abstract void onDismiss(DialogInterface arg0);

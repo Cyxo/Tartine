@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -180,24 +181,50 @@ public final class TranslatedLoader extends ClassLoader implements AutoCloseable
             // reads the dex model), and the definition itself is serialized:
             // ConcurrentHashMap.computeIfAbsent would abort that recursion with
             // "Recursive update".
-            final byte[] bytes;
-            try {
-                byte[] installed = installedBytes(name);
-                bytes = installed != null ? installed
-                        : TxTranslator.translate(cls, fieldSynths,
-                                guestInterfaces, byType::get,
-                                getParent(), resolver);
-            } catch (SandboxDenied e) {
-                throw new ClassNotFoundException(
-                        "Tartine: sandbox denied: " + e.getMessage(), e);
-            } catch (RuntimeException e) {
-                throw new IllegalStateException(
-                        "translate " + cls.type + " failed", e);
-            }
-            synchronized (this) {
-                loaded = findLoadedClass(name); // another thread may have won
-                if (loaded == null) {
-                    loaded = defineClass(name, bytes, 0, bytes.length);
+            //
+            // A method the translator's kind-lattice probe accepts may still
+            // fail the JVM verifier (a shape the probe cannot model, e.g. an
+            // uninitialized new-instance local merged with null at a handler).
+            // Catch that here, degrade just the offending method to its named
+            // gap, and re-translate; the class still defines.
+            Set<String> forceGap = new LinkedHashSet<>();
+            for (int attempt = 0; ; attempt++) {
+                final byte[] bytes;
+                try {
+                    byte[] installed = attempt == 0 ? installedBytes(name) : null;
+                    bytes = installed != null ? installed
+                            : TxTranslator.translate(cls, fieldSynths,
+                                    guestInterfaces, byType::get,
+                                    getParent(), resolver, forceGap);
+                } catch (SandboxDenied e) {
+                    throw new ClassNotFoundException(
+                            "Tartine: sandbox denied: " + e.getMessage(), e);
+                } catch (RuntimeException e) {
+                    throw new IllegalStateException(
+                            "translate " + cls.type + " failed", e);
+                }
+                synchronized (this) {
+                    loaded = findLoadedClass(name); // another thread may have won
+                    if (loaded != null) {
+                        break;
+                    }
+                    try {
+                        loaded = defineClass(name, bytes, 0, bytes.length);
+                        // defineClass only defines; HotSpot verifies at link
+                        // time, so force linking now to surface a VerifyError
+                        // here, while we can still re-translate.
+                        resolveClass(loaded);
+                        break;
+                    } catch (VerifyError | ClassFormatError e) {
+                        String signature = verifySignature(e);
+                        if (signature == null || attempt >= 16
+                                || !forceGap.add(signature)) {
+                            throw e;
+                        }
+                        log.log(Level.WARNING, "degrading " + cls.type + "->"
+                                + signature + " after "
+                                + e.getClass().getSimpleName());
+                    }
                 }
             }
         }
@@ -238,6 +265,34 @@ public final class TranslatedLoader extends ClassLoader implements AutoCloseable
         } catch (IOException e) {
             log.log(Level.FINE, "installed JAR close failed", e);
         }
+    }
+
+    /**
+     * Extracts the {@code name(desc)ret} signature of the method a JVM
+     * verification error names, or null when the message does not carry one.
+     * Example location line: {@code f33.f(Ljava/lang/String;)V @12: aload}.
+     */
+    private static String verifySignature(Throwable error) {
+        String message = error.getMessage();
+        if (message == null) {
+            return null;
+        }
+        int at = message.indexOf("Location:");
+        if (at < 0) {
+            return null;
+        }
+        String rest = message.substring(at + "Location:".length()).trim();
+        int space = rest.indexOf(' ');
+        if (space >= 0) {
+            rest = rest.substring(0, space);
+        }
+        int paren = rest.indexOf('(');
+        if (paren < 0) {
+            return null;
+        }
+        int dot = rest.lastIndexOf('.', paren);
+        String signature = dot >= 0 ? rest.substring(dot + 1) : rest;
+        return signature.isEmpty() ? null : signature;
     }
 
     /** Builds an array class from its descriptor-style JVM name. */

@@ -4,51 +4,80 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import android.view.View;
 
-    public class AutofillId implements Parcelable {
+/**
+ * AOSP {@code android.view.autofill.AutofillId}: the stable id of a view (or
+ * a virtual child) in an autofill session. The shell has no autofill service,
+ * so the id is simply the view id pair and never belongs to a session.
+ */
+public class AutofillId implements Parcelable {
 
     public static Parcelable.Creator CREATOR;
 
+    private static final int NO_VIRTUAL_CHILD = 0;
+
+    private final int viewId;
+    private final int virtualChildId;
+
+    public AutofillId(int viewId) {
+        this(viewId, NO_VIRTUAL_CHILD);
+    }
+
+    public AutofillId(int viewId, int virtualChildId) {
+        this.viewId = viewId;
+        this.virtualChildId = virtualChildId;
+    }
+
     public static AutofillId create(View arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->create(Landroid/view/View;I)Landroid/view/autofill/AutofillId;");
+        return new AutofillId(arg0.getId(), arg1);
     }
 
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->describeContents()I");
+        return 0;
     }
 
+    @Override
     public boolean equals(Object arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->equals(Ljava/lang/Object;)Z");
+        if (this == arg0) {
+            return true;
+        }
+        if (!(arg0 instanceof AutofillId other)) {
+            return false;
+        }
+        return viewId == other.viewId && virtualChildId == other.virtualChildId;
     }
 
     public int getAutofillVirtualId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->getAutofillVirtualId()I");
+        return virtualChildId;
     }
 
+    /** The shell has no autofill session, so the session id is always 0. */
     public int getSessionId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->getSessionId()I");
+        return 0;
     }
 
     public int getViewId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->getViewId()I");
+        return viewId;
     }
 
+    @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->hashCode()I");
+        return 31 * viewId + virtualChildId;
     }
 
     public boolean isInAutofillSession() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->isInAutofillSession()Z");
+        return false;
     }
 
     public boolean isVirtual() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->isVirtual()Z");
+        return virtualChildId != NO_VIRTUAL_CHILD;
     }
 
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->toString()Ljava/lang/String;");
+        return "AutofillId(viewId=" + viewId + ", virtualChildId="
+                + virtualChildId + ")";
     }
 
     public void writeToParcel(Parcel arg0, int arg1) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/autofill/AutofillId;->writeToParcel(Landroid/os/Parcel;I)V");
     }
-    }
+}

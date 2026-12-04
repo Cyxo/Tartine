@@ -136,19 +136,23 @@ public class Environment {
         return false;
     }
 
+    /** AOSP Environment.getDataDirectory: the device /data partition. */
     public static File getDataDirectory() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Environment;->getDataDirectory()Ljava/io/File;");
+        return new File("/data");
     }
 
+    /** AOSP Environment.getDownloadCacheDirectory: /data/cache. */
     public static File getDownloadCacheDirectory() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Environment;->getDownloadCacheDirectory()Ljava/io/File;");
+        return new File("/data/cache");
     }
 
+    /** AOSP Environment.getRootDirectory: the read-only /system partition. */
     public static File getRootDirectory() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Environment;->getRootDirectory()Ljava/io/File;");
+        return new File("/system");
     }
 
+    /** AOSP Environment.getStorageDirectory: the storage mount root. */
     public static File getStorageDirectory() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Environment;->getStorageDirectory()Ljava/io/File;");
+        return new File("/storage");
     }
 }

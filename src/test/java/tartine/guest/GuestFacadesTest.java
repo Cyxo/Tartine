@@ -169,13 +169,13 @@ class GuestFacadesTest {
 
         ClassNotFoundException denied = assertThrows(
                 ClassNotFoundException.class,
-                () -> guest.loadClass("java.lang.Runtime"));
+                () -> guest.loadClass("java.lang.ProcessBuilder"));
         assertTrue(denied.getMessage().contains("sandbox denied"),
                 denied.getMessage());
 
         assertSame(hello, GuestSandbox.forName("test.Hello", false, guest));
         assertThrows(ClassNotFoundException.class,
-                () -> GuestSandbox.forName("java.lang.Runtime", false, guest));
+                () -> GuestSandbox.forName("java.lang.ProcessBuilder", false, guest));
         // A host loader is refused rather than used.
         assertThrows(ClassNotFoundException.class,
                 () -> GuestSandbox.forName("java.lang.String", false,
@@ -185,7 +185,7 @@ class GuestFacadesTest {
         assertSame(hello, GuestSandbox.forName("test.Hello", false, null,
                 hello));
         assertThrows(ClassNotFoundException.class,
-                () -> GuestSandbox.forName("java.lang.Runtime", false, null,
+                () -> GuestSandbox.forName("java.lang.ProcessBuilder", false, null,
                         hello));
     }
 }

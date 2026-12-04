@@ -207,7 +207,11 @@ public final class ReferenceResolver {
         return false;
     }
 
-    /** Whether {@code type} is {@code ancestor} or extends it (guest or host). */
+    /**
+     * Whether {@code type} is {@code ancestor} or extends/implements it.
+     * Walks superclasses <em>and</em> interfaces (JobSupport is a Job): an
+     * invokespecial receiver cast must not fall back to the interface type.
+     */
     private boolean isSubtype(String type, String ancestor) {
         String key = type + '<' + ancestor;
         Boolean cached = subtypeMemo.get(key);
@@ -215,23 +219,111 @@ public final class ReferenceResolver {
             return cached;
         }
         boolean result = false;
+        List<String> work = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (String t = type; t != null && !t.isEmpty() && seen.add(t); ) {
+        work.add(type);
+        while (!work.isEmpty()) {
+            String t = work.remove(work.size() - 1);
+            if (t == null || t.isEmpty() || !seen.add(t)) {
+                continue;
+            }
             if (t.equals(ancestor)) {
                 result = true;
                 break;
             }
             DexClass guest = guestClass(t);
             if (guest != null) {
-                t = guest.superclass;
+                if (guest.superclass != null) {
+                    work.add(guest.superclass);
+                }
+                work.addAll(guest.interfaces);
             } else {
                 Class<?> host = hostClass(t);
-                Class<?> sup = host == null ? null : host.getSuperclass();
-                t = sup == null ? null : Type.getDescriptor(sup);
+                if (host != null) {
+                    if (host.getSuperclass() != null) {
+                        work.add(descriptorOf(host.getSuperclass()));
+                    }
+                    for (Class<?> itf : host.getInterfaces()) {
+                        work.add(descriptorOf(itf));
+                    }
+                }
             }
         }
         subtypeMemo.put(key, result);
         return result;
+    }
+
+    /** Whether {@code type} equals or extends {@code ancestor} (guest/host). */
+    public boolean isSubtypeOf(String type, String ancestor) {
+        return isSubtype(type, ancestor);
+    }
+
+    /**
+     * The direct superinterface through which an {@code invoke-super} on
+     * {@code owner} must be emitted from {@code current}. The JVM only
+     * accepts invokespecial on a direct superinterface, while DEX
+     * invoke-super may name a transitive one (coroutines'
+     * {@code BufferedChannel.offer} calls {@code SendChannel.offer} through
+     * {@code Channel}). Returns the direct interface, or null when the
+     * hierarchy has none, in which case the caller keeps the original owner.
+     */
+    public String directSuperinterface(String current, String owner) {
+        for (String itf : directInterfaces(current)) {
+            if (itf.equals(owner)) {
+                return itf;
+            }
+        }
+        for (String itf : directInterfaces(current)) {
+            if (isSubtype(itf, owner)) {
+                return itf;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Owner to emit for an {@code invoke-super} whose methodref names a
+     * transitive interface. Two JVM-legal shapes exist: a direct
+     * superinterface of the current class (coroutines' Channel), or the
+     * direct superclass when the default method is inherited through it —
+     * javac emits exactly that class Methodref for
+     * {@code super.getOrDefault} in an abstract {@code Map} implementation
+     * (Compose's persistent CompositionLocalMap). Null when neither applies.
+     */
+    public String superCallOwner(String current, String owner) {
+        String direct = directSuperinterface(current, owner);
+        if (direct != null) {
+            return direct;
+        }
+        String superclass = superclassOf(current);
+        return superclass != null && isSubtype(superclass, owner)
+                ? superclass : null;
+    }
+
+    private List<String> directInterfaces(String type) {
+        DexClass guest = guestClass(type);
+        if (guest != null) {
+            return guest.interfaces;
+        }
+        Class<?> host = hostClass(type);
+        if (host == null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (Class<?> itf : host.getInterfaces()) {
+            out.add(descriptorOf(itf));
+        }
+        return out;
+    }
+
+    private String superclassOf(String type) {
+        DexClass guest = guestClass(type);
+        if (guest != null) {
+            return guest.superclass;
+        }
+        Class<?> host = hostClass(type);
+        return host == null || host.getSuperclass() == null
+                ? null : descriptorOf(host.getSuperclass());
     }
 
     /** Whether a method reference resolves in the guest/host hierarchy. */

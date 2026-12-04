@@ -315,6 +315,8 @@ public final class FixtureDex {
                     demos.get("runtimeExecDemo"), demos.get("runtimeExitDemo"),
                     demos.get("runtimeHaltDemo"), demos.get("systemSetPropertyDemo"),
                     demos.get("forNameDenied"), demos.get("cpuDemo"), demos.get("propDemo"),
+                    demos.get("privateReceiverDemo"),
+                    demos.get("nativeClassLoads"),
                     demos.get("protectedSuperMethodDemo"),
                     demos.get("windowDemo"), demos.get("parentLinkDemo"),
                     demos.get("attachLinkDemo"), demos.get("parentIfDemo"), demos.get("idDemo"),
@@ -343,12 +345,14 @@ public final class FixtureDex {
                     demos.get("translationDemo"), demos.get("stackDemo"), demos.get("traceDemo"),
                     demos.get("retainedDemo"), demos.get("bundleDemo"), demos.get("bundleIntDemo"),
                     demos.get("applicationDemo"), demos.get("intentDemo"),
+                    demos.get("deferredNewDemo"),
                     demos.get("intentExtrasDemo"), demos.get("iterableDemo"),
                     demos.get("entryDemo"), demos.get("classPrimDemo"), demos.get("resolverDemo"),
                     demos.get("settingsUriDemo"), demos.get("contentObserverDemo"),
                     demos.get("settingsFloatDemo"), demos.get("resolverObsDemo"),
                     demos.get("themeDemo"), demos.get("resColorDemo"), demos.get("compCbDemo"),
                     demos.get("fillFloatDemo"), demos.get("fillCharDemo"),
+                    demos.get("fillMergeDemo"),
                     demos.get("hostFillDemo"),
                     demos.get("mergedAgetDemo"),
                     demos.get("mixedBitsDemo"),
@@ -1809,16 +1813,97 @@ public final class FixtureDex {
                         Collections.singletonList("I"), "I"))));
         callPlusImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
         callPlusImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
-        BuilderMethod callPlus = builder.internMethod("Ltest/ProtectedSub;", "callPlus",
+        final BuilderMethod callPlus = builder.internMethod("Ltest/ProtectedSub;", "callPlus",
                 Collections.singletonList(new ImmutableMethodParameter("I",
                         Collections.emptySet(), "value")), "I",
                 AccessFlags.PUBLIC.getValue(),
                 Collections.emptySet(), Collections.emptySet(), callPlusImpl);
+        // secret/selfPrivate: an invoke-direct on a receiver the CFG merge
+        // widened to Object (ProtectedSub on one arm, String on the other).
+        // The JVM wants the receiver assignable to the declaring class, so
+        // the translator must narrow it (ExecutorCoroutineDispatcherImpl).
+        MutableMethodImplementation secretImpl = new MutableMethodImplementation(2);
+        secretImpl.addInstruction(new BuilderInstruction21s(Opcode.CONST_16, 0, 42));
+        secretImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        final BuilderMethod secret = builder.internMethod("Ltest/ProtectedSub;", "secret",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PRIVATE.getValue(),
+                Collections.emptySet(), Collections.emptySet(), secretImpl);
+        MutableMethodImplementation selfPrivateImpl = new MutableMethodImplementation(4);
+        selfPrivateImpl.addInstruction(new BuilderInstruction12x(Opcode.MOVE_OBJECT, 0, 3));
+        selfPrivateImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 1,
+                builder.internStringReference("x")));
+        selfPrivateImpl.addInstruction(new BuilderInstruction12x(Opcode.MOVE_OBJECT, 0, 1));
+        selfPrivateImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_DIRECT, 1,
+                0, 0, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ltest/ProtectedSub;", "secret",
+                        Collections.<String>emptyList(), "I"))));
+        selfPrivateImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
+        selfPrivateImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        Label selfPrivateMerge = selfPrivateImpl.newLabelForIndex(3);
+        selfPrivateImpl.addInstruction(2, new BuilderInstruction21t(Opcode.IF_NEZ, 1,
+                selfPrivateMerge));
+        BuilderMethod selfPrivate = builder.internMethod("Ltest/ProtectedSub;", "selfPrivate",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), selfPrivateImpl);
         builder.internClassDef("Ltest/ProtectedSub;", AccessFlags.PUBLIC.getValue(),
                 "Lother/ProtectedBase;", Collections.<String>emptyList(),
                 "ProtectedSub.java", Collections.emptySet(),
                 Collections.<BuilderField>emptyList(),
-                Arrays.asList(protectedSubInit, callPlus));
+                Arrays.asList(protectedSubInit, callPlus, secret, selfPrivate));
+
+        // privateReceiverDemo(): 42 through the widened invoke-direct.
+        MutableMethodImplementation privateReceiverImpl =
+                new MutableMethodImplementation(2);
+        privateReceiverImpl.addInstruction(new BuilderInstruction21c(Opcode.NEW_INSTANCE, 0,
+                builder.internTypeReference("Ltest/ProtectedSub;")));
+        privateReceiverImpl.addInstruction(
+                new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, 0));
+        privateReceiverImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_DIRECT, 1,
+                0, 0, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ltest/ProtectedSub;", "<init>",
+                        Collections.<String>emptyList(), "V"))));
+        privateReceiverImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_VIRTUAL, 1,
+                0, 0, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ltest/ProtectedSub;", "selfPrivate",
+                        Collections.<String>emptyList(), "I"))));
+        privateReceiverImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT, 0));
+        privateReceiverImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        BuilderMethod privateReceiverDemo = builder.internMethod(HELLO, "privateReceiverDemo",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), privateReceiverImpl);
+        demos.put("privateReceiverDemo", privateReceiverDemo);
+
+        // NativeHolder: a class whose only method is private static native.
+        // The translator must emit ACC_NATIVE, not ACC_ABSTRACT (a native
+        // method has no implementation either; abstract+private+static is an
+        // illegal class file and RealmQuery.nativeSerializeQuery tripped it).
+        BuilderMethod nativeProbe = builder.internMethod("Ltest/NativeHolder;",
+                "nativeProbe", Collections.<ImmutableMethodParameter>emptyList(),
+                "I", AccessFlags.PRIVATE.getValue() | AccessFlags.STATIC.getValue()
+                        | AccessFlags.NATIVE.getValue(),
+                Collections.emptySet(), Collections.emptySet(), null);
+        builder.internClassDef("Ltest/NativeHolder;", AccessFlags.PUBLIC.getValue(),
+                "Ljava/lang/Object;", Collections.<String>emptyList(),
+                "NativeHolder.java", Collections.emptySet(),
+                Collections.<BuilderField>emptyList(),
+                Arrays.asList(nativeProbe));
+
+        // nativeClassLoads(): resolving the class must not fail at define
+        // time; returns 1.
+        MutableMethodImplementation nativeClassLoadsImpl =
+                new MutableMethodImplementation(1);
+        nativeClassLoadsImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_CLASS, 0,
+                builder.internTypeReference("Ltest/NativeHolder;")));
+        nativeClassLoadsImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 1));
+        nativeClassLoadsImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        BuilderMethod nativeClassLoads = builder.internMethod(HELLO, "nativeClassLoads",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), nativeClassLoadsImpl);
+        demos.put("nativeClassLoads", nativeClassLoads);
 
         // protectedSuperMethodDemo(): 41 + 1 through the protected super
         // call; a receiver cast to ProtectedBase would fail verification.
@@ -3974,6 +4059,64 @@ public final class FixtureDex {
                 Collections.emptySet(), Collections.emptySet(), fillCharImpl);
         demos.put("fillCharDemo", fillCharDemo);
 
+        // fillMergeDemo(int n): a fill-array-data whose fallthrough merges
+        // with a branch that skipped the fill. The array store consumes its
+        // array operand, so every element must reload it: reloading once
+        // after the loop instead leaves a reference on the operand stack and
+        // the two paths reach the join at different stack heights
+        // (Realm.checkFilesDirAvailable's retry loop hit this).
+        MutableMethodImplementation fillMergeImpl =
+                new MutableMethodImplementation(2);
+        fillMergeImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 1, 3));
+        fillMergeImpl.addInstruction(new BuilderInstruction22c(Opcode.NEW_ARRAY, 1, 1,
+                builder.internTypeReference("[I")));
+        fillMergeImpl.addInstruction(new BuilderInstruction21s(Opcode.CONST_16, 0, 7));
+        fillMergeImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        fillMergeImpl.addInstruction(new BuilderArrayPayload(4, Arrays.asList(1, 2, 3)));
+        Label fillMergeData = fillMergeImpl.newLabelForIndex(4);
+        Label fillMergeJoin = fillMergeImpl.newLabelForIndex(2);
+        fillMergeImpl.addInstruction(2, new BuilderInstruction31t(Opcode.FILL_ARRAY_DATA, 1,
+                fillMergeData));
+        fillMergeImpl.addInstruction(0, new BuilderInstruction21t(Opcode.IF_LTZ, 0,
+                fillMergeJoin));
+        BuilderMethod fillMergeDemo = builder.internMethod(HELLO, "fillMergeDemo",
+                Arrays.asList(new ImmutableMethodParameter("I", Collections.emptySet(), null)),
+                "I", AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), fillMergeImpl);
+        demos.put("fillMergeDemo", fillMergeDemo);
+
+        // deferredNewDemo(String s): new-instance whose constructor argument
+        // is computed by an intervening call (String.valueOf) that does not
+        // read the new register. The translator keeps the uninitialized NEW on
+        // the operand stack until <init> rather than parking it in a local
+        // (deferredNews); the emitted shape must verify.
+        MutableMethodImplementation deferredNewImpl =
+                new MutableMethodImplementation(2);
+        deferredNewImpl.addInstruction(new BuilderInstruction21c(Opcode.NEW_INSTANCE, 0,
+                builder.internTypeReference("Ljava/lang/StringBuilder;")));
+        deferredNewImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_STATIC, 1,
+                1, 0, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ljava/lang/String;", "valueOf",
+                        Arrays.asList("Ljava/lang/Object;"), "Ljava/lang/String;"))));
+        deferredNewImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, 1));
+        deferredNewImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_DIRECT, 2,
+                0, 1, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ljava/lang/StringBuilder;", "<init>",
+                        Arrays.asList("Ljava/lang/String;"), "V"))));
+        deferredNewImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_VIRTUAL, 1,
+                0, 0, 0, 0, 0, builder.internMethodReference(new ImmutableMethodReference(
+                        "Ljava/lang/StringBuilder;", "toString",
+                        Collections.<String>emptyList(), "Ljava/lang/String;"))));
+        deferredNewImpl.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, 0));
+        deferredNewImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT, 0));
+        BuilderMethod deferredNewDemo = builder.internMethod(HELLO, "deferredNewDemo",
+                Arrays.asList(new ImmutableMethodParameter("Ljava/lang/String;",
+                        Collections.emptySet(), null)),
+                "Ljava/lang/String;",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), deferredNewImpl);
+        demos.put("deferredNewDemo", deferredNewDemo);
+
         // mergedAgetDemo(needle): ConstraintSet.getDebugName's frame-merge
         // shape. The array register is reused for the returned String inside
         // a try whose handler rejoins the loop, so the JVM frame merges the
@@ -4457,13 +4600,13 @@ public final class FixtureDex {
                 Collections.emptySet(), Collections.emptySet(), fileStreamImpl);
         demos.put("fileStreamDemo", fileStreamDemo);
 
-        // forNameDenied(): Class.forName("java.lang.Runtime") stays
+        // forNameDenied(): Class.forName("java.lang.ProcessBuilder") stays
         // unresolvable — the audit's reflection-bypass probe. Class lookup
         // resolves the dex+framework universe only; a host class the
         // allowlist never carries answers ClassNotFoundException.
         MutableMethodImplementation forNameImpl = new MutableMethodImplementation(2);
         forNameImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 0,
-                builder.internStringReference("java.lang.Runtime")));
+                builder.internStringReference("java.lang.ProcessBuilder")));
         forNameImpl.addInstruction(new BuilderInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0,
                 0, 0, builder.internMethodReference(new ImmutableMethodReference(
                         "Ljava/lang/Class;", "forName",

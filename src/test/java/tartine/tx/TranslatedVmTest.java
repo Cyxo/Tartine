@@ -204,6 +204,15 @@ final class TranslatedVmTest {
         // to INT, and iastore on a char[] (okio's hex table) fails
         // verification — the element-specific castore is what loads.
         assertEquals(51, (int) (Integer) call("fillCharDemo"));
+        // fill-array-data reloads its array operand per element, so a branch
+        // that skips the fill joins the fill's fallthrough at the same stack
+        // height (Realm's checkFilesDirAvailable).
+        assertEquals(7, (int) (Integer) call("fillMergeDemo", -1));
+        assertEquals(7, (int) (Integer) call("fillMergeDemo", 1));
+        // A new-instance whose ctor arg is computed by an intervening call
+        // keeps NEW on the stack until <init> (never in a local), so the
+        // class verifies and the built value is correct.
+        assertEquals("abc", call("deferredNewDemo", "abc"));
         // ConstraintSet.getDebugName's frame merge: the array register is
         // reused for the returned String inside a try whose handler rejoins
         // the loop, so AALOAD reads a slot the JVM merged to Object. The
@@ -230,6 +239,12 @@ final class TranslatedVmTest {
         // A narrow (short) demand on a mixed int/String slot dispatches the
         // int box and narrows, instead of being a named gap.
         assertEquals(7, (int) (Integer) call("mixedShortDemo"));
+        // An invoke-direct whose receiver the CFG merge widened to Object
+        // must be narrowed back to the declaring class.
+        assertEquals(42, (int) (Integer) call("privateReceiverDemo"));
+        // A class with a private static native method must define cleanly
+        // (ACC_NATIVE, never ACC_ABSTRACT + private + static).
+        assertEquals(1, (int) (Integer) call("nativeClassLoads"));
         assertEquals(7, (int) (Integer) call("zeroCheckDemo"));
         assertEquals(7, (int) (Integer) call("nullCheckDemo"));
         // A loop-carried {int,ref} register read by if-eqz with a stale
@@ -350,7 +365,7 @@ final class TranslatedVmTest {
         assertArrayEquals(new byte[] {7}, Files.readAllBytes(
                 temp.resolve("data").resolve("com.example").resolve("files")
                         .resolve("s.bin")));
-        // Class.forName("java.lang.Runtime") is denied at the guest loader.
+        // Class.forName("java.lang.ProcessBuilder") is denied at the loader.
         assertEquals(0, (int) (Integer) call("forNameDenied"));
     }
 

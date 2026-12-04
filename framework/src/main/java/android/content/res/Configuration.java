@@ -1,5 +1,6 @@
 package android.content.res;
 
+import android.content.pm.ActivityInfo;
 import android.os.LocaleList;
 import android.os.Parcel;
 import android.os.Parcelable;
@@ -318,8 +319,9 @@ import java.util.Locale;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/res/Configuration;->describeContents()I");
     }
 
+    /** AOSP Configuration.diff: the updateFrom bits without mutating this. */
     public int diff(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/res/Configuration;->diff(Landroid/content/res/Configuration;)I");
+        return new Configuration(this).updateFrom(arg0);
     }
 
     public boolean equals(Configuration arg0) {
@@ -561,8 +563,111 @@ import java.util.Locale;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/res/Configuration;->toString()Ljava/lang/String;");
     }
 
+    /**
+     * AOSP Configuration.updateFrom: merge every field the delta defines and
+     * report the changed {@code ActivityInfo.CONFIG_*} bits. Undefined delta
+     * fields leave this configuration untouched, exactly like the platform's
+     * per-field guards.
+     */
     public int updateFrom(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/res/Configuration;->updateFrom(Landroid/content/res/Configuration;)I");
+        int changed = 0;
+        if (arg0.fontScale > 0 && fontScale != arg0.fontScale) {
+            changed |= ActivityInfo.CONFIG_FONT_SCALE;
+            fontScale = arg0.fontScale;
+        }
+        if (arg0.mcc != 0 && mcc != arg0.mcc) {
+            changed |= ActivityInfo.CONFIG_MCC;
+            mcc = arg0.mcc;
+        }
+        if (arg0.mnc != 0 && mnc != arg0.mnc) {
+            changed |= ActivityInfo.CONFIG_MNC;
+            mnc = arg0.mnc;
+        }
+        if (arg0.locale != null) {
+            if (locale == null || !locale.equals(arg0.locale)) {
+                changed |= ActivityInfo.CONFIG_LOCALE;
+            }
+            setLocale(arg0.locale);
+        }
+        if (arg0.touchscreen != TOUCHSCREEN_UNDEFINED
+                && touchscreen != arg0.touchscreen) {
+            changed |= ActivityInfo.CONFIG_TOUCHSCREEN;
+            touchscreen = arg0.touchscreen;
+        }
+        if (arg0.keyboard != KEYBOARD_UNDEFINED && keyboard != arg0.keyboard) {
+            changed |= ActivityInfo.CONFIG_KEYBOARD;
+            keyboard = arg0.keyboard;
+        }
+        if (arg0.keyboardHidden != KEYBOARDHIDDEN_UNDEFINED
+                && keyboardHidden != arg0.keyboardHidden) {
+            changed |= ActivityInfo.CONFIG_KEYBOARD_HIDDEN;
+            keyboardHidden = arg0.keyboardHidden;
+        }
+        if (arg0.hardKeyboardHidden != HARDKEYBOARDHIDDEN_UNDEFINED
+                && hardKeyboardHidden != arg0.hardKeyboardHidden) {
+            changed |= ActivityInfo.CONFIG_KEYBOARD_HIDDEN;
+            hardKeyboardHidden = arg0.hardKeyboardHidden;
+        }
+        if (arg0.navigation != NAVIGATION_UNDEFINED
+                && navigation != arg0.navigation) {
+            changed |= ActivityInfo.CONFIG_NAVIGATION;
+            navigation = arg0.navigation;
+        }
+        if (arg0.navigationHidden != NAVIGATIONHIDDEN_UNDEFINED
+                && navigationHidden != arg0.navigationHidden) {
+            changed |= ActivityInfo.CONFIG_NAVIGATION;
+            navigationHidden = arg0.navigationHidden;
+        }
+        if (arg0.orientation != ORIENTATION_UNDEFINED
+                && orientation != arg0.orientation) {
+            changed |= ActivityInfo.CONFIG_ORIENTATION;
+            orientation = arg0.orientation;
+        }
+        if (arg0.screenLayout != SCREENLAYOUT_UNDEFINED
+                && screenLayout != arg0.screenLayout) {
+            changed |= ActivityInfo.CONFIG_SCREEN_LAYOUT;
+            screenLayout = arg0.screenLayout;
+        }
+        if (arg0.colorMode != COLOR_MODE_UNDEFINED
+                && colorMode != arg0.colorMode) {
+            changed |= ActivityInfo.CONFIG_COLOR_MODE;
+            colorMode = arg0.colorMode;
+        }
+        if (arg0.uiMode != UI_MODE_TYPE_UNDEFINED && uiMode != arg0.uiMode) {
+            changed |= ActivityInfo.CONFIG_UI_MODE;
+            uiMode = arg0.uiMode;
+        }
+        if (arg0.screenWidthDp != SCREEN_WIDTH_DP_UNDEFINED
+                && screenWidthDp != arg0.screenWidthDp) {
+            changed |= ActivityInfo.CONFIG_SCREEN_SIZE;
+            screenWidthDp = arg0.screenWidthDp;
+        }
+        if (arg0.screenHeightDp != SCREEN_HEIGHT_DP_UNDEFINED
+                && screenHeightDp != arg0.screenHeightDp) {
+            changed |= ActivityInfo.CONFIG_SCREEN_SIZE;
+            screenHeightDp = arg0.screenHeightDp;
+        }
+        if (arg0.smallestScreenWidthDp != SMALLEST_SCREEN_WIDTH_DP_UNDEFINED
+                && smallestScreenWidthDp != arg0.smallestScreenWidthDp) {
+            changed |= ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE;
+            smallestScreenWidthDp = arg0.smallestScreenWidthDp;
+        }
+        if (arg0.densityDpi != DENSITY_DPI_UNDEFINED
+                && densityDpi != arg0.densityDpi) {
+            changed |= ActivityInfo.CONFIG_DENSITY;
+            densityDpi = arg0.densityDpi;
+        }
+        if (arg0.fontWeightAdjustment != FONT_WEIGHT_ADJUSTMENT_UNDEFINED
+                && fontWeightAdjustment != arg0.fontWeightAdjustment) {
+            changed |= ActivityInfo.CONFIG_FONT_WEIGHT_ADJUSTMENT;
+            fontWeightAdjustment = arg0.fontWeightAdjustment;
+        }
+        if (arg0.mGrammaticalGender != GRAMMATICAL_GENDER_NOT_SPECIFIED
+                && mGrammaticalGender != arg0.mGrammaticalGender) {
+            changed |= ActivityInfo.CONFIG_GRAMMATICAL_GENDER;
+            mGrammaticalGender = arg0.mGrammaticalGender;
+        }
+        return changed;
     }
 
     public void writeToParcel(Parcel arg0, int arg1) {
