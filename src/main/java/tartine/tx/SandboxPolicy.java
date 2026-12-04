@@ -517,6 +517,15 @@ final class SandboxPolicy {
                 || name.startsWith("java.lang.constant.")) {
             return "host runtime internals are not available: " + name;
         }
+        if (name.equals("java.sql.Date") || name.equals("java.sql.Time")
+                || name.equals("java.sql.Timestamp")) {
+            // Android's libcore ships these three java.util.Date subclasses,
+            // and they are the only java.sql types Gson's SqlTypesSupport
+            // touches. They are plain date values with no driver, connection
+            // or statement surface, so they stay available while the rest of
+            // java.sql remains denied below.
+            return null;
+        }
         if (name.startsWith("java.rmi.")
                 || name.startsWith("java.sql.")
                 || name.startsWith("java.awt.")

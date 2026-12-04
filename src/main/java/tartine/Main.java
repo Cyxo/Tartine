@@ -155,6 +155,10 @@ public final class Main {
         }
         HostConfig.load();
         HostConfig.configureLogging(cliLogLevel);
+        // Background guest failures must stay visible: a guest crash handler
+        // that itself hits a framework gap otherwise hides the original
+        // exception behind "thrown from the UncaughtExceptionHandler".
+        chainUncaughtReporter();
         progressEnabled = !noProgress && HostConfig.installProgress();
         // Renderer backend: installed once at boot, before any framework
         // graphics call (text measurement included). The framework resolves
@@ -225,6 +229,32 @@ public final class Main {
             printFailureFrames(e);
             System.exit(1);
         }
+    }
+
+    /**
+     * Installs the host's uncaught-exception reporter in front of whatever
+     * default handler is current. The reporter logs the original throwable
+     * (class, message, frames) and only then delegates, catching any failure
+     * the delegated guest handler hits. Re-chaining after the guest
+     * application has installed its own crash reporter keeps that reporter
+     * while making its failures visible too.
+     */
+    private static void chainUncaughtReporter() {
+        Thread.UncaughtExceptionHandler previous =
+                Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            log.severe("guest thread " + thread.getName() + " failed: "
+                    + describeFailure(error));
+            printFailureFrames(error);
+            if (previous != null) {
+                try {
+                    previous.uncaughtException(thread, error);
+                } catch (RuntimeException | Error failure) {
+                    log.severe("guest uncaught handler failed: "
+                            + describeFailure(failure));
+                }
+            }
+        });
     }
 
     /** Class + message of a throwable, tolerating guest overrides. */
@@ -636,6 +666,9 @@ public final class Main {
             log.info("application " + name + ": " + sanitize(e));
             printRootFrames(e);
         }
+        // The app's own crash reporter is installed by now; chain the host
+        // reporter in front of it so background failures stay readable.
+        chainUncaughtReporter();
     }
 
     /**

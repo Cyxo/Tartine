@@ -16,7 +16,7 @@ public final class TranslatorVersion {
     /** New translator behavior or a significant emission change. */
     public static final int MINOR = 3;
     /** Fixes that do not change the translator's contract. */
-    public static final int PATCH = 24;
+    public static final int PATCH = 25;
 
     /** The semver string, {@code MAJOR.MINOR.PATCH}. */
     public static final String VERSION = MAJOR + "." + MINOR + "." + PATCH;

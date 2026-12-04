@@ -622,10 +622,11 @@ import tartine.fw.PermissionManager;
     }
 
     /**
-     * The shell answers a small fixed service table: accessibility,
-     * autofill, and clipboard are live objects, everything else misses to
-     * null and the consumer's next wall names the gap. A real per-process
-     * service registry is future work once the shell needs more services.
+     * The shell answers a fixed service table: job scheduling, connectivity,
+     * activity, user, notification, accessibility, autofill, clipboard and
+     * layout inflation are live objects, everything else misses to null and
+     * the consumer's next wall names the gap. A real per-process service
+     * registry is future work once the shell needs more services.
      */
     public Object getSystemService(String name) {
         if (JOB_SCHEDULER_SERVICE.equals(name)) {
@@ -636,6 +637,9 @@ import tartine.fw.PermissionManager;
         }
         if (ACTIVITY_SERVICE.equals(name)) {
             return new android.app.ActivityManager();
+        }
+        if (NOTIFICATION_SERVICE.equals(name)) {
+            return new android.app.NotificationManager();
         }
         if (USER_SERVICE.equals(name)) {
             return new android.os.UserManager(this);
@@ -699,6 +703,16 @@ import tartine.fw.PermissionManager;
         }
         if (serviceClass.getName().equals("android.os.UserManager")) {
             return USER_SERVICE;
+        }
+        if (serviceClass.getName().equals(
+                "android.app.NotificationManager")) {
+            return NOTIFICATION_SERVICE;
+        }
+        if (serviceClass.getName().equals("android.app.ActivityManager")) {
+            return ACTIVITY_SERVICE;
+        }
+        if (serviceClass.getName().equals("android.net.ConnectivityManager")) {
+            return CONNECTIVITY_SERVICE;
         }
         return null;
     }
