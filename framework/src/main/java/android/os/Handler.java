@@ -256,13 +256,13 @@ public class Handler {
 
     /**
      * Whether this handler's looper dispatches on a different thread. Only a
-     * looper that is actually pumped (a HandlerThread, or any thread inside
-     * Looper.loop) can accept queued work; every other looper keeps the
-     * desktop's inline delivery so a prepared-but-unpumped queue cannot
-     * silently drop the action.
+     * looper that is actually pumped (a HandlerThread, a thread inside
+     * Looper.loop, or the main looper driven by the render loop) can accept
+     * queued work; every other looper keeps the desktop's inline delivery so
+     * a prepared-but-unpumped queue cannot silently drop the action.
      */
     private boolean shouldQueue() {
-        if (mLooper == null || mLooper == Looper.getMainLooper()) {
+        if (mLooper == null) {
             return false;
         }
         Thread owner = mLooper.getThread();

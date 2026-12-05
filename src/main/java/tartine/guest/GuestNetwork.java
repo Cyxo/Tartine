@@ -36,6 +36,8 @@ import tartine.fw.PermissionManager;
  * not become a route around the Vfs file bridge.
  */
 public final class GuestNetwork {
+    private static final java.util.logging.Logger log =
+            java.util.logging.Logger.getLogger(GuestNetwork.class.getName());
     private static final String INTERNET = "android.permission.INTERNET";
 
     private GuestNetwork() {
@@ -87,9 +89,15 @@ public final class GuestNetwork {
         return InetAddress.getByName(host);
     }
 
+    /** Resolves every address for a guest host, logging DNS failures. */
     public static InetAddress[] getAllByName(String host) throws IOException {
         requireInternet();
-        return InetAddress.getAllByName(host);
+        try {
+            return InetAddress.getAllByName(host);
+        } catch (IOException | RuntimeException failure) {
+            log.info("net: DNS " + host + " failed: " + failure);
+            throw failure;
+        }
     }
 
     public static InetAddress getLocalHost() throws IOException {
@@ -135,10 +143,16 @@ public final class GuestNetwork {
         socket.connect(endpoint);
     }
 
+    /** Connects a guest socket with a timeout, logging connection failures. */
     public static void connect(Socket socket, SocketAddress endpoint,
             int timeout) throws IOException {
         requireInternet();
-        socket.connect(endpoint, timeout);
+        try {
+            socket.connect(endpoint, timeout);
+        } catch (IOException | RuntimeException failure) {
+            log.info("net: connect " + endpoint + " failed: " + failure);
+            throw failure;
+        }
     }
 
     public static void connect(URLConnection connection) throws IOException {
@@ -157,10 +171,16 @@ public final class GuestNetwork {
         return socket.getInputStream();
     }
 
+    /** Opens a guest URL response stream, logging the failing URL. */
     public static InputStream getInputStream(URLConnection connection)
             throws IOException {
         requireNetwork(connection);
-        return connection.getInputStream();
+        try {
+            return connection.getInputStream();
+        } catch (IOException | RuntimeException failure) {
+            log.info("net: read " + connection.getURL() + " failed: " + failure);
+            throw failure;
+        }
     }
 
     public static OutputStream getOutputStream(Socket socket)
@@ -230,9 +250,18 @@ public final class GuestNetwork {
         return factory.createSocket(socket, consumed, autoClose);
     }
 
+    /** Performs a guest TLS handshake, logging peer failures. */
     public static void startHandshake(SSLSocket socket) throws IOException {
         requireInternet();
-        socket.startHandshake();
+        try {
+            socket.startHandshake();
+            log.fine("net: TLS handshake with " + socket.getRemoteSocketAddress()
+                    + " established");
+        } catch (IOException | RuntimeException failure) {
+            log.info("net: TLS handshake with "
+                    + socket.getRemoteSocketAddress() + " failed: " + failure);
+            throw failure;
+        }
     }
 
     public static SSLSession getSession(SSLSocket socket) throws IOException {
@@ -242,8 +271,10 @@ public final class GuestNetwork {
 
     // HTTP(S) URLs and connections.
 
+    /** Opens a guest URL connection behind the network permission gate. */
     public static URLConnection openConnection(URL url) throws IOException {
         requireNetwork(url);
+        log.fine("net: open " + url);
         return url.openConnection();
     }
 

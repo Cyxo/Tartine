@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
+import javax.crypto.Cipher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -142,6 +143,65 @@ class GuestFacadesTest {
                 () -> GuestReflect.get(hostField, null));
         assertThrows(SandboxDenied.class,
                 () -> GuestReflect.setAccessible(hostField, true));
+    }
+
+    @Test
+    void unsafeAllocatorReachesGuestClassesOnly() throws Exception {
+        // Gson's UnsafeAllocator resolves sun.misc.Unsafe by name to build
+        // model objects without a no-arg constructor.
+        Class<?> unsafeClass = GuestSandbox.forName("sun.misc.Unsafe", hello);
+        assertEquals("sun.misc.Unsafe", unsafeClass.getName());
+
+        Field singleton = GuestReflect.getDeclaredField(unsafeClass,
+                "theUnsafe");
+        GuestReflect.setAccessible(singleton, true);
+        Object unsafe = GuestReflect.get(singleton, null);
+        assertNotNull(unsafe);
+
+        Method allocate = GuestReflect.getMethod(unsafeClass,
+                "allocateInstance", Class.class);
+        GuestReflect.setAccessible(allocate, true);
+        Object instance = GuestReflect.invoke(allocate, unsafe, hello);
+        assertSame(hello, instance.getClass());
+
+        // Only the singleton and allocateInstance are reachable, and the
+        // allocation target must stay inside the guest universe.
+        assertThrows(SandboxDenied.class,
+                () -> GuestReflect.invoke(allocate, unsafe, Object.class));
+        assertThrows(NoSuchFieldException.class,
+                () -> GuestReflect.getDeclaredField(unsafeClass,
+                        "addressSize"));
+        assertThrows(NoSuchMethodException.class,
+                () -> GuestReflect.getMethod(unsafeClass, "allocateMemory",
+                        long.class));
+        assertThrows(SandboxDenied.class,
+                () -> GuestReflect.set(singleton, null, new Object()));
+        assertThrows(ClassNotFoundException.class,
+                () -> loader.loadGuestClass("sun.misc.Unsafe"));
+    }
+
+    @Test
+    void cipherNoneModeMapsToHostEcb() throws Exception {
+        assertEquals("RSA/ECB/PKCS1Padding",
+                GuestCrypto.normalize("RSA/None/PKCS1Padding"));
+        assertEquals("AES/CBC/PKCS5Padding",
+                GuestCrypto.normalize("AES/CBC/PKCS7Padding"));
+        assertEquals("AES/CBC/PKCS5Padding",
+                GuestCrypto.normalize("AES/CBC/PKCS5Padding"));
+        assertNull(GuestCrypto.normalize(null));
+
+        // Android's spelling resolves through the host provider once the
+        // mode alias is normalized.
+        Cipher cipher = GuestCrypto.getInstance("RSA/None/PKCS1Padding");
+        assertEquals("RSA/ECB/PKCS1Padding", cipher.getAlgorithm());
+    }
+
+    @Test
+    void nativeStringConstantsDoNotReturnNull() {
+        assertEquals("class_", GuestNative.stringValue(
+                "Lio/realm/internal/Util;", "nativeGetTablePrefix"));
+        assertNull(GuestNative.stringValue(
+                "Lio/realm/internal/Util;", "nativeUnknownString"));
     }
 
     @Test

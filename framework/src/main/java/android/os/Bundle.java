@@ -54,8 +54,9 @@ import java.util.List;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->deepCopy()Landroid/os/Bundle;");
     }
 
+    /** AOSP Bundle.describeContents: no special parcelable contents. */
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->describeContents()I");
+        return 0;
     }
 
     public IBinder getBinder(String arg0) {

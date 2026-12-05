@@ -101,6 +101,31 @@ class ResourcesTest {
     }
 
     @Test
+    void updateConfigurationAppliesCallerValues() {
+        Resources resources = new Resources();
+        Configuration configuration = new Configuration();
+        configuration.setTo(resources.getConfiguration());
+        configuration.fontScale = 1.4f;
+        configuration.uiMode = Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_YES;
+        DisplayMetrics metrics = new DisplayMetrics();
+        metrics.setTo(resources.getDisplayMetrics());
+        metrics.density = 2.0f;
+        metrics.densityDpi = 320;
+        metrics.scaledDensity = 2.8f;
+
+        resources.updateConfiguration(configuration, metrics);
+
+        assertEquals(1.4f, resources.getConfiguration().fontScale);
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_YES,
+                resources.getConfiguration().uiMode);
+        assertEquals(2.0f, resources.getDisplayMetrics().density);
+        assertEquals(320, resources.getDisplayMetrics().densityDpi);
+        assertEquals(2.8f, resources.getDisplayMetrics().scaledDensity);
+    }
+
+    @Test
     void hostWindowMetricsDriveTheDeviceConfiguration() {
         DisplayConfig.set(1200, 2000, 2.5f);
 

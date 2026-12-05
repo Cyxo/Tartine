@@ -241,14 +241,19 @@ public final class TranslatedLoader extends ClassLoader implements AutoCloseable
         if (installedJar == null) {
             return null;
         }
-        ZipEntry entry = installedJar.getEntry(
-                name.replace('.', '/') + ".class");
-        if (entry == null) {
-            return null;
-        }
-        try (InputStream in = installedJar.getInputStream(entry)) {
-            return in.readAllBytes();
-        } catch (IOException e) {
+        try {
+            ZipEntry entry = installedJar.getEntry(
+                    name.replace('.', '/') + ".class");
+            if (entry == null) {
+                return null;
+            }
+            try (InputStream in = installedJar.getInputStream(entry)) {
+                return in.readAllBytes();
+            }
+        } catch (IOException | IllegalStateException e) {
+            // The GUI can close its loader while guest worker pools are still
+            // draining. Fall back to the in-memory dex instead of failing the
+            // class load with ZipFile's "zip file closed" IllegalStateException.
             log.log(Level.FINE, "installed class unreadable: " + name, e);
             return null;
         }

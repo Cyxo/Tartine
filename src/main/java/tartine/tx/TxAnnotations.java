@@ -1,8 +1,10 @@
 package tartine.tx;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
@@ -20,27 +22,54 @@ import tartine.dex.DexMethod;
  * attribute, not just the values the translator happens to inline.
  *
  * <p>DEX system metadata (visibility {@code SYSTEM}) is not a JVM annotation
- * and is skipped, except {@code Ldalvik/annotation/AnnotationDefault;}: its
- * nested annotation carries the annotation type's element defaults, which
- * become each abstract method's {@code AnnotationDefault} attribute. Without
- * it a JDK annotation proxy would answer {@code null} where Android answers
- * the declared default (Gson's {@code alternate()}, Retrofit's {@code value}).
+ * and is skipped, except two carriers: {@code AnnotationDefault}, whose
+ * nested annotation becomes each abstract method's {@code AnnotationDefault}
+ * attribute (a JDK annotation proxy would otherwise answer {@code null} where
+ * Android answers the declared default), and {@code Signature}, whose string
+ * parts become the class/member generic-signature attribute Gson needs to
+ * resolve {@code List<Foo>} element types (without it every parameterized
+ * field deserializes to {@code LinkedTreeMap}). {@code Throws} maps onto the
+ * JVM {@code Exceptions} attribute for the same reason, and
+ * {@code InnerClass}/{@code EnclosingClass} become the JVM nested-class
+ * metadata reflection uses for canonical names.
  */
 final class TxAnnotations {
+
+    /** DEX system annotation carrying a generic type signature. */
+    private static final String SIGNATURE = "Ldalvik/annotation/Signature;";
+    /** DEX system annotation carrying a method's declared exceptions. */
+    private static final String THROWS = "Ldalvik/annotation/Throws;";
+    /** DEX system annotation describing one nested class. */
+    private static final String INNER_CLASS = "Ldalvik/annotation/InnerClass;";
+    /** DEX system annotation naming a member class's enclosing class. */
+    private static final String ENCLOSING_CLASS =
+            "Ldalvik/annotation/EnclosingClass;";
+    /** DEX system annotation listing an outer class's member classes. */
+    private static final String MEMBER_CLASSES =
+            "Ldalvik/annotation/MemberClasses;";
 
     private TxAnnotations() {
     }
 
     /** Wraps {@code out} so every visited member gets its DEX annotations. */
     static ClassVisitor annotate(ClassVisitor out, DexClass cls) {
+        return annotate(out, cls, type -> null);
+    }
+
+    /** Annotation bridge with a dex lookup for MemberClasses metadata. */
+    static ClassVisitor annotate(ClassVisitor out, DexClass cls,
+            Function<String, DexClass> dexLookup) {
         final Map<String, Object> defaults = defaults(cls);
+        final String classSignature = genericSignature(cls.annotations);
         return new ClassVisitor(Opcodes.ASM9, out) {
 
             @Override
             public void visit(int version, int access, String name,
                     String signature, String superName, String[] interfaces) {
-                super.visit(version, access, name, signature, superName,
-                        interfaces);
+                super.visit(version, access, name,
+                        signature != null ? signature : classSignature,
+                        superName, interfaces);
+                emitNesting(this, cls, dexLookup);
                 for (DexAnnotation annotation : cls.annotations) {
                     emit(this, annotation);
                 }
@@ -49,17 +78,25 @@ final class TxAnnotations {
             @Override
             public FieldVisitor visitField(int access, String name,
                     String descriptor, String signature, Object value) {
-                FieldVisitor fv = super.visitField(access, name, descriptor,
-                        signature, value);
+                String fieldSignature = signature;
+                FieldVisitor fv;
+                DexClass.DexField match = null;
                 for (DexClass.DexField field : cls.fields) {
-                    if (!field.name.equals(name)
-                            || !field.type.equals(descriptor)) {
-                        continue;
+                    if (field.name.equals(name)
+                            && field.type.equals(descriptor)) {
+                        match = field;
+                        break;
                     }
-                    for (DexAnnotation annotation : field.annotations) {
+                }
+                if (match != null && fieldSignature == null) {
+                    fieldSignature = genericSignature(match.annotations);
+                }
+                fv = super.visitField(access, name, descriptor,
+                        fieldSignature, value);
+                if (match != null) {
+                    for (DexAnnotation annotation : match.annotations) {
                         emit(fv, annotation);
                     }
-                    break;
                 }
                 return fv;
             }
@@ -67,9 +104,19 @@ final class TxAnnotations {
             @Override
             public MethodVisitor visitMethod(int access, String name,
                     String descriptor, String signature, String[] exceptions) {
-                MethodVisitor mv = super.visitMethod(access, name, descriptor,
-                        signature, exceptions);
                 DexMethod method = find(cls, name, descriptor);
+                String methodSignature = signature;
+                String[] thrown = exceptions;
+                if (method != null) {
+                    if (methodSignature == null) {
+                        methodSignature = genericSignature(method.annotations);
+                    }
+                    if (thrown == null) {
+                        thrown = thrownTypes(method.annotations);
+                    }
+                }
+                MethodVisitor mv = super.visitMethod(access, name, descriptor,
+                        methodSignature, thrown);
                 if (method == null) {
                     return mv;
                 }
@@ -102,6 +149,124 @@ final class TxAnnotations {
                 return mv;
             }
         };
+    }
+
+    /**
+     * Emits the JVM InnerClasses entry for a nested class. Reflection reads
+     * this attribute for getSimpleName/getDeclaringClass; without it a member
+     * class keeps its binary '$' spelling in getCanonicalName, which breaks
+     * libraries such as Realm that derive generated class names from it.
+     */
+    private static void emitNesting(ClassVisitor cv, DexClass cls,
+            Function<String, DexClass> dexLookup) {
+        DexAnnotation enclosing = annotation(cls, ENCLOSING_CLASS);
+        String outerName = null;
+        if (enclosing != null) {
+            DexAnnotation.Element value = enclosing.element("value");
+            if (value != null
+                    && value.value instanceof DexAnnotation.TypeValue type) {
+                outerName = TxDescriptors.internal(type.descriptor);
+            }
+        }
+        DexAnnotation inner = annotation(cls, INNER_CLASS);
+        if (inner != null) {
+            cv.visitInnerClass(TxDescriptors.internal(cls.type), outerName,
+                    innerName(cls), innerAccess(cls));
+        }
+
+        // The JVM checks that the outer and nested class agree on their
+        // InnerClasses entries. DEX carries the outer side in MemberClasses.
+        DexAnnotation members = annotation(cls, MEMBER_CLASSES);
+        DexAnnotation.Element value = members == null
+                ? null : members.element("value");
+        if (value == null || !(value.value instanceof List<?> declared)) {
+            return;
+        }
+        for (Object item : declared) {
+            if (!(item instanceof DexAnnotation.TypeValue type)) {
+                continue;
+            }
+            DexClass nested = dexLookup.apply(type.descriptor);
+            cv.visitInnerClass(TxDescriptors.internal(type.descriptor),
+                    TxDescriptors.internal(cls.type),
+                    nested == null ? null : innerName(nested),
+                    nested == null ? 0 : innerAccess(nested));
+        }
+    }
+
+    private static DexAnnotation annotation(DexClass cls, String type) {
+        for (DexAnnotation annotation : cls.annotations) {
+            if (annotation.type.equals(type)) {
+                return annotation;
+            }
+        }
+        return null;
+    }
+
+    private static String innerName(DexClass cls) {
+        DexAnnotation inner = annotation(cls, INNER_CLASS);
+        if (inner != null) {
+            DexAnnotation.Element name = inner.element("name");
+            if (name != null && name.value instanceof String value) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static int innerAccess(DexClass cls) {
+        DexAnnotation inner = annotation(cls, INNER_CLASS);
+        if (inner != null) {
+            DexAnnotation.Element flags = inner.element("accessFlags");
+            if (flags != null && flags.value instanceof Integer value) {
+                return value;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * The JVM generic signature carried by a DEX {@code Signature} system
+     * annotation, or null when the member has none. DEX splits the signature
+     * into arbitrary string parts; the JVM attribute is their concatenation.
+     */
+    private static String genericSignature(List<DexAnnotation> annotations) {
+        for (DexAnnotation annotation : annotations) {
+            if (!annotation.type.equals(SIGNATURE)) {
+                continue;
+            }
+            DexAnnotation.Element value = annotation.element("value");
+            if (value == null || !(value.value instanceof List<?> parts)) {
+                return null;
+            }
+            StringBuilder signature = new StringBuilder();
+            for (Object part : parts) {
+                signature.append(part);
+            }
+            return signature.toString();
+        }
+        return null;
+    }
+
+    /** The internal names declared by a DEX {@code Throws} annotation. */
+    private static String[] thrownTypes(List<DexAnnotation> annotations) {
+        for (DexAnnotation annotation : annotations) {
+            if (!annotation.type.equals(THROWS)) {
+                continue;
+            }
+            DexAnnotation.Element value = annotation.element("value");
+            if (value == null || !(value.value instanceof List<?> parts)) {
+                return null;
+            }
+            List<String> thrown = new ArrayList<>();
+            for (Object part : parts) {
+                if (part instanceof DexAnnotation.TypeValue typeValue) {
+                    thrown.add(TxDescriptors.internal(typeValue.descriptor));
+                }
+            }
+            return thrown.toArray(new String[0]);
+        }
+        return null;
     }
 
     private static DexMethod find(DexClass cls, String name, String desc) {

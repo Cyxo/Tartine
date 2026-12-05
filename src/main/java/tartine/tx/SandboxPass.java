@@ -351,6 +351,49 @@ final class SandboxPass extends ClassVisitor {
                             "tartine/guest/GuestProxy", name, descriptor, false);
                     return;
                 }
+                if (owner.equals("javax/crypto/Cipher")
+                        && name.equals("getInstance")
+                        && (descriptor.equals(
+                                "(Ljava/lang/String;)Ljavax/crypto/Cipher;")
+                            || descriptor.equals("(Ljava/lang/String;"
+                                + "Ljava/lang/String;)Ljavax/crypto/Cipher;")
+                            || descriptor.equals("(Ljava/lang/String;"
+                                + "Ljava/security/Provider;)"
+                                + "Ljavax/crypto/Cipher;"))) {
+                    // Android accepts "None" as the mode for a cipher that
+                    // has no mode (RSA); the host JCE provider spells the
+                    // same transformation with "ECB".
+                    staticCall(delegate, "tartine/guest/GuestCrypto",
+                            "getInstance", descriptor);
+                    return;
+                }
+                if (owner.equals("java/security/KeyStore")
+                        && name.equals("getInstance")
+                        && (descriptor.equals(
+                                "(Ljava/lang/String;)Ljava/security/KeyStore;")
+                            || descriptor.equals("(Ljava/lang/String;"
+                                + "Ljava/lang/String;)Ljava/security/KeyStore;")
+                            || descriptor.equals("(Ljava/lang/String;"
+                                + "Ljava/security/Provider;)"
+                                + "Ljava/security/KeyStore;"))) {
+                    staticCall(delegate, "tartine/guest/GuestCrypto",
+                            "getKeyStoreInstance", descriptor);
+                    return;
+                }
+                if (owner.equals("javax/crypto/KeyGenerator")
+                        && name.equals("getInstance")
+                        && (descriptor.equals(
+                                "(Ljava/lang/String;)Ljavax/crypto/KeyGenerator;")
+                            || descriptor.equals("(Ljava/lang/String;"
+                                + "Ljava/lang/String;)"
+                                + "Ljavax/crypto/KeyGenerator;")
+                            || descriptor.equals("(Ljava/lang/String;"
+                                + "Ljava/security/Provider;)"
+                                + "Ljavax/crypto/KeyGenerator;"))) {
+                    staticCall(delegate, "tartine/guest/GuestCrypto",
+                            "getKeyGenerator", descriptor);
+                    return;
+                }
                 if (owner.equals("java/lang/System")
                         && (name.equals("loadLibrary") || name.equals("load"))
                         && descriptor.equals("(Ljava/lang/String;)V")) {
@@ -465,11 +508,29 @@ final class SandboxPass extends ClassVisitor {
 
             private void checkConstant(Object value) {
                 if (value instanceof Type type) {
-                    String denial = type.getSort() == Type.METHOD
-                            ? SandboxPolicy.methodTypeDenial(
-                                    type.getDescriptor(), isGuest)
-                            : SandboxPolicy.typeDenial(
-                                    type.getDescriptor(), isGuest);
+                    if (type.getSort() == Type.METHOD) {
+                        String denial = SandboxPolicy.methodTypeDenial(
+                                type.getDescriptor(), isGuest);
+                        if (denial != null) {
+                            throw denied("constant " + type.getDescriptor()
+                                    + ": " + denial);
+                        }
+                        return;
+                    }
+                    if (type.getSort() == Type.OBJECT
+                            || type.getSort() == Type.ARRAY) {
+                        // A class literal is an inert type token: it neither
+                        // loads nor accesses the named class. Lookup,
+                        // construction and member access all pass through
+                        // GuestReflect, which keeps host classes out of
+                        // reach. Gson's UnsafeAllocator carries literals for
+                        // java.io.ObjectStreamClass/ObjectInputStream on its
+                        // legacy fallback branches even when the Unsafe
+                        // allocation path is the one that runs.
+                        return;
+                    }
+                    String denial = SandboxPolicy.typeDenial(
+                            type.getDescriptor(), isGuest);
                     if (denial != null) {
                         throw denied("constant " + type.getDescriptor() + ": "
                                 + denial);
@@ -672,6 +733,13 @@ final class SandboxPass extends ClassVisitor {
      */
     private void accessibleCall(MethodVisitor mv, String name,
             String descriptor) {
+        if (descriptor.startsWith("([")) {
+            // AccessibleObject.setAccessible(AccessibleObject[], boolean)
+            // is static: the array is the whole argument list, so there is
+            // no receiver to prepend (Gson opens enum constants this way).
+            staticCall(mv, "tartine/guest/GuestReflect", name, descriptor);
+            return;
+        }
         staticCall(mv, "tartine/guest/GuestReflect", name,
                 "(Ljava/lang/reflect/AccessibleObject;"
                 + descriptor.substring(1));

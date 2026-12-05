@@ -12,9 +12,20 @@ import tartine.tx.TranslatedLoader;
  * produced by {@code Class.getClassLoader}; a host loader is refused rather
  * than used, and a {@code null} loader maps to the calling guest class's
  * sandboxed loader. The caller-injecting forms take the calling guest class
- * and apply the sandbox allowlist before resolving the name.
+ * and apply the sandbox allowlist before resolving the name, with one
+ * documented exception: {@code sun.misc.Unsafe} (the allocation primitive
+ * serialization frameworks resolve by name) is answered by the host, while
+ * direct linkage to it stays denied.
  */
 public final class GuestSandbox {
+    /**
+     * The one host class {@code Class.forName} may resolve outside the
+     * sandbox allowlist. It is the allocation primitive serialization
+     * frameworks use for classes without a no-arg constructor; the
+     * reflection bridge still restricts which members are reachable.
+     */
+    private static final String UNSAFE_CLASS = "sun.misc.Unsafe";
+
     private GuestSandbox() {
     }
 
@@ -84,6 +95,15 @@ public final class GuestSandbox {
         if (!(caller.getClassLoader() instanceof TranslatedLoader loader)) {
             throw new ClassNotFoundException(
                     "Tartine: sandbox denied: Class.forName outside the guest loader");
+        }
+        if (name.equals(UNSAFE_CLASS)) {
+            // Gson's UnsafeAllocator resolves this one host class by name to
+            // allocate guest model classes that have no no-arg constructor
+            // (Kotlin data classes). Direct linkage to Unsafe stays denied;
+            // GuestReflect exposes only the singleton and allocateInstance,
+            // and refuses any target outside the guest/framework universe.
+            return Class.forName(name, initialize,
+                    GuestSandbox.class.getClassLoader());
         }
         // Gate first, then let Class.forName initialize through the same
         // loader (its loadClass is linkage-only and unfiltered).

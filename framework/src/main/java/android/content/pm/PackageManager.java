@@ -430,6 +430,9 @@ import tartine.fw.PermissionManager;
         info.name = info.packageName;
         info.targetSdkVersion = PackageConfig.targetSdkVersion();
         info.flags = PackageConfig.applicationFlags();
+        info.sourceDir = PackageConfig.sourceDir();
+        info.publicSourceDir = info.sourceDir;
+        info.dataDir = PackageConfig.dataDir();
         info.enabled = true;
         return info;
     }

@@ -277,7 +277,7 @@ public final class TxTranslator implements Opcodes {
         Predicate<String> isGuest = guestPredicate(name, dexLookup);
         FrameWriter cw = new FrameWriter(dexLookup, hostLoader);
         ClassVisitor out = TxAnnotations.annotate(
-                new SandboxPass(cw, isGuest), cls);
+                new SandboxPass(cw, isGuest), cls, dexLookup);
         out.visit(Opcodes.V1_8, access, name, null, parent, ifaces);
 
         // Synthesized members for undeclared referenced fields (see
@@ -378,7 +378,7 @@ public final class TxTranslator implements Opcodes {
             try {
                 FrameWriter probe = new FrameWriter(dexLookup, hostLoader);
                 ClassVisitor probeOut = TxAnnotations.annotate(
-                        new SandboxPass(probe, isGuest), cls);
+                        new SandboxPass(probe, isGuest), cls, dexLookup);
                 probeOut.visit(Opcodes.V1_8, access, name, null, parent, ifaces);
                 new TxMethodWriter(probeOut, method, staticSeeds,
                         resolver).emit();
@@ -759,7 +759,15 @@ public final class TxTranslator implements Opcodes {
                 mv.visitInsn(IRETURN);
                 break;
             default:
-                mv.visitInsn(ACONST_NULL);
+                if (method.returnType.equals("Ljava/lang/String;")) {
+                    mv.visitLdcInsn(method.owner);
+                    mv.visitLdcInsn(method.name);
+                    mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
+                            "stringValue", "(Ljava/lang/String;"
+                            + "Ljava/lang/String;)Ljava/lang/String;", false);
+                } else {
+                    mv.visitInsn(ACONST_NULL);
+                }
                 mv.visitInsn(ARETURN);
                 break;
         }

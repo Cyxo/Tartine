@@ -69,6 +69,8 @@ dependencies {
     // gfx-api, and the host never imports a renderer type (surfaces and
     // images cross the seam as GfxSurface/GfxImage).
     implementation project(':gfx-skija')
+    // Windows CNG/TPM bridge for the AndroidKeyStore backend (Apache-2.0).
+    implementation 'net.java.dev.jna:jna:5.19.1'
     // Translation spike: DEX -> JVM bytecode emitter (BSD-3-Clause).
     implementation 'org.ow2.asm:asm:9.6'
     implementation 'org.ow2.asm:asm-tree:9.6'

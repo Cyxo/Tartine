@@ -52,12 +52,29 @@ package android.util;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/DisplayMetrics;->hashCode()I");
     }
 
+    /** AOSP DisplayMetrics.setTo: copy every metric field. */
     public void setTo(DisplayMetrics arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/DisplayMetrics;->setTo(Landroid/util/DisplayMetrics;)V");
+        if (arg0 == null) {
+            throw new NullPointerException("metrics");
+        }
+        density = arg0.density;
+        densityDpi = arg0.densityDpi;
+        heightPixels = arg0.heightPixels;
+        scaledDensity = arg0.scaledDensity;
+        widthPixels = arg0.widthPixels;
+        xdpi = arg0.xdpi;
+        ydpi = arg0.ydpi;
     }
 
+    /** AOSP DisplayMetrics.setToDefaults: mdpi and an empty pixel viewport. */
     public void setToDefaults() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/DisplayMetrics;->setToDefaults()V");
+        density = 1.0f;
+        densityDpi = DENSITY_DEFAULT;
+        heightPixels = 0;
+        scaledDensity = density;
+        widthPixels = 0;
+        xdpi = DENSITY_DEFAULT;
+        ydpi = DENSITY_DEFAULT;
     }
 
     public String toString() {

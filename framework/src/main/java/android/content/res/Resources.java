@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import tartine.fw.AppResourceHost;
 import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
@@ -559,9 +560,22 @@ import tartine.fw.ThemeMode;
                 "Tartine: not implemented: Resources.removeLoaders");
     }
 
+    /**
+     * AOSP Resources.updateConfiguration copies the caller's values into the
+     * live ResourcesImpl configuration and metrics. AppCompat uses this when
+     * applying a per-app locale or night mode, so keep those overrides until
+     * the host display configuration itself changes.
+     */
     public void updateConfiguration(Configuration arg0, DisplayMetrics arg1) {
-        throw new UnsupportedOperationException(
-                "Tartine: not implemented: Resources.updateConfiguration");
+        if (arg0 != null) {
+            mConfiguration.setTo(arg0);
+        }
+        if (arg1 != null) {
+            mMetrics.setTo(arg1);
+        } else {
+            updateDisplayMetrics(mMetrics, mConfiguration.fontScale);
+        }
+        mDisplayConfigRevision = DisplayConfig.revision();
     }
 
     // ---- host value helpers ---------------------------------------------
@@ -656,6 +670,9 @@ import tartine.fw.ThemeMode;
         Configuration config =
                 new Configuration();
         config.setToDefaults();
+        // A live device configuration also carries the system locale (the
+        // deprecated single-locale field apps still read directly).
+        config.locale = Locale.getDefault();
         config.densityDpi = DisplayConfig.densityDpi();
         config.screenWidthDp = DisplayConfig.screenWidthDp();
         config.screenHeightDp = DisplayConfig.screenHeightDp();

@@ -1018,6 +1018,8 @@ public final class Main {
         PackageConfig.install(packageName, targetSdk, flags);
         PackageConfig.installVersion(manifestVersionCode(manifest),
                 manifest.attr("versionName"));
+        PackageConfig.installPaths("/data/app/" + packageName + "/base.apk",
+                "/data/data/" + packageName);
         // The guest /data/data/<pkg> mount (Vfs), published to the
         // framework so SharedPreferences persists shared_prefs/*.xml there.
         AppFiles.configure(Vfs.root().resolve("data")
@@ -1321,9 +1323,14 @@ public final class Main {
         // window presents, so the dump matches the screen exactly.
         RenderLoop.FrameSink sink = framesDirectory == null
                 ? null : FrameDump.open(framesDirectory);
-        new RenderLoop(display, target, frames,
-                HostConfig.framePeriodNanos(), HostConfig.debugFrames(),
-                System.err, sink).run();
+        looper.setDriverPumped(true);
+        try {
+            new RenderLoop(display, target, frames,
+                    HostConfig.framePeriodNanos(), HostConfig.debugFrames(),
+                    System.err, sink).run();
+        } finally {
+            looper.setDriverPumped(false);
+        }
     }
 
     /** Runs queued guest actions (input, close) between frames. */

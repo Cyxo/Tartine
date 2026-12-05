@@ -2,6 +2,8 @@ package tartine;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.ViewRootImpl;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -20,11 +22,13 @@ import tartine.fw.ActivityTaskManager;
  * previous decor and attaches the new one on the same root, so the GL surface,
  * the input routing and the render loop are untouched.
  *
- * <p>Everything runs on the guest main-looper thread (the render loop drains
- * the queue there, and guest code calls {@code startActivity}/{@code finish}
- * from that same thread), so the stack needs no locking. Only the top activity
- * is resumed; the activities below it are stopped, and finishing the top
- * resumes the next one. An empty stack asks the host to close the window.
+ * <p>Lifecycle work runs on the guest main-looper thread, as in
+ * ActivityThread. Guest code may call {@code startActivity}/{@code finish}
+ * from any thread (the API layer finishes activities from its worker pool),
+ * so those entry points marshal onto the main looper before touching the
+ * stack. Only the top activity is resumed; the activities below it are
+ * stopped, and finishing the top resumes the next one. An empty stack asks
+ * the host to close the window.
  */
 final class GuestActivities implements ActivityTaskManager.Host {
     private static final Logger log =
@@ -72,6 +76,11 @@ final class GuestActivities implements ActivityTaskManager.Host {
     @Override
     public void startActivity(Intent intent,
             ActivityTaskManager.ResolvedActivity resolved) {
+        onMain(() -> startActivityOnMain(intent, resolved));
+    }
+
+    private void startActivityOnMain(Intent intent,
+            ActivityTaskManager.ResolvedActivity resolved) {
         Activity activity = instantiate(resolved.className());
         if (activity == null) {
             return;
@@ -109,6 +118,10 @@ final class GuestActivities implements ActivityTaskManager.Host {
      */
     @Override
     public void finishActivity(Activity activity) {
+        onMain(() -> finishActivityOnMain(activity));
+    }
+
+    private void finishActivityOnMain(Activity activity) {
         if (!stack.contains(activity)) {
             log.info("activities: finish ignored (not running): "
                     + activity.getClass().getName());
@@ -140,6 +153,24 @@ final class GuestActivities implements ActivityTaskManager.Host {
             destroy(activity);
         }
         root.die(false);
+    }
+
+    /**
+     * Runs lifecycle work on the guest main looper. Guest code calls these
+     * entry points from arbitrary threads (Retrofit callbacks finish the
+     * loading activity), while ActivityThread always performs lifecycle
+     * transitions on the main thread; posting here matches that. Without a
+     * prepared main looper (framework-only tests) the action runs inline.
+     */
+    // Looper identity, not value equality, decides whether posting is needed.
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private static void onMain(Runnable action) {
+        Looper main = Looper.getMainLooper();
+        if (main == null || Looper.myLooper() == main) {
+            action.run();
+            return;
+        }
+        new Handler(main).post(action);
     }
 
     private void resumeTop() {

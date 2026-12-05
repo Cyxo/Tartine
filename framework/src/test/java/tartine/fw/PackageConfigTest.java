@@ -32,6 +32,9 @@ class PackageConfigTest {
         assertEquals("android", info.name);
         assertEquals(1, info.targetSdkVersion);
         assertEquals(0, info.flags);
+        assertEquals("", info.sourceDir);
+        assertEquals("", info.publicSourceDir);
+        assertEquals("", info.dataDir);
         assertSame(info, context.getApplicationInfo());
     }
 
@@ -40,6 +43,8 @@ class PackageConfigTest {
         PackageConfig.install("com.example.app", 33,
                 ApplicationInfo.FLAG_SUPPORTS_RTL
                         | ApplicationInfo.FLAG_DEBUGGABLE);
+        PackageConfig.installPaths("/data/app/com.example.app/base.apk",
+                "/data/data/com.example.app");
         Context context = new Context();
 
         ApplicationInfo info = context.getApplicationInfo();
@@ -49,6 +54,9 @@ class PackageConfigTest {
         assertEquals(33, info.targetSdkVersion);
         assertEquals(ApplicationInfo.FLAG_SUPPORTS_RTL
                 | ApplicationInfo.FLAG_DEBUGGABLE, info.flags);
+        assertEquals("/data/app/com.example.app/base.apk", info.sourceDir);
+        assertEquals(info.sourceDir, info.publicSourceDir);
+        assertEquals("/data/data/com.example.app", info.dataDir);
         // The context snapshots the manifest at first use, like AOSP's
         // ContextImpl (later installs do not mutate a live app object).
         PackageConfig.install("com.example.other", 36, 0);

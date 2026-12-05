@@ -50,6 +50,22 @@ class IntentTest {
     }
 
     @Test
+    void resolveTypeIfNeededAvoidsResolverForExplicitOrUntypedIntents() {
+        ContentResolver resolver = new ContentResolver(new Context());
+        Intent explicit = new Intent()
+                .setComponent(new ComponentName("com.example.app", "Receiver"))
+                .setType("text/plain");
+        assertEquals("text/plain", explicit.resolveTypeIfNeeded(resolver));
+
+        Intent implicit = new Intent(Intent.ACTION_SEND);
+        assertNull(implicit.resolveTypeIfNeeded(resolver));
+        assertNull(implicit.resolveType(resolver));
+        implicit.setType("image/png");
+        assertEquals("image/png", implicit.resolveTypeIfNeeded(resolver));
+        assertEquals("image/png", implicit.resolveType(new Context()));
+    }
+
+    @Test
     void putExtraStoresExtrasReadableThroughGetExtras() {
         Intent intent = new Intent();
         assertNull(intent.getExtras(), "a fresh intent carries no extras");

@@ -14,9 +14,9 @@ public final class TranslatorVersion {
     /** Compatibility breaks. Only the maintainer moves this. */
     public static final int MAJOR = 0;
     /** New translator behavior or a significant emission change. */
-    public static final int MINOR = 4;
+    public static final int MINOR = 5;
     /** Fixes that do not change the translator's contract. */
-    public static final int PATCH = 0;
+    public static final int PATCH = 2;
 
     /** The semver string, {@code MAJOR.MINOR.PATCH}. */
     public static final String VERSION = MAJOR + "." + MINOR + "." + PATCH;

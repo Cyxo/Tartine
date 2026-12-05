@@ -18,6 +18,8 @@ public final class PackageConfig {
     private static volatile Bundle metaData;
     private static volatile long versionCode;
     private static volatile String versionName = "";
+    private static volatile String sourceDir = "";
+    private static volatile String dataDir = "";
 
     private PackageConfig() {
     }
@@ -44,6 +46,16 @@ public final class PackageConfig {
         versionName = appVersionName == null ? "" : appVersionName;
     }
 
+    /**
+     * Installs the guest APK path ({@code /data/app/<pkg>/base.apk}) and app
+     * data directory ({@code /data/data/<pkg>}) reported by
+     * {@code ApplicationInfo}.
+     */
+    public static void installPaths(String appSourceDir, String appDataDir) {
+        sourceDir = appSourceDir == null ? "" : appSourceDir;
+        dataDir = appDataDir == null ? "" : appDataDir;
+    }
+
     /** Test seam: return to the unattached-context defaults. */
     public static void reset() {
         packageName = "";
@@ -52,6 +64,8 @@ public final class PackageConfig {
         metaData = null;
         versionCode = 0;
         versionName = "";
+        sourceDir = "";
+        dataDir = "";
     }
 
     public static String packageName() {
@@ -79,5 +93,15 @@ public final class PackageConfig {
     /** Manifest {@code android:versionName} (empty when undeclared). */
     public static String versionName() {
         return versionName;
+    }
+
+    /** Guest path of the installed APK (empty when unattached). */
+    public static String sourceDir() {
+        return sourceDir;
+    }
+
+    /** Guest {@code /data/data/<pkg>} directory (empty when unattached). */
+    public static String dataDir() {
+        return dataDir;
     }
 }

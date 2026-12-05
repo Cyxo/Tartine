@@ -36,6 +36,19 @@ public final class GuestNative {
         }
     }
 
+    /**
+     * Native string constants with no pointer or library state involved.
+     * Other native strings stay null, matching the temporary zero-value
+     * bridge rather than inventing a native implementation.
+     */
+    public static String stringValue(String owner, String name) {
+        if (owner.equals("Lio/realm/internal/Util;")
+                && name.equals("nativeGetTablePrefix")) {
+            return "class_";
+        }
+        return null;
+    }
+
     /** The libraries a guest asked to load (a diagnostic seam). */
     public static Set<String> requested() {
         return Set.copyOf(REQUESTED);

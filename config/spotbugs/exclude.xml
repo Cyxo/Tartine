@@ -96,6 +96,13 @@
         <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD"/>
     </Match>
 
+    <!-- JNA reads BCRYPT_OAEP_PADDING_INFO fields reflectively by name when
+         marshalling the native structure; Java code only initializes them. -->
+    <Match>
+        <Class name="tartine.guest.WindowsTpm$OaepPaddingInfo"/>
+        <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD"/>
+    </Match>
+
     <!-- Purity pins: the ignored return value is the point of the assertion
          (these accessors have no side effect on an invalid index). -->
     <Match>

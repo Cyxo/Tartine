@@ -1158,16 +1158,32 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->resolveActivityInfo(Landroid/content/pm/PackageManager;I)Landroid/content/pm/ActivityInfo;");
     }
 
+    /**
+     * AOSP Intent.resolveType: the explicit MIME type wins; a content URI
+     * otherwise asks its provider for the type.
+     */
     public String resolveType(ContentResolver arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->resolveType(Landroid/content/ContentResolver;)Ljava/lang/String;");
+        if (mType != null) {
+            return mType;
+        }
+        if (mData != null && ContentResolver.SCHEME_CONTENT.equals(
+                mData.getScheme())) {
+            return arg0.getType(mData);
+        }
+        return null;
     }
 
+    /** AOSP Intent.resolveType(Context): use the context's resolver. */
     public String resolveType(Context arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->resolveType(Landroid/content/Context;)Ljava/lang/String;");
+        return resolveType(arg0.getContentResolver());
     }
 
+    /**
+     * AOSP Intent.resolveTypeIfNeeded: explicit intents never consult the
+     * resolver, which keeps ordinary broadcast matching provider-free.
+     */
     public String resolveTypeIfNeeded(ContentResolver arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->resolveTypeIfNeeded(Landroid/content/ContentResolver;)Ljava/lang/String;");
+        return mComponent != null ? mType : resolveType(arg0);
     }
 
     /** AOSP Intent.setAction: intern the non-null action to save memory. */

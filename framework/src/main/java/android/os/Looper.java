@@ -40,6 +40,14 @@ public class Looper {
     /** Set while {@link #loop()} is draining this looper's queue. */
     private volatile boolean mPumping;
 
+    /**
+     * Set while the desktop driver (the render loop) drains this queue
+     * between frames. The main looper never runs {@link #loop()}, so this
+     * is the stand-in that lets a {@code Handler} on another thread queue
+     * work instead of running it inline on the caller.
+     */
+    private volatile boolean mDriverPumped;
+
     /** AOSP line 432: pin the thread and build its queue. */
     private Looper() {
         mThread = Thread.currentThread();
@@ -143,7 +151,18 @@ public class Looper {
      * looper will dispatch) and the desktop's inline fallback.
      */
     public boolean isPumping() {
-        return mPumping;
+        return mPumping || mDriverPumped;
+    }
+
+    /**
+     * Marks the queue as driven by the desktop render loop. The main looper
+     * is drained between frames rather than inside {@link #loop()}, so
+     * handlers on other threads need this signal to queue instead of running
+     * inline on the caller (which would put lifecycle callbacks on an API
+     * worker).
+     */
+    public void setDriverPumped(boolean pumped) {
+        mDriverPumped = pumped;
     }
 
     /**

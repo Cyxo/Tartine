@@ -13,24 +13,28 @@ import android.os.Parcelable;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/accounts/Account;-><init>(Landroid/os/Parcel;)V");
     }
 
+    /** AOSP Account value object: a name and authenticator type. */
     public Account(String arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/accounts/Account;-><init>(Ljava/lang/String;Ljava/lang/String;)V");
+        name = java.util.Objects.requireNonNull(arg0, "name");
+        type = java.util.Objects.requireNonNull(arg1, "type");
     }
 
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/accounts/Account;->describeContents()I");
+        return 0;
     }
 
+    /** AOSP Account equality is by name and type, not object identity. */
     public boolean equals(Object arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/accounts/Account;->equals(Ljava/lang/Object;)Z");
+        return arg0 instanceof Account other
+                && name.equals(other.name) && type.equals(other.type);
     }
 
     public int hashCode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/accounts/Account;->hashCode()I");
+        return java.util.Objects.hash(name, type);
     }
 
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/accounts/Account;->toString()Ljava/lang/String;");
+        return "Account {name=" + name + ", type=" + type + "}";
     }
 
     public void writeToParcel(Parcel arg0, int arg1) {

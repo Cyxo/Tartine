@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Set;
 import tartine.tx.TranslatedLoader;
 
 /**
@@ -60,6 +61,81 @@ public final class GuestReflect {
         return isGuest(type) || isFramework(type);
     }
 
+    /**
+     * Host allocation primitive serialization frameworks resolve by name
+     * ({@code sun.misc.Unsafe}). Only the singleton field and
+     * {@code allocateInstance(Class)} are guest-visible; every other member
+     * keeps its host denial, and the allocation target must be a guest or
+     * framework class so the primitive cannot manufacture host internals.
+     */
+    private static final String UNSAFE_CLASS = "sun.misc.Unsafe";
+    private static final String UNSAFE_SINGLETON = "theUnsafe";
+    private static final String UNSAFE_ALLOCATE = "allocateInstance";
+
+    private static boolean isUnsafe(Class<?> type) {
+        return type != null && type.getName().equals(UNSAFE_CLASS);
+    }
+
+    private static boolean isUnsafeSingleton(Field field) {
+        return field.getName().equals(UNSAFE_SINGLETON)
+                && isUnsafe(field.getDeclaringClass());
+    }
+
+    private static boolean isUnsafeAllocate(Method method) {
+        if (!method.getName().equals(UNSAFE_ALLOCATE)
+                || !isUnsafe(method.getDeclaringClass())) {
+            return false;
+        }
+        Class<?>[] parameters = method.getParameterTypes();
+        return parameters.length == 1 && parameters[0] == Class.class;
+    }
+
+    private static boolean isUnsafeMember(Member member) {
+        if (member instanceof Field field) {
+            return isUnsafeSingleton(field);
+        }
+        return member instanceof Method method && isUnsafeAllocate(method);
+    }
+
+    /**
+     * JDK metadata the Android API also answers: {@code Class.isRecord} and
+     * {@code Class.getRecordComponents} (Gson's ReflectionHelper probes them
+     * to detect record support). Only these two members are exposed on
+     * {@code java.lang.Class}; every other member keeps its host denial, so
+     * {@code Class.forName}/{@code getClassLoader} cannot become a back door.
+     */
+    private static final Set<String> CLASS_METADATA_METHODS =
+            Set.of("isRecord", "getRecordComponents");
+
+    /** RecordComponent accessors a record model reader needs. */
+    private static final Set<String> RECORD_COMPONENT_METHODS = Set.of(
+            "getName", "getType", "getGenericType", "getAccessor",
+            "getAnnotations", "getDeclaredAnnotations", "getAnnotation",
+            "isAnnotationPresent");
+
+    private static boolean isMetadataClass(Class<?> type) {
+        return type == Class.class
+                || (type != null && type.getName().equals(
+                        "java.lang.reflect.RecordComponent"));
+    }
+
+    private static boolean isJdkMetadataMember(Member member) {
+        Class<?> declaring = member.getDeclaringClass();
+        if (declaring == Class.class) {
+            return CLASS_METADATA_METHODS.contains(member.getName());
+        }
+        return declaring != null && declaring.getName().equals(
+                "java.lang.reflect.RecordComponent")
+                && RECORD_COMPONENT_METHODS.contains(member.getName());
+    }
+
+    /** Visibility of one member: guest/framework API, JDK metadata, Unsafe. */
+    private static boolean isMemberVisible(Member member) {
+        return isVisible(member.getDeclaringClass())
+                || isJdkMetadataMember(member)
+                || isUnsafeMember(member);
+    }
+
     private static void requireGuestClass(Class<?> type, String operation) {
         if (!isGuest(type)) {
             throw new SandboxDenied(operation + " on host class "
@@ -70,21 +146,44 @@ public final class GuestReflect {
 
     /** Lookup receiver for the reflective class queries. */
     private static void requireLookupClass(Class<?> type, String operation) {
-        if (!isVisible(type)) {
+        if (!isVisible(type) && !isMetadataClass(type) && !isUnsafe(type)) {
             throw new SandboxDenied(operation + " on host class "
                     + (type == null ? "null" : type.getName())
                     + " is not available");
         }
     }
 
-    /** Member check for invocation: guest members plus the framework API. */
+    /** Member check for invocation: guest, framework, JDK metadata, Unsafe. */
     private static void requireInvocableMember(Member member, String operation) {
-        Class<?> declaring = member.getDeclaringClass();
-        if (!isVisible(declaring)) {
+        if (!isMemberVisible(member)) {
+            Class<?> declaring = member.getDeclaringClass();
             throw new SandboxDenied(operation + " on host member "
                     + declaring.getName() + "." + member.getName()
                     + " is not available");
         }
+    }
+
+    /**
+     * Unsafe.allocateInstance may only manufacture guest/framework objects;
+     * host internals stay out of reach even though the primitive itself is
+     * the only host member exposed.
+     */
+    private static void requireUnsafeAllocationTarget(Object[] args) {
+        if (args == null || args.length != 1
+                || !(args[0] instanceof Class<?> target) || !isVisible(target)) {
+            throw new SandboxDenied("Method.invoke on " + UNSAFE_CLASS
+                    + ".allocateInstance is limited to guest classes");
+        }
+    }
+
+    /** Field writes on the exposed Unsafe singleton stay denied. */
+    private static void requireWritableMember(Field field, String operation) {
+        if (isUnsafeMember(field)) {
+            throw new SandboxDenied(operation + " on host member "
+                    + UNSAFE_CLASS + "." + field.getName()
+                    + " is not available");
+        }
+        requireInvocableMember(field, operation);
     }
 
     private static void requireGuestAccessible(AccessibleObject object,
@@ -101,36 +200,78 @@ public final class GuestReflect {
     // Class lookups
     // ------------------------------------------------------------------
 
+    /** Declared-method lookup restricted to guest-visible members. */
     public static Method getDeclaredMethod(Class<?> type, String name,
             Class<?>... parameterTypes) throws NoSuchMethodException {
         requireLookupClass(type, "Class.getDeclaredMethod");
-        return type.getDeclaredMethod(name, parameterTypes);
+        Method method = type.getDeclaredMethod(name, parameterTypes);
+        if (!isMemberVisible(method)) {
+            throw new NoSuchMethodException("host method "
+                    + method.getDeclaringClass().getName() + "." + name
+                    + " is not visible to guest reflection");
+        }
+        return method;
     }
 
+    /** Declared methods with host-only members filtered out. */
     public static Method[] getDeclaredMethods(Class<?> type) {
         requireLookupClass(type, "Class.getDeclaredMethods");
-        return type.getDeclaredMethods();
+        return Arrays.stream(type.getDeclaredMethods())
+                .filter(GuestReflect::isMemberVisible)
+                .toArray(Method[]::new);
     }
 
+    /** Declared-field lookup, including the narrow Unsafe singleton. */
     public static Field getDeclaredField(Class<?> type, String name)
             throws NoSuchFieldException {
         requireLookupClass(type, "Class.getDeclaredField");
+        if (isUnsafe(type) && !name.equals(UNSAFE_SINGLETON)) {
+            throw new NoSuchFieldException(UNSAFE_CLASS + "." + name
+                    + " is not visible to guest reflection");
+        }
         return type.getDeclaredField(name);
     }
 
+    /** Declared fields visible to the guest. */
     public static Field[] getDeclaredFields(Class<?> type) {
         requireLookupClass(type, "Class.getDeclaredFields");
-        return type.getDeclaredFields();
+        Field[] fields = type.getDeclaredFields();
+        if (isUnsafe(type)) {
+            return Arrays.stream(fields)
+                    .filter(GuestReflect::isUnsafeSingleton)
+                    .toArray(Field[]::new);
+        }
+        return fields;
     }
 
+    /**
+     * Constructor lookup. Host classes are outside the guest universe, so
+     * the lookup answers "no such constructor" instead of a denial: Gson
+     * probes {@code java.util.ArrayList} and friends this way before
+     * falling back to its own built-in collection constructors.
+     */
     public static Constructor<?> getDeclaredConstructor(Class<?> type,
             Class<?>... parameterTypes) throws NoSuchMethodException {
-        requireLookupClass(type, "Class.getDeclaredConstructor");
+        if (isUnsafe(type)) {
+            throw new NoSuchMethodException(UNSAFE_CLASS
+                    + " has no guest-visible constructor");
+        }
+        if (!isVisible(type) && !isMetadataClass(type)) {
+            throw new NoSuchMethodException("host class "
+                    + (type == null ? "null" : type.getName())
+                    + " has no visible constructor");
+        }
         return type.getDeclaredConstructor(parameterTypes);
     }
 
+    /** Constructor list; a host class exposes none to guest reflection. */
     public static Constructor<?>[] getDeclaredConstructors(Class<?> type) {
-        requireLookupClass(type, "Class.getDeclaredConstructors");
+        if (isUnsafe(type)) {
+            return new Constructor<?>[0];
+        }
+        if (!isVisible(type) && !isMetadataClass(type)) {
+            return new Constructor<?>[0];
+        }
         return type.getDeclaredConstructors();
     }
 
@@ -147,7 +288,7 @@ public final class GuestReflect {
         // Host members are outside the guest universe, so the
         // inheritance-aware lookup behaves like Java's "not found" rather
         // than leaking a host Method that invoke would refuse anyway.
-        if (!isVisible(method.getDeclaringClass())) {
+        if (!isMemberVisible(method)) {
             throw new NoSuchMethodException("host method "
                     + method.getDeclaringClass().getName() + "." + name
                     + " is not visible to guest reflection");
@@ -159,7 +300,7 @@ public final class GuestReflect {
     public static Method[] getMethods(Class<?> type) {
         requireLookupClass(type, "Class.getMethods");
         return Arrays.stream(type.getMethods())
-                .filter(method -> isVisible(method.getDeclaringClass()))
+                .filter(GuestReflect::isMemberVisible)
                 .toArray(Method[]::new);
     }
 
@@ -168,7 +309,8 @@ public final class GuestReflect {
             throws NoSuchFieldException {
         requireLookupClass(type, "Class.getField");
         Field field = type.getField(name);
-        if (!isVisible(field.getDeclaringClass())) {
+        if (!isVisible(field.getDeclaringClass())
+                && !isUnsafeMember(field)) {
             throw new NoSuchFieldException("host field "
                     + field.getDeclaringClass().getName() + "." + name
                     + " is not visible to guest reflection");
@@ -180,18 +322,28 @@ public final class GuestReflect {
     public static Field[] getFields(Class<?> type) {
         requireLookupClass(type, "Class.getFields");
         return Arrays.stream(type.getFields())
-                .filter(field -> isVisible(field.getDeclaringClass()))
+                .filter(field -> isVisible(field.getDeclaringClass())
+                        || isUnsafeMember(field))
                 .toArray(Field[]::new);
     }
 
+    /** Public-constructor lookup restricted to guest-visible classes. */
     public static Constructor<?> getConstructor(Class<?> type,
             Class<?>... parameterTypes) throws NoSuchMethodException {
         requireLookupClass(type, "Class.getConstructor");
+        if (isUnsafe(type)) {
+            throw new NoSuchMethodException(UNSAFE_CLASS
+                    + " has no guest-visible constructor");
+        }
         return type.getConstructor(parameterTypes);
     }
 
+    /** Public constructors visible to the guest. */
     public static Constructor<?>[] getConstructors(Class<?> type) {
         requireLookupClass(type, "Class.getConstructors");
+        if (isUnsafe(type)) {
+            return new Constructor<?>[0];
+        }
         return type.getConstructors();
     }
 
@@ -269,6 +421,9 @@ public final class GuestReflect {
         if (method == null) {
             throw new NullPointerException("method");
         }
+        if (isUnsafeAllocate(method)) {
+            requireUnsafeAllocationTarget(args);
+        }
         requireInvocableMember(method, "Method.invoke");
         return method.invoke(receiver, args);
     }
@@ -329,61 +484,79 @@ public final class GuestReflect {
 
     public static void set(Field field, Object receiver, Object value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.set");
+        requireWritableMember(field, "Field.set");
         field.set(receiver, value);
     }
 
     public static void setBoolean(Field field, Object receiver, boolean value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setBoolean");
+        requireWritableMember(field, "Field.setBoolean");
         field.setBoolean(receiver, value);
     }
 
     public static void setByte(Field field, Object receiver, byte value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setByte");
+        requireWritableMember(field, "Field.setByte");
         field.setByte(receiver, value);
     }
 
     public static void setChar(Field field, Object receiver, char value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setChar");
+        requireWritableMember(field, "Field.setChar");
         field.setChar(receiver, value);
     }
 
     public static void setShort(Field field, Object receiver, short value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setShort");
+        requireWritableMember(field, "Field.setShort");
         field.setShort(receiver, value);
     }
 
     public static void setInt(Field field, Object receiver, int value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setInt");
+        requireWritableMember(field, "Field.setInt");
         field.setInt(receiver, value);
     }
 
     public static void setLong(Field field, Object receiver, long value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setLong");
+        requireWritableMember(field, "Field.setLong");
         field.setLong(receiver, value);
     }
 
     public static void setFloat(Field field, Object receiver, float value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setFloat");
+        requireWritableMember(field, "Field.setFloat");
         field.setFloat(receiver, value);
     }
 
     public static void setDouble(Field field, Object receiver, double value)
             throws IllegalAccessException {
-        requireInvocableMember(field, "Field.setDouble");
+        requireWritableMember(field, "Field.setDouble");
         field.setDouble(receiver, value);
     }
 
     public static void setAccessible(AccessibleObject object, boolean flag) {
         requireGuestAccessible(object, "setAccessible");
         object.setAccessible(flag);
+    }
+
+    /**
+     * AOSP {@code AccessibleObject.setAccessible(AccessibleObject[],
+     * boolean)}: the static bulk form Gson uses to open a whole field array.
+     * Each member goes through the single-member bridge, so a host member
+     * still fails with the same named denial.
+     */
+    public static void setAccessible(AccessibleObject[] array, boolean flag) {
+        if (array == null) {
+            throw new NullPointerException("array == null");
+        }
+        for (AccessibleObject object : array) {
+            if (object == null) {
+                throw new NullPointerException("array element == null");
+            }
+            setAccessible(object, flag);
+        }
     }
 
     public static boolean trySetAccessible(AccessibleObject object) {
