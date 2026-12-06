@@ -13,3 +13,4 @@ apks/*
 # Dev-time CLI oracles fetched by mise run fetch-tools
 tools/
 hs_err_pid*.log
+.opencode/
