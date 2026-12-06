@@ -164,6 +164,12 @@ class GuestFacadesTest {
         assertTrue(GuestReflect.getDeclaredConstructors(ArrayList.class).length
                 > 0);
 
+        // Simple XML also uses the legacy Class.newInstance shortcut.
+        assertInstanceOf(ArrayList.class,
+                GuestReflect.newInstance(ArrayList.class));
+        assertThrows(InstantiationException.class,
+                () -> GuestReflect.newInstance(FileInputStream.class));
+
         // Reflection may not exceed what guest bytecode could construct.
         assertThrows(NoSuchMethodException.class,
                 () -> GuestReflect.getDeclaredConstructor(

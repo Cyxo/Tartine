@@ -431,11 +431,31 @@ public final class GuestReflect {
         return new GuestClassLoader(loader);
     }
 
+    /**
+     * {@code Class.newInstance}: guest classes instantiate directly; a host
+     * class instantiates through its no-arg constructor when the sandbox
+     * would allow the equivalent {@code new} instruction.
+     */
     @SuppressWarnings("deprecation") // Class.newInstance is the DEX surface
     public static Object newInstance(Class<?> type)
-            throws InstantiationException, IllegalAccessException {
-        requireGuestClass(type, "Class.newInstance");
-        return type.newInstance();
+            throws InstantiationException, IllegalAccessException,
+            InvocationTargetException {
+        if (type == null) {
+            throw new NullPointerException("type");
+        }
+        if (isGuest(type)) {
+            return type.newInstance();
+        }
+        final Constructor<?> constructor;
+        try {
+            constructor = getDeclaredConstructor(type);
+        } catch (NoSuchMethodException e) {
+            InstantiationException failure = new InstantiationException(
+                    type.getName() + ": " + e.getMessage());
+            failure.initCause(e);
+            throw failure;
+        }
+        return newInstance(constructor);
     }
 
     /** Reflection entry for {@code Constructor.newInstance}. */
