@@ -766,8 +766,11 @@ import org.xmlpull.v1.XmlPullParser;
                 ? null : mExtras.getParcelableArrayList(arg0, arg1);
     }
 
-    /** AOSP Intent.getParcelableExtra: typed extra or null. */
-    public <T> T getParcelableExtra(String arg0) {
+    /**
+     * AOSP Intent.getParcelableExtra: typed extra or null. Parcelable-bounded
+     * so the erased return type matches the platform method.
+     */
+    public <T extends Parcelable> T getParcelableExtra(String arg0) {
         return mExtras == null ? null : mExtras.getParcelable(arg0);
     }
 
@@ -790,11 +793,14 @@ import org.xmlpull.v1.XmlPullParser;
         return mExtras == null ? null : mExtras.getSerializable(arg0);
     }
 
-    /** AOSP Intent.getSerializableExtra(key, clazz). */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public <T> T getSerializableExtra(String arg0, Class<T> arg1) {
-        return mExtras == null
-                ? null : (T) mExtras.getSerializable(arg0, (Class) arg1);
+    /**
+     * AOSP Intent.getSerializableExtra(key, clazz). The type variable is
+     * Serializable-bounded like the platform's, so the erased return type
+     * stays {@code java.io.Serializable} for translated callers.
+     */
+    public <T extends Serializable> T getSerializableExtra(String arg0,
+            Class<T> arg1) {
+        return mExtras == null ? null : mExtras.getSerializable(arg0, arg1);
     }
 
     /** AOSP Intent.getShortArrayExtra: typed extra or null. */

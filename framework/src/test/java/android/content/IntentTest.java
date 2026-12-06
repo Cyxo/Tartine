@@ -138,6 +138,20 @@ class IntentTest {
     }
 
     @Test
+    void typedExtraGettersKeepTheirPlatformErasure() throws Exception {
+        // Translated callers link against the erased return type, so an
+        // unbounded type variable here is a NoSuchMethodError at runtime.
+        assertEquals(java.io.Serializable.class, Intent.class.getMethod(
+                "getSerializableExtra", String.class, Class.class)
+                .getReturnType());
+        assertEquals(android.os.Parcelable.class, Intent.class.getMethod(
+                "getParcelableExtra", String.class).getReturnType());
+        assertEquals(Object.class, Intent.class.getMethod(
+                "getParcelableExtra", String.class, Class.class)
+                .getReturnType());
+    }
+
+    @Test
     void contextWrapperDelegatesStartActivityToItsBase() {
         RecordingContext base = new RecordingContext();
         ContextWrapper wrapper = new ContextWrapper(base);
