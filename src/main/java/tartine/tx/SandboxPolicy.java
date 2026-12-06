@@ -77,8 +77,24 @@ import tartine.dex.DexClass;
  *       denied.</li>
  * </ul>
  */
-final class SandboxPolicy {
+public final class SandboxPolicy {
     private SandboxPolicy() {
+    }
+
+    /**
+     * Guest-reflection facade for {@link #memberDenial}: the same host member
+     * table the translator enforces on bytecode, so a reflective call can do
+     * exactly what the equivalent guest instruction could do - no more.
+     *
+     * @param owner internal (slash-separated) declaring class name
+     * @param name member name, {@code <init>} for constructors
+     * @param descriptor JVM member descriptor
+     * @param method true for methods/constructors, false for fields
+     * @return the denial reason, or {@code null} when the member is allowed
+     */
+    public static String hostMemberDenial(String owner, String name,
+            String descriptor, boolean method) {
+        return memberDenial(owner, name, descriptor, method);
     }
 
     /** Java I/O types that remain available; everything else is denied. */

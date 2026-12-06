@@ -13,9 +13,13 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import java.io.FileInputStream;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import javax.crypto.Cipher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -143,6 +147,41 @@ class GuestFacadesTest {
                 () -> GuestReflect.get(hostField, null));
         assertThrows(SandboxDenied.class,
                 () -> GuestReflect.setAccessible(hostField, true));
+    }
+
+    @Test
+    void hostConstructorsFollowTheSandboxMemberTable() throws Exception {
+        // Simple XML instantiates collection types this way, including the
+        // setAccessible(true) it applies to public constructors.
+        Constructor<?> listCtor =
+                GuestReflect.getDeclaredConstructor(ArrayList.class);
+        GuestReflect.setAccessible(listCtor, true);
+        assertInstanceOf(ArrayList.class, GuestReflect.newInstance(listCtor));
+
+        Constructor<?> mapCtor = GuestReflect.getDeclaredConstructor(
+                HashMap.class, int.class);
+        assertInstanceOf(HashMap.class, GuestReflect.newInstance(mapCtor, 4));
+        assertTrue(GuestReflect.getDeclaredConstructors(ArrayList.class).length
+                > 0);
+
+        // Reflection may not exceed what guest bytecode could construct.
+        assertThrows(NoSuchMethodException.class,
+                () -> GuestReflect.getDeclaredConstructor(
+                        ProcessBuilder.class, String[].class));
+        assertThrows(NoSuchMethodException.class,
+                () -> GuestReflect.getDeclaredConstructor(
+                        FileInputStream.class, String.class));
+        assertThrows(NoSuchMethodException.class,
+                () -> GuestReflect.getDeclaredConstructor(Runtime.class));
+        assertEquals(0, GuestReflect.getDeclaredConstructors(
+                ProcessBuilder.class).length);
+        assertEquals(0, GuestReflect.getDeclaredConstructors(
+                FileInputStream.class).length);
+
+        // setAccessible still cannot open a private host constructor.
+        Constructor<?> privateCtor = Runtime.class.getDeclaredConstructor();
+        assertThrows(SandboxDenied.class,
+                () -> GuestReflect.setAccessible(privateCtor, true));
     }
 
     @Test

@@ -6,8 +6,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Set;
+import org.objectweb.asm.Type;
+import tartine.tx.SandboxPolicy;
 import tartine.tx.TranslatedLoader;
 
 /**
@@ -155,12 +158,37 @@ public final class GuestReflect {
 
     /** Member check for invocation: guest, framework, JDK metadata, Unsafe. */
     private static void requireInvocableMember(Member member, String operation) {
-        if (!isMemberVisible(member)) {
-            Class<?> declaring = member.getDeclaringClass();
-            throw new SandboxDenied(operation + " on host member "
-                    + declaring.getName() + "." + member.getName()
-                    + " is not available");
+        if (isMemberVisible(member)) {
+            return;
         }
+        // Serialization libraries (Simple XML, Gson) instantiate JDK value
+        // types reflectively. A constructor is allowed exactly when the
+        // equivalent NEW + invokespecial would be: the sandbox's own member
+        // table decides, so file-backed streams and process builders stay
+        // unreachable.
+        if (member instanceof Constructor<?> constructor
+                && hostConstructorDenial(constructor) == null) {
+            return;
+        }
+        Class<?> declaring = member.getDeclaringClass();
+        throw new SandboxDenied(operation + " on host member "
+                + declaring.getName() + "." + member.getName()
+                + " is not available");
+    }
+
+    /**
+     * Denial for one host constructor, or {@code null} when guest code may
+     * instantiate it. Guest, framework and metadata classes are always fine;
+     * every other class defers to {@link SandboxPolicy}.
+     */
+    private static String hostConstructorDenial(Constructor<?> constructor) {
+        Class<?> declaring = constructor.getDeclaringClass();
+        if (isVisible(declaring) || isMetadataClass(declaring)) {
+            return null;
+        }
+        return SandboxPolicy.hostMemberDenial(
+                declaring.getName().replace('.', '/'), "<init>",
+                Type.getConstructorDescriptor(constructor), true);
     }
 
     /**
@@ -245,10 +273,10 @@ public final class GuestReflect {
     }
 
     /**
-     * Constructor lookup. Host classes are outside the guest universe, so
-     * the lookup answers "no such constructor" instead of a denial: Gson
-     * probes {@code java.util.ArrayList} and friends this way before
-     * falling back to its own built-in collection constructors.
+     * Constructor lookup. Guest and framework classes expose their own
+     * constructors; a host class exposes the constructors its own bytecode
+     * could invoke, and reports "no such constructor" for the rest so
+     * libraries keep their documented fallback paths.
      */
     public static Constructor<?> getDeclaredConstructor(Class<?> type,
             Class<?>... parameterTypes) throws NoSuchMethodException {
@@ -256,23 +284,33 @@ public final class GuestReflect {
             throw new NoSuchMethodException(UNSAFE_CLASS
                     + " has no guest-visible constructor");
         }
-        if (!isVisible(type) && !isMetadataClass(type)) {
-            throw new NoSuchMethodException("host class "
-                    + (type == null ? "null" : type.getName())
-                    + " has no visible constructor");
+        if (type == null) {
+            throw new NoSuchMethodException("null has no visible constructor");
         }
-        return type.getDeclaredConstructor(parameterTypes);
+        if (isVisible(type) || isMetadataClass(type)) {
+            return type.getDeclaredConstructor(parameterTypes);
+        }
+        Constructor<?> constructor =
+                type.getDeclaredConstructor(parameterTypes);
+        String denial = hostConstructorDenial(constructor);
+        if (denial != null) {
+            throw new NoSuchMethodException("host constructor "
+                    + type.getName() + ": " + denial);
+        }
+        return constructor;
     }
 
-    /** Constructor list; a host class exposes none to guest reflection. */
+    /** Constructor list, filtered to the constructors guest code may call. */
     public static Constructor<?>[] getDeclaredConstructors(Class<?> type) {
-        if (isUnsafe(type)) {
+        if (isUnsafe(type) || type == null) {
             return new Constructor<?>[0];
         }
-        if (!isVisible(type) && !isMetadataClass(type)) {
-            return new Constructor<?>[0];
+        if (isVisible(type) || isMetadataClass(type)) {
+            return type.getDeclaredConstructors();
         }
-        return type.getDeclaredConstructors();
+        return Arrays.stream(type.getDeclaredConstructors())
+                .filter(constructor -> hostConstructorDenial(constructor) == null)
+                .toArray(Constructor<?>[]::new);
     }
 
     public static Class<?>[] getDeclaredClasses(Class<?> type) {
@@ -536,7 +574,25 @@ public final class GuestReflect {
         field.setDouble(receiver, value);
     }
 
+    /**
+     * {@code AccessibleObject.setAccessible}: guest members keep the AOSP
+     * behavior, and a public constructor of a public class may additionally
+     * be marked accessible when guest code could instantiate it anyway.
+     */
     public static void setAccessible(AccessibleObject object, boolean flag) {
+        // Simple XML and Gson mark even a public constructor accessible
+        // before instantiating it. That cannot widen the guest's reach: the
+        // member is public, its class is public, and the constructor itself
+        // already passed the sandbox's own member table. Private host state
+        // (fields, methods, non-public constructors) keeps its denial.
+        if (object instanceof Constructor<?> constructor
+                && Modifier.isPublic(constructor.getModifiers())
+                && Modifier.isPublic(
+                        constructor.getDeclaringClass().getModifiers())
+                && hostConstructorDenial(constructor) == null) {
+            constructor.setAccessible(flag);
+            return;
+        }
         requireGuestAccessible(object, "setAccessible");
         object.setAccessible(flag);
     }
