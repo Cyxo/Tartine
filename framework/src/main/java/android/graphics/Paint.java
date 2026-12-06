@@ -71,6 +71,10 @@ import tartine.gfx.GfxTypeface;
     private boolean mElegantTextHeight;
     private Typeface mTypeface;
     private Shader mShader;
+    // AOSP defaults: butt caps and miter joins.
+    private Cap mStrokeCap = Cap.BUTT;
+    private Join mStrokeJoin = Join.MITER;
+    private float mStrokeMiter = 4.0f;
     // Blend mode and Xfermode are two views of the same compositing state in
     // AOSP (both write the native paint's SkBlendMode); the last setter wins
     // here too, and mBlendMode is the canonical value.
@@ -364,15 +368,15 @@ import tartine.gfx.GfxTypeface;
     }
 
     public Paint.Cap getStrokeCap() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getStrokeCap()Landroid/graphics/Paint$Cap;");
+        return mStrokeCap;
     }
 
     public Paint.Join getStrokeJoin() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getStrokeJoin()Landroid/graphics/Paint$Join;");
+        return mStrokeJoin;
     }
 
     public float getStrokeMiter() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getStrokeMiter()F");
+        return mStrokeMiter;
     }
 
     public float getStrokeWidth() {
@@ -399,10 +403,64 @@ import tartine.gfx.GfxTypeface;
                 style = GfxPaintStyle.FILL;
                 break;
         }
+        tartine.gfx.GfxStrokeCap cap;
+        switch (mStrokeCap) {
+            case ROUND:
+                cap = tartine.gfx.GfxStrokeCap.ROUND;
+                break;
+            case SQUARE:
+                cap = tartine.gfx.GfxStrokeCap.SQUARE;
+                break;
+            default:
+                cap = tartine.gfx.GfxStrokeCap.BUTT;
+                break;
+        }
+        tartine.gfx.GfxStrokeJoin join;
+        switch (mStrokeJoin) {
+            case ROUND:
+                join = tartine.gfx.GfxStrokeJoin.ROUND;
+                break;
+            case BEVEL:
+                join = tartine.gfx.GfxStrokeJoin.BEVEL;
+                break;
+            default:
+                join = tartine.gfx.GfxStrokeJoin.MITER;
+                break;
+        }
         return new GfxPaint(mColor, (mFlags & ANTI_ALIAS_FLAG) != 0,
                 style, mStrokeWidth, tartineColorFilter(),
                 (mFlags & FILTER_BITMAP_FLAG) != 0,
-                tartineBlendMode(mBlendMode));
+                tartineBlendMode(mBlendMode), tartineShader(), cap, join);
+    }
+
+    /**
+     * Maps a gradient shader onto the seam's immutable description. Other
+     * shader kinds stay unrepresented (solid color), like the color-filter
+     * fallback below.
+     */
+    private tartine.gfx.GfxLinearGradient tartineShader() {
+        if (!(mShader instanceof LinearGradient)) {
+            return null;
+        }
+        LinearGradient gradient = (LinearGradient) mShader;
+        tartine.gfx.GfxTileMode tile;
+        switch (gradient.tileMode()) {
+            case REPEAT:
+                tile = tartine.gfx.GfxTileMode.REPEAT;
+                break;
+            case MIRROR:
+                tile = tartine.gfx.GfxTileMode.MIRROR;
+                break;
+            case DECAL:
+                tile = tartine.gfx.GfxTileMode.DECAL;
+                break;
+            default:
+                tile = tartine.gfx.GfxTileMode.CLAMP;
+                break;
+        }
+        return new tartine.gfx.GfxLinearGradient(gradient.x0(), gradient.y0(),
+                gradient.x1(), gradient.y1(), gradient.colors(),
+                gradient.positions(), tile);
     }
 
     /**
@@ -1037,15 +1095,15 @@ import tartine.gfx.GfxTypeface;
     }
 
     public void setStrokeCap(Paint.Cap arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setStrokeCap(Landroid/graphics/Paint$Cap;)V");
+        mStrokeCap = arg0;
     }
 
     public void setStrokeJoin(Paint.Join arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setStrokeJoin(Landroid/graphics/Paint$Join;)V");
+        mStrokeJoin = arg0;
     }
 
     public void setStrokeMiter(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setStrokeMiter(F)V");
+        mStrokeMiter = arg0;
     }
 
     public void setStrokeWidth(float arg0) {

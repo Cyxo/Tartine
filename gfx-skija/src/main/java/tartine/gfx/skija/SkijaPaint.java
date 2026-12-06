@@ -2,10 +2,14 @@ package tartine.gfx.skija;
 
 import io.github.humbleui.skija.BlendMode;
 import io.github.humbleui.skija.ColorFilter;
+import io.github.humbleui.skija.FilterTileMode;
+import io.github.humbleui.skija.GradientStyle;
 import io.github.humbleui.skija.Paint;
 import io.github.humbleui.skija.PaintMode;
+import io.github.humbleui.skija.Shader;
 import tartine.gfx.GfxBlendMode;
 import tartine.gfx.GfxColorFilter;
+import tartine.gfx.GfxLinearGradient;
 import tartine.gfx.GfxPaint;
 import tartine.gfx.GfxPaintStyle;
 
@@ -18,6 +22,7 @@ final class SkijaPaint implements AutoCloseable {
 
     private final Paint paint = new Paint();
     private ColorFilter colorFilter;
+    private Shader shader;
 
     SkijaPaint(GfxPaint source) {
         paint.setColor(source.color);
@@ -37,10 +42,54 @@ final class SkijaPaint implements AutoCloseable {
         if (source.strokeWidth > 0.0f) {
             paint.setStrokeWidth(source.strokeWidth);
         }
+        switch (source.strokeCap) {
+            case ROUND:
+                paint.setStrokeCap(io.github.humbleui.skija.PaintStrokeCap.ROUND);
+                break;
+            case SQUARE:
+                paint.setStrokeCap(io.github.humbleui.skija.PaintStrokeCap.SQUARE);
+                break;
+            default:
+                paint.setStrokeCap(io.github.humbleui.skija.PaintStrokeCap.BUTT);
+                break;
+        }
+        switch (source.strokeJoin) {
+            case ROUND:
+                paint.setStrokeJoin(io.github.humbleui.skija.PaintStrokeJoin.ROUND);
+                break;
+            case BEVEL:
+                paint.setStrokeJoin(io.github.humbleui.skija.PaintStrokeJoin.BEVEL);
+                break;
+            default:
+                paint.setStrokeJoin(io.github.humbleui.skija.PaintStrokeJoin.MITER);
+                break;
+        }
         if (source.colorFilter != null) {
             colorFilter = ColorFilter.makeBlend(source.colorFilter.color,
                     blendMode(source.colorFilter.mode));
             paint.setColorFilter(colorFilter);
+        }
+        if (source.shader != null) {
+            GfxLinearGradient gradient = source.shader;
+            shader = Shader.makeLinearGradient(gradient.x0, gradient.y0,
+                    gradient.x1, gradient.y1, gradient.colors,
+                    gradient.positions,
+                    new GradientStyle(tileMode(gradient), true, null));
+            paint.setShader(shader);
+        }
+    }
+
+    /** Maps the seam tile rule onto Skia's filter tile mode. */
+    private static FilterTileMode tileMode(GfxLinearGradient gradient) {
+        switch (gradient.tileMode) {
+            case REPEAT:
+                return FilterTileMode.REPEAT;
+            case MIRROR:
+                return FilterTileMode.MIRROR;
+            case DECAL:
+                return FilterTileMode.DECAL;
+            default:
+                return FilterTileMode.CLAMP;
         }
     }
 
@@ -117,6 +166,9 @@ final class SkijaPaint implements AutoCloseable {
     public void close() {
         if (colorFilter != null) {
             colorFilter.close();
+        }
+        if (shader != null) {
+            shader.close();
         }
         paint.close();
     }

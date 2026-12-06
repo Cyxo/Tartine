@@ -448,7 +448,15 @@ import tartine.fw.JdbcSQLite;
             try (PreparedStatement statement =
                     connection.prepareStatement(arg0)) {
                 JdbcSQLite.bind(statement, arg1);
-                try (ResultSet results = statement.executeQuery()) {
+                // PRAGMA assignments and other non-query statements are
+                // legal through rawQuery (Room sets foreign keys this way):
+                // execute() reports whether rows came back at all.
+                statement.execute();
+                try (ResultSet results = statement.getResultSet()) {
+                    if (results == null) {
+                        return new SQLiteCursor(new String[0],
+                                new ArrayList<>());
+                    }
                     ResultSetMetaData meta = results.getMetaData();
                     int count = meta.getColumnCount();
                     String[] names = new String[count];
@@ -472,11 +480,23 @@ import tartine.fw.JdbcSQLite;
     }
 
     public Cursor rawQueryWithFactory(SQLiteDatabase.CursorFactory arg0, String arg1, String[] arg2, String arg3) {
-        return rawQuery(arg1, arg2);
+        SQLiteQuery query = new SQLiteQuery(this, arg1);
+        if (arg2 != null) {
+            query.bindAllArgsAsStrings(arg2);
+        }
+        if (arg0 != null) {
+            // The factory binds its own values onto the program (Room's
+            // SupportSQLiteQuery) and builds the cursor from it.
+            Cursor cursor = arg0.newCursor(this, null, arg3, query);
+            if (cursor != null) {
+                return cursor;
+            }
+        }
+        return rawQuery(arg1, query.args());
     }
 
     public Cursor rawQueryWithFactory(SQLiteDatabase.CursorFactory arg0, String arg1, String[] arg2, String arg3, CancellationSignal arg4) {
-        return rawQuery(arg1, arg2);
+        return rawQueryWithFactory(arg0, arg1, arg2, arg3);
     }
 
     public static int releaseMemory() {

@@ -6,6 +6,18 @@ package android.os;
  */
 public final class Trace {
 
+    /** AOSP beginAsyncSection: an async trace section; inert when untraced. */
+    public static void beginAsyncSection(String arg0, int arg1) {
+    }
+
+    /** AOSP endAsyncSection: ends an async section; inert when untraced. */
+    public static void endAsyncSection(String arg0, int arg1) {
+    }
+
+    /** AOSP setCounter: records a trace counter; inert when untraced. */
+    public static void setCounter(String arg0, long arg1) {
+    }
+
     /**
      * AOSP frameworks-base core/java/android/os/Trace.java beginSection:
      * begins a trace section; the shell is untraced, so this is inert.

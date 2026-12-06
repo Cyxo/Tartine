@@ -35,6 +35,25 @@ public class SQLiteCursor implements Cursor {
         this(new String[0], new ArrayList<>());
     }
 
+    /**
+     * AOSP SQLiteCursor(driver, editTable, query): runs the query the guest
+     * cursor factory just bound and exposes its rows. Room binds selection
+     * arguments through exactly this constructor.
+     */
+    public SQLiteCursor(SQLiteCursorDriver driver, String editTable,
+            SQLiteQuery query) {
+        this(execute(query));
+    }
+
+    private SQLiteCursor(SQLiteCursor results) {
+        this(results.columnNames, results.rows);
+    }
+
+    private static SQLiteCursor execute(SQLiteQuery query) {
+        return (SQLiteCursor) query.database.rawQuery(query.sql,
+                query.args());
+    }
+
     @Override
     public void close() {
         closed = true;

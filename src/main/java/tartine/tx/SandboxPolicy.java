@@ -525,11 +525,14 @@ public final class SandboxPolicy {
         }
         if (name.equals("java.nio.channels.FileChannel")
                 || name.equals("java.nio.channels.FileLock")
+                || name.equals("java.nio.channels.OverlappingFileLockException")
                 || name.equals("java.nio.channels.InterruptibleChannel")
                 || name.equals("java.nio.channels.AbstractInterruptibleChannel")
                 || name.equals("java.nio.channels.SeekableByteChannel")
                 || name.equals("java.nio.channels.GatheringByteChannel")
-                || name.equals("java.nio.channels.ScatteringByteChannel")) {
+                || name.equals("java.nio.channels.ScatteringByteChannel")
+                || name.equals(
+                        "java.nio.channels.spi.AbstractInterruptibleChannel")) {
             // Android exposes FileOutputStream/FileInputStream.getChannel()
             // and FileChannel.lock(). Room's ProcessLock needs exactly that
             // for its multi-process lock file. The only channels a guest can
