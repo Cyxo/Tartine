@@ -3,6 +3,7 @@ package android.content;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.os.Bundle;
 import java.util.ArrayList;
@@ -95,6 +96,45 @@ class IntentTest {
                 chooser.getExtras().getCharSequence(Intent.EXTRA_TITLE));
         assertSame(target,
                 chooser.getExtras().getParcelable(Intent.EXTRA_INTENT));
+    }
+
+    @Test
+    void fillInCopiesUnsetFieldsAndMergesExtras() {
+        Intent base = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra("local", "kept");
+        Intent fill = new Intent(Intent.ACTION_VIEW)
+                .setData(android.net.Uri.parse("content://example/item"))
+                .addCategory("com.example.CATEGORY")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("local", "ignored")
+                .putExtra("remote", "added");
+
+        int changes = base.fillIn(fill, 0);
+
+        assertEquals(Intent.FILL_IN_CATEGORIES, changes,
+                "action/data/type stay; only the unset categories copy");
+        assertEquals(Intent.ACTION_SEND, base.getAction());
+        assertEquals("text/plain", base.getType());
+        assertNull(base.getData());
+        assertTrue(base.hasCategory("com.example.CATEGORY"));
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, base.getFlags());
+        assertEquals("kept", base.getExtras().getString("local"));
+        assertEquals("added", base.getExtras().getString("remote"));
+    }
+
+    @Test
+    void fillInFlagsAllowOverridingTheFilterFields() {
+        Intent base = new Intent(Intent.ACTION_SEND).setType("text/plain");
+        Intent fill = new Intent(Intent.ACTION_VIEW)
+                .setData(android.net.Uri.parse("content://example/item"));
+
+        int changes = base.fillIn(fill,
+                Intent.FILL_IN_ACTION | Intent.FILL_IN_DATA);
+
+        assertEquals(Intent.FILL_IN_ACTION | Intent.FILL_IN_DATA, changes);
+        assertEquals(Intent.ACTION_VIEW, base.getAction());
+        assertEquals("content://example/item", base.getData().toString());
     }
 
     @Test

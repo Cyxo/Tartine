@@ -88,6 +88,26 @@ public final class GuestNative {
         return null;
     }
 
+    /**
+     * Native reference results. Strings use the constants above; native list
+     * creation returns the one-pointer array its Java constructor unpacks.
+     * Everything else remains the zero-value null result.
+     */
+    public static Object referenceValue(String owner, String name,
+            String returnType) {
+        if (returnType.equals("Ljava/lang/String;")) {
+            return stringValue(owner, name);
+        }
+        if (returnType.equals("[J") && name.equals("nativeCreate")
+                && (owner.equals("Lio/realm/internal/OsList;")
+                        || owner.equals("Lio/realm/internal/OsMap;")
+                        || owner.equals("Lio/realm/internal/OsSet;"))) {
+            // [collection pointer, target table pointer (zero when none)].
+            return new long[2];
+        }
+        return null;
+    }
+
     /** The libraries a guest asked to load (a diagnostic seam). */
     public static Set<String> requested() {
         return Set.copyOf(REQUESTED);

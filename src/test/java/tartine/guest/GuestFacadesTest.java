@@ -210,6 +210,11 @@ class GuestFacadesTest {
                 "Lio/realm/internal/Table;", "nativeGetFinalizerPtr"));
         assertEquals(1, GuestNative.intValue(
                 "Lio/realm/internal/OsSharedRealm;", "nativeIsInTransaction"));
+        assertEquals(2, ((long[]) GuestNative.referenceValue(
+                "Lio/realm/internal/OsList;", "nativeCreate", "[J")).length);
+        assertEquals("class_", GuestNative.referenceValue(
+                "Lio/realm/internal/Util;", "nativeGetTablePrefix",
+                "Ljava/lang/String;"));
     }
 
     @Test

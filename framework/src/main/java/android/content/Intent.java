@@ -497,8 +497,59 @@ import org.xmlpull.v1.XmlPullParser;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->describeContents()I");
     }
 
-    public int fillIn(Intent arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->fillIn(Landroid/content/Intent;I)I");
+    /**
+     * AOSP Intent.fillIn: copy the parts of {@code other} this intent leaves
+     * unspecified, gated by the matching {@code FILL_IN_*} bits. Extras merge
+     * in the other intent's values under this intent's own keys, the flags
+     * union, and the return value reports the copied fields.
+     */
+    public int fillIn(Intent other, int flags) {
+        if (other == null) {
+            throw new NullPointerException("other");
+        }
+        int changes = 0;
+        if (other.mAction != null
+                && (mAction == null || (flags & FILL_IN_ACTION) != 0)) {
+            mAction = other.mAction;
+            changes |= FILL_IN_ACTION;
+        }
+        if ((other.mData != null || other.mType != null)
+                && ((mData == null && mType == null)
+                        || (flags & FILL_IN_DATA) != 0)) {
+            mData = other.mData;
+            mType = other.mType;
+            changes |= FILL_IN_DATA;
+        }
+        if (other.mCategories != null
+                && (mCategories == null || (flags & FILL_IN_CATEGORIES) != 0)) {
+            mCategories = new LinkedHashSet<>(other.mCategories);
+            changes |= FILL_IN_CATEGORIES;
+        }
+        if (other.mPackage != null
+                && (mPackage == null || (flags & FILL_IN_PACKAGE) != 0)) {
+            mPackage = other.mPackage;
+            changes |= FILL_IN_PACKAGE;
+        }
+        if (other.mClipData != null
+                && (mClipData == null || (flags & FILL_IN_CLIP_DATA) != 0)) {
+            mClipData = other.mClipData;
+            changes |= FILL_IN_CLIP_DATA;
+        }
+        if (other.mComponent != null && (flags & FILL_IN_COMPONENT) != 0) {
+            mComponent = other.mComponent;
+            changes |= FILL_IN_COMPONENT;
+        }
+        mFlags |= other.mFlags;
+        if (mExtras == null) {
+            if (other.mExtras != null) {
+                mExtras = new Bundle(other.mExtras);
+            }
+        } else if (other.mExtras != null) {
+            Bundle merged = new Bundle(other.mExtras);
+            merged.putAll(mExtras);
+            mExtras = merged;
+        }
+        return changes;
     }
 
     /**

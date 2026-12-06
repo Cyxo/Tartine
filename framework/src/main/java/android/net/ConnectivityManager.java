@@ -36,6 +36,11 @@ public class ConnectivityManager {
         return new NetworkInfo(TYPE_WIFI, NetworkInfo.State.CONNECTED);
     }
 
+    /** AOSP getNetworkInfo: the desktop exposes only its WiFi connection. */
+    public NetworkInfo getNetworkInfo(int type) {
+        return type == TYPE_WIFI ? getActiveNetworkInfo() : null;
+    }
+
     /** AOSP getActiveNetwork: the handle for that same connection. */
     public Network getActiveNetwork() {
         return new Network(1);

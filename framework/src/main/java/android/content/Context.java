@@ -530,8 +530,22 @@ import tartine.fw.PermissionManager;
         return appPath("files");
     }
 
+    /**
+     * AOSP ContextImpl.getMainExecutor: an executor on the process main
+     * looper. Work posted from the main thread runs inline, matching the
+     * framework's {@code HandlerExecutor}, so callback chains keep Android's
+     * synchronous ordering.
+     */
     public Executor getMainExecutor() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->getMainExecutor()Ljava/util/concurrent/Executor;");
+        Looper main = getMainLooper();
+        Handler handler = new Handler(main);
+        return command -> {
+            if (Looper.myLooper() == main) {
+                command.run();
+            } else {
+                handler.post(command);
+            }
+        };
     }
 
     public Looper getMainLooper() {

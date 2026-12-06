@@ -617,7 +617,13 @@ final class SandboxPolicy {
                 // OkHttp references these in fields and builds its default
                 // trust manager while a client is constructed; network I/O
                 // calls are rewritten to GuestNetwork for the INTERNET check.
-                || name.startsWith("javax.net.")) {
+                || name.startsWith("javax.net.")
+                // Android ships JAXP in its boot classpath (DocumentBuilderFactory,
+                // SAXParserFactory, TransformerFactory, XPathFactory, XMLInputFactory
+                // and the rest of javax.xml.*). Libraries such as Simple XML rely
+                // on it for local XML parsing; their network URL fetches still go
+                // through the guest network policy below.
+                || name.startsWith("javax.xml.")) {
             return null;
         }
         return "host extension API is not available: " + name;

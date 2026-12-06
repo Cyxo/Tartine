@@ -37,6 +37,15 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial("javax/security/auth/x500/X500Principal"));
         assertNull(SandboxPolicy.classDenial("javax/net/ssl/SSLSocketFactory"));
         assertNull(SandboxPolicy.classDenial("javax/net/ssl/HostnameVerifier"));
+        // Android's boot classpath ships JAXP; Simple XML uses it for local
+        // document parsing.
+        assertNull(SandboxPolicy.classDenial(
+                "javax/xml/parsers/DocumentBuilderFactory"));
+        assertNull(SandboxPolicy.classDenial(
+                "javax/xml/parsers/SAXParserFactory"));
+        assertNull(SandboxPolicy.classDenial(
+                "javax/xml/transform/TransformerFactory"));
+        assertNull(SandboxPolicy.classDenial("javax/xml/xpath/XPathFactory"));
     }
 
     @Test
@@ -84,7 +93,6 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial("java/sql/Time"));
         assertNull(SandboxPolicy.classDenial("java/sql/Timestamp"));
         assertNotNull(SandboxPolicy.classDenial("java/awt/Window"));
-        assertNotNull(SandboxPolicy.classDenial("javax/xml/parsers/DocumentBuilderFactory"));
         assertNotNull(SandboxPolicy.classDenial("javax/naming/Context"));
         assertNotNull(SandboxPolicy.classDenial("org/objectweb/asm/ClassWriter"));
         assertNotNull(SandboxPolicy.classDenial("jdk/internal/misc/Unsafe"));

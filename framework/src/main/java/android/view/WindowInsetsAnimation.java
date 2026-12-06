@@ -4,107 +4,128 @@ import android.graphics.Insets;
 import android.view.animation.Interpolator;
 import java.util.List;
 
+/**
+ * AOSP WindowInsetsAnimation: the animation state for one inset type set.
+ * The desktop shell never runs inset animations, but the class is a real
+ * value object so callbacks and Compose can construct, inspect and compare
+ * animations exactly like the platform.
+ */
     public class WindowInsetsAnimation {
 
+    private final int typeMask;
+    private final Interpolator interpolator;
+    private final long durationMillis;
+    private float fraction;
+    private float alpha = 1f;
+
     public WindowInsetsAnimation(int arg0, Interpolator arg1, long arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;-><init>(ILandroid/view/animation/Interpolator;J)V");
+        typeMask = arg0;
+        interpolator = arg1;
+        durationMillis = arg2;
     }
 
     public float getAlpha() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->getAlpha()F");
+        return alpha;
     }
 
     public long getDurationMillis() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->getDurationMillis()J");
+        return durationMillis;
     }
 
     public float getFraction() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->getFraction()F");
+        return fraction;
     }
 
     public float getInterpolatedFraction() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->getInterpolatedFraction()F");
+        return interpolator != null
+                ? interpolator.getInterpolation(fraction) : fraction;
     }
 
     public Interpolator getInterpolator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->getInterpolator()Landroid/view/animation/Interpolator;");
+        return interpolator;
     }
 
     public int getTypeMask() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->getTypeMask()I");
+        return typeMask;
     }
 
     public void setAlpha(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->setAlpha(F)V");
+        alpha = arg0;
     }
 
     public void setFraction(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation;->setFraction(F)V");
+        fraction = arg0;
     }
 
         /** Scratch mirror constructor (SkeletonGen). */
         public WindowInsetsAnimation() {
+            this(0, null, 0);
         }
         public static class Bounds {
 
+        private final Insets lowerBound;
+        private final Insets upperBound;
+
         public Bounds(Insets arg0, Insets arg1) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Bounds;-><init>(Landroid/graphics/Insets;Landroid/graphics/Insets;)V");
+            lowerBound = arg0;
+            upperBound = arg1;
         }
 
         public Insets getLowerBound() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Bounds;->getLowerBound()Landroid/graphics/Insets;");
+            return lowerBound;
         }
 
         public Insets getUpperBound() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Bounds;->getUpperBound()Landroid/graphics/Insets;");
+            return upperBound;
         }
 
         public WindowInsetsAnimation.Bounds inset(Insets arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Bounds;->inset(Landroid/graphics/Insets;)Landroid/view/WindowInsetsAnimation$Bounds;");
+            return new Bounds(Insets.subtract(lowerBound, arg0),
+                    Insets.subtract(upperBound, arg0));
         }
 
         public String toString() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Bounds;->toString()Ljava/lang/String;");
+            return "Bounds{lower=" + lowerBound + " upper=" + upperBound + '}';
         }
 
             /** Scratch mirror constructor (SkeletonGen). */
             public Bounds() {
+                this(Insets.NONE, Insets.NONE);
             }
         }
-        public static class Callback {
+
+    /**
+     * AOSP WindowInsetsAnimation.Callback: the dispatch mode plus the four
+     * animation hooks. onProgress is the only abstract hook; the rest keep
+     * the platform defaults (no-op prepare/end, unchanged bounds on start).
+     */
+        public abstract static class Callback {
 
         public static final int DISPATCH_MODE_CONTINUE_ON_SUBTREE = 1;
         public static final int DISPATCH_MODE_STOP = 0;
 
+        private final int dispatchMode;
+
         public Callback(int arg0) {
-            // AOSP frameworks-base core/java/android/view/WindowInsetsAnimation.java
-            // Callback(int type): stores the dispatch mode/type. Inset
-            // animations never run headless, so nothing is stored and no
-            // callbacks ever fire (matches the interpreter's no-op builtin).
+            dispatchMode = arg0;
         }
 
         public final int getDispatchMode() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Callback;->getDispatchMode()I");
+            return dispatchMode;
         }
 
         public void onEnd(WindowInsetsAnimation arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Callback;->onEnd(Landroid/view/WindowInsetsAnimation;)V");
         }
 
         public void onPrepare(WindowInsetsAnimation arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Callback;->onPrepare(Landroid/view/WindowInsetsAnimation;)V");
         }
 
-        public WindowInsets onProgress(WindowInsets arg0, List<WindowInsetsAnimation> arg1) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Callback;->onProgress(Landroid/view/WindowInsets;Ljava/util/List;)Landroid/view/WindowInsets;");
-        }
+        public abstract WindowInsets onProgress(WindowInsets arg0,
+                List<WindowInsetsAnimation> arg1);
 
-        public WindowInsetsAnimation.Bounds onStart(WindowInsetsAnimation arg0, WindowInsetsAnimation.Bounds arg1) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowInsetsAnimation$Callback;->onStart(Landroid/view/WindowInsetsAnimation;Landroid/view/WindowInsetsAnimation$Bounds;)Landroid/view/WindowInsetsAnimation$Bounds;");
+        public WindowInsetsAnimation.Bounds onStart(WindowInsetsAnimation arg0,
+                WindowInsetsAnimation.Bounds arg1) {
+            return arg1;
         }
-
-            /** Scratch mirror constructor (SkeletonGen). */
-            public Callback() {
-            }
         }
     }

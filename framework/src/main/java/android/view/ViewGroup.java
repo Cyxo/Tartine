@@ -187,6 +187,8 @@ import java.util.function.Consumer;
 
     /** AOSP ViewGroup.mNestedScrollAxes: axes accepted from a nested child. */
     private int mNestedScrollAxes;
+    private int mInsetsAnimationDispatchMode =
+            WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE;
 
     /**
      * Attach child during an inflight layout pass. Composition attaches the
@@ -478,7 +480,16 @@ import java.util.function.Consumer;
     }
 
     public WindowInsets dispatchApplyWindowInsets(WindowInsets arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchApplyWindowInsets(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;");
+        WindowInsets insets = super.dispatchApplyWindowInsets(arg0);
+        if (!insets.isConsumed()) {
+            for (int i = 0; i < getChildCount(); i++) {
+                insets = getChildAt(i).dispatchApplyWindowInsets(insets);
+                if (insets.isConsumed()) {
+                    break;
+                }
+            }
+        }
+        return insets;
     }
 
     public boolean dispatchCapturedPointerEvent(MotionEvent arg0) {
@@ -859,31 +870,53 @@ import java.util.function.Consumer;
     }
 
     public void dispatchWindowInsetsAnimationEnd(WindowInsetsAnimation arg0) {
-        // AOSP ViewGroup.dispatchWindowInsetsAnimationEnd: notifies children
-        // that an insets animation ended. No insets system runs on the
-        // shell, so no-op (matches the interpreter's no-op builtin).
+        super.dispatchWindowInsetsAnimationEnd(arg0);
+        if (mInsetsAnimationDispatchMode == WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            return;
+        }
+        final int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            getChildAt(i).dispatchWindowInsetsAnimationEnd(arg0);
+        }
     }
 
     public void dispatchWindowInsetsAnimationPrepare(WindowInsetsAnimation arg0) {
-        // AOSP ViewGroup.dispatchWindowInsetsAnimationPrepare: notifies
-        // children that an insets animation is about to start. No-op on
-        // the shell.
+        super.dispatchWindowInsetsAnimationPrepare(arg0);
+        if (mInsetsAnimationDispatchMode == WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            return;
+        }
+        final int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            getChildAt(i).dispatchWindowInsetsAnimationPrepare(arg0);
+        }
     }
 
     public WindowInsets dispatchWindowInsetsAnimationProgress(WindowInsets arg0,
             List<WindowInsetsAnimation> arg1) {
-        // AOSP ViewGroup.dispatchWindowInsetsAnimationProgress: returns
-        // updated insets during an animation. No animation runs on the
-        // shell, so returns the input unchanged.
-        return arg0;
+        WindowInsets insets = super.dispatchWindowInsetsAnimationProgress(arg0,
+                arg1);
+        if (mInsetsAnimationDispatchMode == WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            return insets;
+        }
+        final int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            getChildAt(i).dispatchWindowInsetsAnimationProgress(insets, arg1);
+        }
+        return insets;
     }
 
     public WindowInsetsAnimation.Bounds dispatchWindowInsetsAnimationStart(
             WindowInsetsAnimation arg0, WindowInsetsAnimation.Bounds arg1) {
-        // AOSP ViewGroup.dispatchWindowInsetsAnimationStart: returns the
-        // starting bounds for an insets animation. No animation runs on
-        // the shell, so returns the input unchanged.
-        return arg1;
+        WindowInsetsAnimation.Bounds bounds =
+                super.dispatchWindowInsetsAnimationStart(arg0, arg1);
+        if (mInsetsAnimationDispatchMode == WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            return bounds;
+        }
+        final int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            getChildAt(i).dispatchWindowInsetsAnimationStart(arg0, bounds);
+        }
+        return bounds;
     }
 
     public void dispatchWindowSystemUiVisiblityChanged(int arg0) {
@@ -1728,9 +1761,10 @@ import java.util.function.Consumer;
     }
 
     public void setWindowInsetsAnimationCallback(WindowInsetsAnimation.Callback arg0) {
-        // AOSP ViewGroup.setWindowInsetsAnimationCallback: sets the callback
-        // for insets animation events. No insets system on the shell, so
-        // no-op (matches the interpreter's no-op builtin).
+        super.setWindowInsetsAnimationCallback(arg0);
+        mInsetsAnimationDispatchMode = arg0 != null
+                ? arg0.getDispatchMode()
+                : WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE;
     }
 
     /**

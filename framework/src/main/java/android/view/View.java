@@ -637,7 +637,10 @@ import java.util.function.Consumer;
     }
 
     public WindowInsets computeSystemWindowInsets(WindowInsets arg0, Rect arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->computeSystemWindowInsets(Landroid/view/WindowInsets;Landroid/graphics/Rect;)Landroid/view/WindowInsets;");
+        // The desktop window starts at origin 0,0, so no part of the
+        // system-window insets is eaten by the window offset.
+        arg1.setEmpty();
+        return arg0;
     }
 
     /** AOSP default: a plain View has no vertical scroll extent. */
@@ -668,7 +671,7 @@ import java.util.function.Consumer;
     }
 
     public WindowInsets dispatchApplyWindowInsets(WindowInsets arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchApplyWindowInsets(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;");
+        return onApplyWindowInsets(arg0);
     }
 
     public boolean dispatchCapturedPointerEvent(MotionEvent arg0) {
@@ -964,19 +967,29 @@ import java.util.function.Consumer;
     }
 
     public void dispatchWindowInsetsAnimationEnd(WindowInsetsAnimation arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchWindowInsetsAnimationEnd(Landroid/view/WindowInsetsAnimation;)V");
+        if (mWindowInsetsAnimationCallback != null) {
+            mWindowInsetsAnimationCallback.onEnd(arg0);
+        }
     }
 
     public void dispatchWindowInsetsAnimationPrepare(WindowInsetsAnimation arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchWindowInsetsAnimationPrepare(Landroid/view/WindowInsetsAnimation;)V");
+        if (mWindowInsetsAnimationCallback != null) {
+            mWindowInsetsAnimationCallback.onPrepare(arg0);
+        }
     }
 
     public WindowInsets dispatchWindowInsetsAnimationProgress(WindowInsets arg0, List<WindowInsetsAnimation> arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchWindowInsetsAnimationProgress(Landroid/view/WindowInsets;Ljava/util/List;)Landroid/view/WindowInsets;");
+        if (mWindowInsetsAnimationCallback != null) {
+            return mWindowInsetsAnimationCallback.onProgress(arg0, arg1);
+        }
+        return arg0;
     }
 
     public WindowInsetsAnimation.Bounds dispatchWindowInsetsAnimationStart(WindowInsetsAnimation arg0, WindowInsetsAnimation.Bounds arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchWindowInsetsAnimationStart(Landroid/view/WindowInsetsAnimation;Landroid/view/WindowInsetsAnimation$Bounds;)Landroid/view/WindowInsetsAnimation$Bounds;");
+        if (mWindowInsetsAnimationCallback != null) {
+            return mWindowInsetsAnimationCallback.onStart(arg0, arg1);
+        }
+        return arg1;
     }
 
     public void dispatchWindowSystemUiVisiblityChanged(int arg0) {
@@ -2146,7 +2159,11 @@ import java.util.function.Consumer;
     }
 
     public WindowInsets getRootWindowInsets() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getRootWindowInsets()Landroid/view/WindowInsets;");
+        if (mAttachInfo == null) {
+            return null;
+        }
+        View root = getRootView();
+        return WindowInsets.desktop(root.getWidth(), root.getHeight());
     }
 
     /**
@@ -2820,6 +2837,8 @@ import java.util.function.Consumer;
     private String[] mAutofillHints;
 
     private OnClickListener mOnClickListener;
+    private OnApplyWindowInsetsListener mOnApplyWindowInsetsListener;
+    private WindowInsetsAnimation.Callback mWindowInsetsAnimationCallback;
     private OnLongClickListener mOnLongClickListener;
     private OnTouchListener mOnTouchListener;
     private OnKeyListener mOnKeyListener;
@@ -3318,7 +3337,10 @@ import java.util.function.Consumer;
     }
 
     public WindowInsets onApplyWindowInsets(WindowInsets arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onApplyWindowInsets(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;");
+        if (mOnApplyWindowInsetsListener != null) {
+            return mOnApplyWindowInsetsListener.onApplyWindowInsets(this, arg0);
+        }
+        return arg0;
     }
 
     protected void onAttachedToWindow() {
@@ -4721,10 +4743,7 @@ import java.util.function.Consumer;
     }
 
     public void setOnApplyWindowInsetsListener(View.OnApplyWindowInsetsListener arg0) {
-        // AOSP frameworks-base core/java/android/view/View.java
-        // setOnApplyWindowInsetsListener: stores the listener for window
-        // insets dispatch. The shell has no window insets system, so the
-        // listener is recorded nowhere (no-op).
+        mOnApplyWindowInsetsListener = arg0;
     }
 
     public void setOnCapturedPointerListener(View.OnCapturedPointerListener arg0) {
@@ -5243,7 +5262,7 @@ import java.util.function.Consumer;
     }
 
     public void setWindowInsetsAnimationCallback(WindowInsetsAnimation.Callback arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setWindowInsetsAnimationCallback(Landroid/view/WindowInsetsAnimation$Callback;)V");
+        mWindowInsetsAnimationCallback = arg0;
     }
 
     /** AOSP View.setX: preserve layout left and adjust translationX. */

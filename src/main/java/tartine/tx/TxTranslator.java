@@ -15,6 +15,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -771,14 +772,13 @@ public final class TxTranslator implements Opcodes {
                 mv.visitInsn(IRETURN);
                 break;
             default:
-                if (method.returnType.equals("Ljava/lang/String;")) {
-                    nativeOwnerName(mv, method);
-                    mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
-                            "stringValue", "(Ljava/lang/String;"
-                            + "Ljava/lang/String;)Ljava/lang/String;", false);
-                } else {
-                    mv.visitInsn(ACONST_NULL);
-                }
+                nativeOwnerName(mv, method);
+                mv.visitLdcInsn(method.returnType);
+                mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
+                        "referenceValue", "(Ljava/lang/String;Ljava/lang/String;"
+                        + "Ljava/lang/String;)Ljava/lang/Object;", false);
+                mv.visitTypeInsn(CHECKCAST,
+                        Type.getType(method.returnType).getInternalName());
                 mv.visitInsn(ARETURN);
                 break;
         }

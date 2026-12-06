@@ -332,7 +332,8 @@ import java.util.function.IntConsumer;
     }
 
     public Executor getMainExecutor() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->getMainExecutor()Ljava/util/concurrent/Executor;");
+        // AOSP ContextWrapper.getMainExecutor: delegate to the base context.
+        return mBase == null ? super.getMainExecutor() : mBase.getMainExecutor();
     }
 
     public Looper getMainLooper() {

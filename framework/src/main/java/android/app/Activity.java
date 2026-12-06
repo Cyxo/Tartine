@@ -438,6 +438,26 @@ public class Activity extends ContextThemeWrapper
         tartine.fw.ActivityTaskManager.finish(this);
     }
 
+    /**
+     * AOSP Activity.overridePendingTransition: requests the enter/exit window
+     * animations for the next activity transition. The desktop shell swaps
+     * the decor immediately in {@code GuestActivities} and has no activity
+     * transition animator yet, so the request is accepted with no visual
+     * effect: a documented host deviation, not a missing framework symbol.
+     */
+    public void overridePendingTransition(int enterAnim, int exitAnim) {
+        overridePendingTransition(enterAnim, exitAnim, 0);
+    }
+
+    /**
+     * AOSP Activity.overridePendingTransition(int, int, int): the background
+     * color only tints the transition scrim, which the desktop shell does not
+     * render either. See the two-argument overload.
+     */
+    public void overridePendingTransition(int enterAnim, int exitAnim,
+            int backgroundColor) {
+    }
+
     private boolean mFinished;
     private boolean mDestroyed;
     private boolean mChangingConfigurations;
