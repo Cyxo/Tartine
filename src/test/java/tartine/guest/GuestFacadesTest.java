@@ -200,8 +200,16 @@ class GuestFacadesTest {
     void nativeStringConstantsDoNotReturnNull() {
         assertEquals("class_", GuestNative.stringValue(
                 "Lio/realm/internal/Util;", "nativeGetTablePrefix"));
+        assertEquals("", GuestNative.stringValue(
+                "Lio/realm/internal/TableQuery;", "nativeValidateQuery"));
         assertNull(GuestNative.stringValue(
                 "Lio/realm/internal/Util;", "nativeUnknownString"));
+        assertEquals(-1L, GuestNative.longValue(
+                "Lio/realm/internal/TableQuery;", "nativeFind"));
+        assertEquals(0L, GuestNative.longValue(
+                "Lio/realm/internal/Table;", "nativeGetFinalizerPtr"));
+        assertEquals(1, GuestNative.intValue(
+                "Lio/realm/internal/OsSharedRealm;", "nativeIsInTransaction"));
     }
 
     @Test

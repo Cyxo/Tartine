@@ -36,15 +36,54 @@ public final class GuestNative {
         }
     }
 
+    /** Native int results; the default remains the zero-value bridge. */
+    public static int intValue(String owner, String name) {
+        if (owner.equals("Lio/realm/internal/OsSharedRealm;")
+                && name.equals("nativeIsInTransaction")) {
+            // The inert backend performs no real write transaction. Let the
+            // Java transaction wrapper proceed instead of rejecting every
+            // insert after its no-op beginTransaction call.
+            return 1;
+        }
+        return 0;
+    }
+
+    /** Native long results, including Realm's empty-query sentinel. */
+    public static long longValue(String owner, String name) {
+        if (owner.equals("Lio/realm/internal/TableQuery;")
+                && name.equals("nativeFind")) {
+            // An empty native database has no first row. Returning zero would
+            // instead make the Java layer dereference a fabricated row.
+            return -1L;
+        }
+        return 0L;
+    }
+
+    /** Native float results; the default remains the zero-value bridge. */
+    public static float floatValue(String owner, String name) {
+        return 0.0f;
+    }
+
+    /** Native double results; the default remains the zero-value bridge. */
+    public static double doubleValue(String owner, String name) {
+        return 0.0;
+    }
+
     /**
-     * Native string constants with no pointer or library state involved.
-     * Other native strings stay null, matching the temporary zero-value
-     * bridge rather than inventing a native implementation.
+     * Native string constants and validation results. Other native strings
+     * stay null, matching the temporary zero-value bridge rather than
+     * inventing a native implementation.
      */
     public static String stringValue(String owner, String name) {
         if (owner.equals("Lio/realm/internal/Util;")
                 && name.equals("nativeGetTablePrefix")) {
             return "class_";
+        }
+        if (owner.equals("Lio/realm/internal/TableQuery;")
+                && name.equals("nativeValidateQuery")) {
+            // The inert query is valid; an empty string is Realm's success
+            // answer, while null is interpreted as a validation failure.
+            return "";
         }
         return null;
     }

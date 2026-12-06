@@ -739,15 +739,24 @@ public final class TxTranslator implements Opcodes {
                 mv.visitInsn(RETURN);
                 break;
             case "J":
-                mv.visitInsn(LCONST_0);
+                nativeOwnerName(mv, method);
+                mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
+                        "longValue", "(Ljava/lang/String;Ljava/lang/String;)J",
+                        false);
                 mv.visitInsn(LRETURN);
                 break;
             case "D":
-                mv.visitInsn(DCONST_0);
+                nativeOwnerName(mv, method);
+                mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
+                        "doubleValue", "(Ljava/lang/String;Ljava/lang/String;)D",
+                        false);
                 mv.visitInsn(DRETURN);
                 break;
             case "F":
-                mv.visitInsn(FCONST_0);
+                nativeOwnerName(mv, method);
+                mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
+                        "floatValue", "(Ljava/lang/String;Ljava/lang/String;)F",
+                        false);
                 mv.visitInsn(FRETURN);
                 break;
             case "Z":
@@ -755,13 +764,15 @@ public final class TxTranslator implements Opcodes {
             case "C":
             case "S":
             case "I":
-                mv.visitInsn(ICONST_0);
+                nativeOwnerName(mv, method);
+                mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
+                        "intValue", "(Ljava/lang/String;Ljava/lang/String;)I",
+                        false);
                 mv.visitInsn(IRETURN);
                 break;
             default:
                 if (method.returnType.equals("Ljava/lang/String;")) {
-                    mv.visitLdcInsn(method.owner);
-                    mv.visitLdcInsn(method.name);
+                    nativeOwnerName(mv, method);
                     mv.visitMethodInsn(INVOKESTATIC, "tartine/guest/GuestNative",
                             "stringValue", "(Ljava/lang/String;"
                             + "Ljava/lang/String;)Ljava/lang/String;", false);
@@ -773,6 +784,12 @@ public final class TxTranslator implements Opcodes {
         }
         mv.visitMaxs(0, 0);
         mv.visitEnd();
+    }
+
+    /** Pushes the native method identity used by the temporary bridge. */
+    private static void nativeOwnerName(MethodVisitor mv, DexMethod method) {
+        mv.visitLdcInsn(method.owner);
+        mv.visitLdcInsn(method.name);
     }
 
     /** Maps the dex access mask onto the JVM access mask. */
