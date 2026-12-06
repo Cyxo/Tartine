@@ -6,12 +6,33 @@ import android.database.DatabaseErrorHandler;
 import android.os.CancellationSignal;
 import android.util.Pair;
 import java.io.File;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BinaryOperator;
 import java.util.function.UnaryOperator;
+import tartine.fw.AppFiles;
+import tartine.fw.JdbcSQLite;
 
+/**
+ * AOSP SQLiteDatabase backed by the host's real SQLite engine (Xerial JDBC).
+ *
+ * <p>The desktop shell has no guest native SQLite, so the framework maps this
+ * API onto a genuine SQLite connection: SQL parsing, constraints, rowids,
+ * type affinity and transactions all come from the same engine Android uses.
+ * Queries materialize their rows into {@link SQLiteCursor} (the platform's
+ * CursorWindow equivalent) and write operations run on one connection, which
+ * is what makes {@code beginTransaction}/{@code setTransactionSuccessful}/
+ * {@code endTransaction} and {@code getWritableDatabase} sharing correct.
+ */
     public class SQLiteDatabase extends SQLiteClosable {
 
     public static final int CONFLICT_ABORT = 2;
@@ -38,40 +59,69 @@ import java.util.function.UnaryOperator;
     public static final String SYNC_MODE_NORMAL = "NORMAL";
     public static final String SYNC_MODE_OFF = "OFF";
 
+    private final Object connectionLock = new Object();
+    private Connection connection;
+    private String path;
+    private boolean readOnly;
+    private boolean inTransaction;
+    private boolean transactionSuccessful;
+    private Thread transactionThread;
+    private SQLiteTransactionListener transactionListener;
+
+    private SQLiteDatabase() {
+    }
+
     public void beginTransaction() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->beginTransaction()V");
+        beginTransactionWithListener(null);
     }
 
     public void beginTransactionNonExclusive() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->beginTransactionNonExclusive()V");
+        beginTransactionWithListener(null);
     }
 
     public void beginTransactionReadOnly() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->beginTransactionReadOnly()V");
+        beginTransactionWithListener(null);
     }
 
     public void beginTransactionWithListener(SQLiteTransactionListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->beginTransactionWithListener(Landroid/database/sqlite/SQLiteTransactionListener;)V");
+        synchronized (connectionLock) {
+            if (inTransaction) {
+                throw new IllegalStateException(
+                        "Cannot start a transaction within a transaction");
+            }
+            try {
+                connection.setAutoCommit(false);
+            } catch (SQLException e) {
+                throw mapException(e, "BEGIN");
+            }
+            inTransaction = true;
+            transactionSuccessful = false;
+            transactionThread = Thread.currentThread();
+            transactionListener = arg0;
+        }
+        if (arg0 != null) {
+            arg0.onBegin();
+        }
     }
 
     public void beginTransactionWithListenerNonExclusive(SQLiteTransactionListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->beginTransactionWithListenerNonExclusive(Landroid/database/sqlite/SQLiteTransactionListener;)V");
+        beginTransactionWithListener(arg0);
     }
 
     public void beginTransactionWithListenerReadOnly(SQLiteTransactionListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->beginTransactionWithListenerReadOnly(Landroid/database/sqlite/SQLiteTransactionListener;)V");
+        beginTransactionWithListener(arg0);
     }
 
     public SQLiteStatement compileStatement(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->compileStatement(Ljava/lang/String;)Landroid/database/sqlite/SQLiteStatement;");
+        return new SQLiteStatement(this, arg0);
     }
 
     public static SQLiteDatabase create(SQLiteDatabase.CursorFactory arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->create(Landroid/database/sqlite/SQLiteDatabase$CursorFactory;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(":memory:", 0);
     }
 
     public static SQLiteDatabase createInMemory(SQLiteDatabase.OpenParams arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->createInMemory(Landroid/database/sqlite/SQLiteDatabase$OpenParams;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(":memory:", 0);
     }
 
     public SQLiteRawStatement createRawStatement(String arg0) {
@@ -79,211 +129,360 @@ import java.util.function.UnaryOperator;
     }
 
     public int delete(String arg0, String arg1, String[] arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->delete(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;)I");
+        String sql = "DELETE FROM " + arg0
+                + (arg1 == null || arg1.isEmpty() ? "" : " WHERE " + arg1);
+        return executeUpdateDelete(sql, arg2);
     }
 
     public static boolean deleteDatabase(File arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->deleteDatabase(Ljava/io/File;)Z");
+        java.nio.file.Path host = hostPath(arg0.getPath());
+        if (host == null) {
+            return false;
+        }
+        boolean deleted = true;
+        for (String suffix : new String[] {"", "-journal", "-wal", "-shm"}) {
+            try {
+                Files.deleteIfExists(java.nio.file.Path.of(
+                        host.toString() + suffix));
+            } catch (java.io.IOException e) {
+                deleted = false;
+            }
+        }
+        return deleted;
     }
 
     public void disableWriteAheadLogging() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->disableWriteAheadLogging()V");
+        executeSql("PRAGMA journal_mode = DELETE", null);
     }
 
     public boolean enableWriteAheadLogging() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->enableWriteAheadLogging()Z");
+        executeSql("PRAGMA journal_mode = WAL", null);
+        return true;
     }
 
     public void endTransaction() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->endTransaction()V");
+        final SQLiteTransactionListener listener;
+        final boolean commit;
+        synchronized (connectionLock) {
+            if (!inTransaction) {
+                throw new IllegalStateException(
+                        "Cannot end a transaction when none is active");
+            }
+            commit = transactionSuccessful;
+            try {
+                if (commit) {
+                    connection.commit();
+                } else {
+                    connection.rollback();
+                }
+                connection.setAutoCommit(true);
+            } catch (SQLException e) {
+                throw mapException(e, commit ? "COMMIT" : "ROLLBACK");
+            } finally {
+                listener = transactionListener;
+                inTransaction = false;
+                transactionSuccessful = false;
+                transactionThread = null;
+                transactionListener = null;
+            }
+        }
+        if (listener != null) {
+            if (commit) {
+                listener.onCommit();
+            } else {
+                listener.onRollback();
+            }
+        }
     }
 
     public void execPerConnectionSQL(String arg0, Object[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->execPerConnectionSQL(Ljava/lang/String;[Ljava/lang/Object;)V");
+        executeSql(arg0, arg1);
     }
 
     public void execSQL(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->execSQL(Ljava/lang/String;)V");
+        executeSql(arg0, null);
     }
 
     public void execSQL(String arg0, Object[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->execSQL(Ljava/lang/String;[Ljava/lang/Object;)V");
+        executeSql(arg0, arg1);
     }
 
     protected void finalize() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->finalize()V");
+        // AOSP warns about leaked databases; closing here is the safe twin.
+        onAllReferencesReleased();
     }
 
     public static String findEditTable(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->findEditTable(Ljava/lang/String;)Ljava/lang/String;");
+        if (arg0 == null) {
+            return null;
+        }
+        String sql = arg0.trim();
+        String upper = sql.toUpperCase(Locale.ROOT);
+        String[] markers = {"INSERT INTO ", "REPLACE INTO ", "UPDATE ",
+                "DELETE FROM "};
+        for (String marker : markers) {
+            if (upper.startsWith(marker)) {
+                String rest = sql.substring(marker.length()).trim();
+                int end = 0;
+                while (end < rest.length()
+                        && !Character.isWhitespace(rest.charAt(end))
+                        && rest.charAt(end) != '(') {
+                    end++;
+                }
+                return rest.substring(0, end);
+            }
+        }
+        return null;
     }
 
     public List<Pair<String, String>> getAttachedDbs() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getAttachedDbs()Ljava/util/List;");
+        try (Cursor cursor = rawQuery("PRAGMA database_list", (Object[]) null)) {
+            List<Pair<String, String>> result = new ArrayList<>();
+            while (cursor.moveToNext()) {
+                result.add(Pair.create(cursor.getString(1),
+                        cursor.getString(2)));
+            }
+            return result;
+        }
     }
 
     public long getLastChangedRowCount() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getLastChangedRowCount()J");
+        return queryLong("SELECT changes()");
     }
 
     public long getLastInsertRowId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getLastInsertRowId()J");
+        return queryLong("SELECT last_insert_rowid()");
     }
 
     public long getMaximumSize() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getMaximumSize()J");
+        return queryLong("PRAGMA max_page_count") * getPageSize();
     }
 
     public long getPageSize() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getPageSize()J");
+        return queryLong("PRAGMA page_size");
     }
 
     public String getPath() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getPath()Ljava/lang/String;");
+        return path;
     }
 
     public Map<String, String> getSyncedTables() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getSyncedTables()Ljava/util/Map;");
+        return Collections.emptyMap();
     }
 
     public long getTotalChangedRowCount() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getTotalChangedRowCount()J");
+        return queryLong("SELECT total_changes()");
     }
 
     public int getVersion() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->getVersion()I");
+        return (int) queryLong("PRAGMA user_version");
     }
 
     public boolean inTransaction() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->inTransaction()Z");
+        return inTransaction;
     }
 
     public long insert(String arg0, String arg1, ContentValues arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->insert(Ljava/lang/String;Ljava/lang/String;Landroid/content/ContentValues;)J");
+        return insertWithOnConflict(arg0, arg1, arg2, CONFLICT_NONE);
     }
 
     public long insertOrThrow(String arg0, String arg1, ContentValues arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->insertOrThrow(Ljava/lang/String;Ljava/lang/String;Landroid/content/ContentValues;)J");
+        return insertWithOnConflict(arg0, arg1, arg2, CONFLICT_NONE);
     }
 
     public long insertWithOnConflict(String arg0, String arg1, ContentValues arg2, int arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->insertWithOnConflict(Ljava/lang/String;Ljava/lang/String;Landroid/content/ContentValues;I)J");
+        StringBuilder sql = new StringBuilder("INSERT");
+        sql.append(conflictClause(arg3));
+        sql.append(" INTO ").append(arg0);
+        List<Object> args = new ArrayList<>();
+        if (arg2 == null || arg2.isEmpty()) {
+            sql.append('(').append(arg1).append(") VALUES(NULL)");
+        } else {
+            StringBuilder columns = new StringBuilder("(");
+            StringBuilder placeholders = new StringBuilder("(");
+            for (Map.Entry<String, Object> entry : arg2.valueSet()) {
+                if (columns.length() > 1) {
+                    columns.append(',');
+                    placeholders.append(',');
+                }
+                columns.append(entry.getKey());
+                placeholders.append('?');
+                args.add(entry.getValue());
+            }
+            sql.append(columns).append(") VALUES").append(placeholders)
+                    .append(')');
+        }
+        return executeInsert(sql.toString(), args.toArray());
     }
 
     public boolean isDatabaseIntegrityOk() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->isDatabaseIntegrityOk()Z");
+        try (Cursor cursor = rawQuery("PRAGMA integrity_check",
+                (Object[]) null)) {
+            return cursor.moveToFirst()
+                    && "ok".equalsIgnoreCase(cursor.getString(0));
+        }
     }
 
     public boolean isDbLockedByCurrentThread() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->isDbLockedByCurrentThread()Z");
+        return inTransaction && transactionThread == Thread.currentThread();
     }
 
     public boolean isDbLockedByOtherThreads() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->isDbLockedByOtherThreads()Z");
+        return inTransaction && transactionThread != Thread.currentThread();
     }
 
     public boolean isOpen() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->isOpen()Z");
+        synchronized (connectionLock) {
+            if (connection == null) {
+                return false;
+            }
+            try {
+                return !connection.isClosed();
+            } catch (SQLException e) {
+                return false;
+            }
+        }
     }
 
     public boolean isReadOnly() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->isReadOnly()Z");
+        return readOnly;
     }
 
     public boolean isWriteAheadLoggingEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->isWriteAheadLoggingEnabled()Z");
+        try (Cursor cursor = rawQuery("PRAGMA journal_mode", (Object[]) null)) {
+            return cursor.moveToFirst()
+                    && JOURNAL_MODE_WAL.equalsIgnoreCase(cursor.getString(0));
+        }
     }
 
+    /** AOSP markTableSyncable: deprecated no-op on modern platforms. */
     public void markTableSyncable(String arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->markTableSyncable(Ljava/lang/String;Ljava/lang/String;)V");
     }
 
     public void markTableSyncable(String arg0, String arg1, String arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->markTableSyncable(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
     }
 
     public boolean needUpgrade(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->needUpgrade(I)Z");
+        return getVersion() < arg0;
     }
 
     protected void onAllReferencesReleased() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->onAllReferencesReleased()V");
+        synchronized (connectionLock) {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (SQLException e) {
+                    // Closing is best effort, like the native finalizer.
+                }
+                connection = null;
+            }
+        }
     }
 
     public static SQLiteDatabase openDatabase(File arg0, SQLiteDatabase.OpenParams arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->openDatabase(Ljava/io/File;Landroid/database/sqlite/SQLiteDatabase$OpenParams;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(arg0.getPath(), arg1 == null ? 0 : arg1.getOpenFlags());
     }
 
     public static SQLiteDatabase openDatabase(String arg0, SQLiteDatabase.CursorFactory arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->openDatabase(Ljava/lang/String;Landroid/database/sqlite/SQLiteDatabase$CursorFactory;I)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(arg0, arg2);
     }
 
     public static SQLiteDatabase openDatabase(String arg0, SQLiteDatabase.CursorFactory arg1, int arg2, DatabaseErrorHandler arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->openDatabase(Ljava/lang/String;Landroid/database/sqlite/SQLiteDatabase$CursorFactory;ILandroid/database/DatabaseErrorHandler;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(arg0, arg2);
     }
 
     public static SQLiteDatabase openOrCreateDatabase(File arg0, SQLiteDatabase.CursorFactory arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->openOrCreateDatabase(Ljava/io/File;Landroid/database/sqlite/SQLiteDatabase$CursorFactory;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(arg0.getPath(), 0);
     }
 
     public static SQLiteDatabase openOrCreateDatabase(String arg0, SQLiteDatabase.CursorFactory arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->openOrCreateDatabase(Ljava/lang/String;Landroid/database/sqlite/SQLiteDatabase$CursorFactory;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(arg0, 0);
     }
 
     public static SQLiteDatabase openOrCreateDatabase(String arg0, SQLiteDatabase.CursorFactory arg1, DatabaseErrorHandler arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->openOrCreateDatabase(Ljava/lang/String;Landroid/database/sqlite/SQLiteDatabase$CursorFactory;Landroid/database/DatabaseErrorHandler;)Landroid/database/sqlite/SQLiteDatabase;");
+        return open(arg0, 0);
     }
 
     public Cursor query(boolean arg0, String arg1, String[] arg2, String arg3, String[] arg4, String arg5, String arg6, String arg7, String arg8) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->query(ZLjava/lang/String;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
+        return rawQuery(buildQuery(arg0, arg1, arg2, arg3, arg5, arg6, arg7,
+                arg8), arg4);
     }
 
     public Cursor query(boolean arg0, String arg1, String[] arg2, String arg3, String[] arg4, String arg5, String arg6, String arg7, String arg8, CancellationSignal arg9) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->query(ZLjava/lang/String;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/os/CancellationSignal;)Landroid/database/Cursor;");
+        return query(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
     }
 
     public Cursor query(String arg0, String[] arg1, String arg2, String[] arg3, String arg4, String arg5, String arg6) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->query(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
+        return query(false, arg0, arg1, arg2, arg3, arg4, arg5, arg6, null);
     }
 
     public Cursor query(String arg0, String[] arg1, String arg2, String[] arg3, String arg4, String arg5, String arg6, String arg7) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->query(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
+        return query(false, arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
     }
 
     public Cursor queryWithFactory(SQLiteDatabase.CursorFactory arg0, boolean arg1, String arg2, String[] arg3, String arg4, String[] arg5, String arg6, String arg7, String arg8, String arg9) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->queryWithFactory(Landroid/database/sqlite/SQLiteDatabase$CursorFactory;ZLjava/lang/String;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
+        return query(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
     }
 
     public Cursor queryWithFactory(SQLiteDatabase.CursorFactory arg0, boolean arg1, String arg2, String[] arg3, String arg4, String[] arg5, String arg6, String arg7, String arg8, String arg9, CancellationSignal arg10) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->queryWithFactory(Landroid/database/sqlite/SQLiteDatabase$CursorFactory;ZLjava/lang/String;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/os/CancellationSignal;)Landroid/database/Cursor;");
+        return query(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
     }
 
     public Cursor rawQuery(String arg0, String[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->rawQuery(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;");
+        return rawQuery(arg0, (Object[]) arg1);
     }
 
     public Cursor rawQuery(String arg0, String[] arg1, CancellationSignal arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->rawQuery(Ljava/lang/String;[Ljava/lang/String;Landroid/os/CancellationSignal;)Landroid/database/Cursor;");
+        return rawQuery(arg0, (Object[]) arg1);
+    }
+
+    /** Query with already-typed bind values (statements, internal callers). */
+    Cursor rawQuery(String arg0, Object[] arg1) {
+        synchronized (connectionLock) {
+            try (PreparedStatement statement =
+                    connection.prepareStatement(arg0)) {
+                JdbcSQLite.bind(statement, arg1);
+                try (ResultSet results = statement.executeQuery()) {
+                    ResultSetMetaData meta = results.getMetaData();
+                    int count = meta.getColumnCount();
+                    String[] names = new String[count];
+                    for (int i = 0; i < count; i++) {
+                        names[i] = meta.getColumnLabel(i + 1);
+                    }
+                    List<Object[]> rows = new ArrayList<>();
+                    while (results.next()) {
+                        Object[] row = new Object[count];
+                        for (int i = 0; i < count; i++) {
+                            row[i] = JdbcSQLite.value(results, i + 1);
+                        }
+                        rows.add(row);
+                    }
+                    return new SQLiteCursor(names, rows);
+                }
+            } catch (SQLException e) {
+                throw mapException(e, arg0);
+            }
+        }
     }
 
     public Cursor rawQueryWithFactory(SQLiteDatabase.CursorFactory arg0, String arg1, String[] arg2, String arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->rawQueryWithFactory(Landroid/database/sqlite/SQLiteDatabase$CursorFactory;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
+        return rawQuery(arg1, arg2);
     }
 
     public Cursor rawQueryWithFactory(SQLiteDatabase.CursorFactory arg0, String arg1, String[] arg2, String arg3, CancellationSignal arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->rawQueryWithFactory(Landroid/database/sqlite/SQLiteDatabase$CursorFactory;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Landroid/os/CancellationSignal;)Landroid/database/Cursor;");
+        return rawQuery(arg1, arg2);
     }
 
     public static int releaseMemory() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->releaseMemory()I");
+        return 0;
     }
 
     public long replace(String arg0, String arg1, ContentValues arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->replace(Ljava/lang/String;Ljava/lang/String;Landroid/content/ContentValues;)J");
+        return insertWithOnConflict(arg0, arg1, arg2, CONFLICT_REPLACE);
     }
 
     public long replaceOrThrow(String arg0, String arg1, ContentValues arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->replaceOrThrow(Ljava/lang/String;Ljava/lang/String;Landroid/content/ContentValues;)J");
+        return insertWithOnConflict(arg0, arg1, arg2, CONFLICT_REPLACE);
     }
 
     public void setCustomAggregateFunction(String arg0, BinaryOperator<String> arg1) {
@@ -295,100 +494,283 @@ import java.util.function.UnaryOperator;
     }
 
     public void setForeignKeyConstraintsEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setForeignKeyConstraintsEnabled(Z)V");
+        executeSql("PRAGMA foreign_keys = " + (arg0 ? "ON" : "OFF"), null);
     }
 
     public void setLocale(Locale arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setLocale(Ljava/util/Locale;)V");
+        // Android installs a LOCALIZED collator here; the host engine keeps
+        // its default collation, which matches an unlocalized database.
     }
 
+    /** AOSP setLockingEnabled: deprecated no-op. */
     public void setLockingEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setLockingEnabled(Z)V");
     }
 
     public void setMaxSqlCacheSize(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setMaxSqlCacheSize(I)V");
+        // Statements are prepared on demand; there is no cache to size.
     }
 
     public long setMaximumSize(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setMaximumSize(J)J");
+        long pages = Math.max(1, arg0 / getPageSize());
+        executeSql("PRAGMA max_page_count = " + pages, null);
+        return getMaximumSize();
     }
 
     public void setPageSize(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setPageSize(J)V");
+        executeSql("PRAGMA page_size = " + arg0, null);
     }
 
     public void setTransactionSuccessful() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setTransactionSuccessful()V");
+        if (!inTransaction) {
+            throw new IllegalStateException(
+                    "setTransactionSuccessful called outside a transaction");
+        }
+        transactionSuccessful = true;
     }
 
     public void setVersion(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->setVersion(I)V");
+        executeSql("PRAGMA user_version = " + arg0, null);
     }
 
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->toString()Ljava/lang/String;");
+        return "SQLiteDatabase{" + path + "}";
     }
 
     public int update(String arg0, ContentValues arg1, String arg2, String[] arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->update(Ljava/lang/String;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I");
+        return updateWithOnConflict(arg0, arg1, arg2, arg3, CONFLICT_NONE);
     }
 
     public int updateWithOnConflict(String arg0, ContentValues arg1, String arg2, String[] arg3, int arg4) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->updateWithOnConflict(Ljava/lang/String;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;I)I");
+        if (arg1 == null || arg1.isEmpty()) {
+            throw new IllegalArgumentException("Empty values");
+        }
+        StringBuilder sql = new StringBuilder("UPDATE");
+        sql.append(conflictClause(arg4));
+        sql.append(' ').append(arg0).append(" SET ");
+        List<Object> args = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : arg1.valueSet()) {
+            if (args.size() > 0) {
+                sql.append(',');
+            }
+            sql.append(entry.getKey()).append("=?");
+            args.add(entry.getValue());
+        }
+        if (arg2 != null && !arg2.isEmpty()) {
+            sql.append(" WHERE ").append(arg2);
+        }
+        if (arg3 != null) {
+            Collections.addAll(args, arg3);
+        }
+        return executeUpdateDelete(sql.toString(), args.toArray());
     }
 
     public void validateSql(String arg0, CancellationSignal arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->validateSql(Ljava/lang/String;Landroid/os/CancellationSignal;)V");
+        synchronized (connectionLock) {
+            try (PreparedStatement statement =
+                    connection.prepareStatement(arg0)) {
+                // Preparing validates the SQL without executing it.
+            } catch (SQLException e) {
+                throw mapException(e, arg0);
+            }
+        }
     }
 
     public boolean yieldIfContended() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->yieldIfContended()Z");
+        return false;
     }
 
     public boolean yieldIfContendedSafely() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->yieldIfContendedSafely()Z");
+        return false;
     }
 
     public boolean yieldIfContendedSafely(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase;->yieldIfContendedSafely(J)Z");
+        return false;
     }
-        public static interface CursorFactory {
+
+    // ------------------------------------------------------------------
+    // Execution primitives shared with SQLiteStatement.
+    // ------------------------------------------------------------------
+
+    void executeSql(String arg0, Object[] arg1) {
+        synchronized (connectionLock) {
+            try (PreparedStatement statement =
+                    connection.prepareStatement(arg0)) {
+                JdbcSQLite.bind(statement, arg1);
+                statement.execute();
+            } catch (SQLException e) {
+                throw mapException(e, arg0);
+            }
+        }
+    }
+
+    int executeUpdateDelete(String arg0, Object[] arg1) {
+        synchronized (connectionLock) {
+            try (PreparedStatement statement =
+                    connection.prepareStatement(arg0)) {
+                JdbcSQLite.bind(statement, arg1);
+                return statement.executeUpdate();
+            } catch (SQLException e) {
+                throw mapException(e, arg0);
+            }
+        }
+    }
+
+    long executeInsert(String arg0, Object[] arg1) {
+        executeUpdateDelete(arg0, arg1);
+        return getLastInsertRowId();
+    }
+
+    private long queryLong(String arg0) {
+        try (Cursor cursor = rawQuery(arg0, (Object[]) null)) {
+            return cursor.moveToFirst() ? cursor.getLong(0) : 0;
+        }
+    }
+
+    private static String buildQuery(boolean distinct, String table,
+            String[] columns, String selection, String groupBy, String having,
+            String orderBy, String limit) {
+        StringBuilder sql = new StringBuilder("SELECT ");
+        if (distinct) {
+            sql.append("DISTINCT ");
+        }
+        if (columns == null || columns.length == 0) {
+            sql.append('*');
+        } else {
+            sql.append(String.join(", ", columns));
+        }
+        sql.append(" FROM ").append(table);
+        if (selection != null && !selection.isEmpty()) {
+            sql.append(" WHERE ").append(selection);
+        }
+        if (groupBy != null && !groupBy.isEmpty()) {
+            sql.append(" GROUP BY ").append(groupBy);
+        }
+        if (having != null && !having.isEmpty()) {
+            sql.append(" HAVING ").append(having);
+        }
+        if (orderBy != null && !orderBy.isEmpty()) {
+            sql.append(" ORDER BY ").append(orderBy);
+        }
+        if (limit != null && !limit.isEmpty()) {
+            sql.append(" LIMIT ").append(limit);
+        }
+        return sql.toString();
+    }
+
+    private static String conflictClause(int algorithm) {
+        switch (algorithm) {
+            case CONFLICT_REPLACE:
+                return " OR REPLACE";
+            case CONFLICT_IGNORE:
+                return " OR IGNORE";
+            case CONFLICT_ABORT:
+                return " OR ABORT";
+            case CONFLICT_FAIL:
+                return " OR FAIL";
+            case CONFLICT_ROLLBACK:
+                return " OR ROLLBACK";
+            default:
+                return "";
+        }
+    }
+
+    private static SQLiteException mapException(SQLException cause,
+            String sql) {
+        String message = cause.getMessage();
+        if (message != null && message.contains("SQLITE_CONSTRAINT")) {
+            return new SQLiteConstraintException(message, cause);
+        }
+        if (message != null && message.contains("SQLITE_BUSY")) {
+            return new SQLiteDatabaseLockedException(message, cause);
+        }
+        if (message != null && message.contains("SQLITE_READONLY")) {
+            return new SQLiteReadOnlyDatabaseException(message, cause);
+        }
+        return new SQLiteException(message + " (while running: " + sql + ")",
+                cause);
+    }
+
+    private static SQLiteDatabase open(String guestPath, int flags) {
+        SQLiteDatabase database = new SQLiteDatabase();
+        database.path = guestPath;
+        database.readOnly = (flags & OPEN_READONLY) != 0;
+        try {
+            if (guestPath == null || ":memory:".equals(guestPath)) {
+                database.path = ":memory:";
+                database.connection = JdbcSQLite.openMemory();
+            } else {
+                java.nio.file.Path host = hostPath(guestPath);
+                if (host == null) {
+                    throw new SQLiteCantOpenDatabaseException(
+                            "path is outside the app sandbox: " + guestPath);
+                }
+                database.connection =
+                        JdbcSQLite.open(host, database.readOnly);
+            }
+        } catch (SQLException e) {
+            throw new SQLiteCantOpenDatabaseException(
+                    "cannot open " + guestPath + ": " + e.getMessage(), e);
+        }
+        if ((flags & ENABLE_WRITE_AHEAD_LOGGING) != 0) {
+            database.enableWriteAheadLogging();
+        }
+        return database;
+    }
+
+    /**
+     * Host file for a database path: guest app-data paths map through
+     * {@link AppFiles}; an unconfigured (framework-test) run uses the path as
+     * given so tests can open a temp file directly.
+     */
+    private static java.nio.file.Path hostPath(String guestPath) {
+        java.nio.file.Path mapped = AppFiles.resolveGuestPath(guestPath);
+        if (mapped != null) {
+            return mapped;
+        }
+        if (AppFiles.dataDir() != null) {
+            return null;
+        }
+        return new File(guestPath).toPath();
+    }
+
+    public static interface CursorFactory {
 
         public abstract Cursor newCursor(SQLiteDatabase arg0, SQLiteCursorDriver arg1, String arg2, SQLiteQuery arg3);
         }
+
+    /** AOSP SQLiteDatabase.OpenParams: the optional open-time settings. */
         public static class OpenParams {
 
         public SQLiteDatabase.CursorFactory getCursorFactory() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getCursorFactory()Landroid/database/sqlite/SQLiteDatabase$CursorFactory;");
+            return null;
         }
 
         public DatabaseErrorHandler getErrorHandler() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getErrorHandler()Landroid/database/DatabaseErrorHandler;");
+            return null;
         }
 
         public long getIdleConnectionTimeout() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getIdleConnectionTimeout()J");
+            return 0;
         }
 
         public String getJournalMode() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getJournalMode()Ljava/lang/String;");
+            return JOURNAL_MODE_DELETE;
         }
 
         public int getLookasideSlotCount() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getLookasideSlotCount()I");
+            return 0;
         }
 
         public int getLookasideSlotSize() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getLookasideSlotSize()I");
+            return 0;
         }
 
         public int getOpenFlags() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getOpenFlags()I");
+            return 0;
         }
 
         public String getSynchronousMode() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteDatabase$OpenParams;->getSynchronousMode()Ljava/lang/String;");
+            return SYNC_MODE_NORMAL;
         }
         }
     }

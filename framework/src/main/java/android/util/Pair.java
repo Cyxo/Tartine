@@ -1,31 +1,41 @@
 package android.util;
 
+import java.util.Objects;
+
+/** AOSP Pair: an immutable two-value tuple. */
     public class Pair<F, S> {
 
-    public Object first;
-    public Object second;
+    public final F first;
+    public final S second;
 
-    public Pair(Object arg0, Object arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/Pair;-><init>(Ljava/lang/Object;Ljava/lang/Object;)V");
+    public Pair(F arg0, S arg1) {
+        first = arg0;
+        second = arg1;
     }
 
     public static <A, B> Pair<A, B> create(A arg0, B arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/Pair;->create(Ljava/lang/Object;Ljava/lang/Object;)Landroid/util/Pair;");
+        return new Pair<>(arg0, arg1);
     }
 
     public boolean equals(Object arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/Pair;->equals(Ljava/lang/Object;)Z");
+        if (!(arg0 instanceof Pair)) {
+            return false;
+        }
+        Pair<?, ?> other = (Pair<?, ?>) arg0;
+        return Objects.equals(first, other.first)
+                && Objects.equals(second, other.second);
     }
 
     public int hashCode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/Pair;->hashCode()I");
+        return Objects.hashCode(first) * 31 + Objects.hashCode(second);
     }
 
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/util/Pair;->toString()Ljava/lang/String;");
+        return "Pair{" + first + ", " + second + '}';
     }
 
         /** Scratch mirror constructor (SkeletonGen). */
         public Pair() {
+            this(null, null);
         }
     }

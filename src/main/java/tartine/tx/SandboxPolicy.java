@@ -523,6 +523,21 @@ public final class SandboxPolicy {
             // denied.
             return null;
         }
+        if (name.equals("java.nio.channels.FileChannel")
+                || name.equals("java.nio.channels.FileLock")
+                || name.equals("java.nio.channels.InterruptibleChannel")
+                || name.equals("java.nio.channels.AbstractInterruptibleChannel")
+                || name.equals("java.nio.channels.SeekableByteChannel")
+                || name.equals("java.nio.channels.GatheringByteChannel")
+                || name.equals("java.nio.channels.ScatteringByteChannel")) {
+            // Android exposes FileOutputStream/FileInputStream.getChannel()
+            // and FileChannel.lock(). Room's ProcessLock needs exactly that
+            // for its multi-process lock file. The only channels a guest can
+            // obtain come from its own Vfs-mapped file streams, so the file
+            // they act on is already inside the sandbox; channel factories
+            // (FileChannel.open, SocketChannel, ...) stay denied.
+            return null;
+        }
         if (name.startsWith("java.nio.channels.")) {
             return "channels are not available: " + name;
         }

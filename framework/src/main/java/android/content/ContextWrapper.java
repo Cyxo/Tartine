@@ -136,7 +136,10 @@ import java.util.function.IntConsumer;
     }
 
     public Context createConfigurationContext(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->createConfigurationContext(Landroid/content/res/Configuration;)Landroid/content/Context;");
+        // AOSP ContextWrapper delegates to the base; a base-less wrapper is
+        // its own root, like the other context methods on the shell.
+        return mBase == null ? super.createConfigurationContext(arg0)
+                : mBase.createConfigurationContext(arg0);
     }
 
     public Context createContext(ContextParams arg0) {

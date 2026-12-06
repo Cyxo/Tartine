@@ -283,8 +283,20 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->createAttributionContext(Ljava/lang/String;)Landroid/content/Context;");
     }
 
+    /**
+     * AOSP ContextImpl.createConfigurationContext: a context whose resources
+     * carry the override configuration. The shell has one Resources per
+     * context, so the override is applied to a fresh context's own
+     * configuration (density and display metrics are inherited).
+     */
     public Context createConfigurationContext(Configuration arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->createConfigurationContext(Landroid/content/res/Configuration;)Landroid/content/Context;");
+        if (arg0 == null) {
+            throw new NullPointerException("overrideConfiguration");
+        }
+        Context context = new Context();
+        context.getResources().updateConfiguration(arg0,
+                getResources().getDisplayMetrics());
+        return context;
     }
 
     public Context createContext(ContextParams arg0) {

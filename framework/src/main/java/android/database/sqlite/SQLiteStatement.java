@@ -1,19 +1,33 @@
 package android.database.sqlite;
 
+import android.database.Cursor;
 import android.os.ParcelFileDescriptor;
 
+/**
+ * AOSP SQLiteStatement: executes one compiled statement. Execution goes to
+ * the same host SQLite connection as the owning database, so transactions
+ * and constraint failures behave like the platform's.
+ */
     public class SQLiteStatement extends SQLiteProgram {
 
+    SQLiteStatement(SQLiteDatabase database, String sql) {
+        super(database, sql);
+    }
+
+    /** Scratch mirror constructor (SkeletonGen). */
+    public SQLiteStatement() {
+    }
+
     public void execute() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteStatement;->execute()V");
+        database.executeSql(sql, args());
     }
 
     public long executeInsert() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteStatement;->executeInsert()J");
+        return database.executeInsert(sql, args());
     }
 
     public int executeUpdateDelete() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteStatement;->executeUpdateDelete()I");
+        return database.executeUpdateDelete(sql, args());
     }
 
     public ParcelFileDescriptor simpleQueryForBlobFileDescriptor() {
@@ -21,14 +35,26 @@ import android.os.ParcelFileDescriptor;
     }
 
     public long simpleQueryForLong() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteStatement;->simpleQueryForLong()J");
+        try (Cursor cursor = database.rawQuery(sql, args())) {
+            if (!cursor.moveToFirst()) {
+                throw new SQLiteDoneException(
+                        "no row for a single-value query");
+            }
+            return cursor.getLong(0);
+        }
     }
 
     public String simpleQueryForString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteStatement;->simpleQueryForString()Ljava/lang/String;");
+        try (Cursor cursor = database.rawQuery(sql, args())) {
+            if (!cursor.moveToFirst()) {
+                throw new SQLiteDoneException(
+                        "no row for a single-value query");
+            }
+            return cursor.getString(0);
+        }
     }
 
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/sqlite/SQLiteStatement;->toString()Ljava/lang/String;");
+        return "SQLiteStatement{" + sql + "}";
     }
     }

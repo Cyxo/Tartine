@@ -17,6 +17,9 @@ dependencies {
     // supplies the implementation at runtime; tests use a recording backend
     // over gfx-api and stay native-free.
     api project(':gfx-api')
+    // Real SQLite semantics for android.database.sqlite.*: the host driver is
+    // Apache-2.0 and runs on the desktop JVM (no guest native ARM code).
+    implementation 'org.xerial:sqlite-jdbc:3.25.2'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.14.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.4'
 }

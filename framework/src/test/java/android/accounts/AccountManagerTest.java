@@ -47,6 +47,12 @@ class AccountManagerTest {
         assertEquals("new-secret", manager.getPassword(account));
         assertNull(manager.getUserData(account, "missing"));
 
+        // AOSP drops the row for a null value instead of storing it.
+        manager.setUserData(account, "uuid", null);
+        assertNull(manager.getUserData(account, "uuid"));
+        manager.setUserData(account, "uuid", "user-3");
+        assertEquals("user-3", manager.getUserData(account, "uuid"));
+
         AtomicBoolean called = new AtomicBoolean();
         AccountManagerFuture<Boolean> future = manager.removeAccount(account,
                 result -> called.set(true), null);

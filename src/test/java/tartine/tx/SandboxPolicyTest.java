@@ -32,6 +32,13 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial("java/nio/channels/Channel"));
         assertNull(SandboxPolicy.classDenial("java/nio/channels/ReadableByteChannel"));
         assertNull(SandboxPolicy.classDenial("java/nio/channels/ByteChannel"));
+        // Room's ProcessLock needs getChannel().lock() on a Vfs-mapped file.
+        assertNull(SandboxPolicy.classDenial("java/nio/channels/FileChannel"));
+        assertNull(SandboxPolicy.classDenial("java/nio/channels/FileLock"));
+        assertNull(SandboxPolicy.classDenial(
+                "java/nio/channels/AbstractInterruptibleChannel"));
+        assertNull(SandboxPolicy.classDenial(
+                "java/nio/channels/SeekableByteChannel"));
         assertNull(SandboxPolicy.classDenial("java/util/logging/Logger"));
         assertNull(SandboxPolicy.classDenial("java/util/logging/Level"));
         assertNull(SandboxPolicy.classDenial("javax/security/auth/x500/X500Principal"));
@@ -63,7 +70,6 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.classDenial("java/io/RandomAccessFile"));
         assertNotNull(SandboxPolicy.classDenial("java/io/FileDescriptor"));
         assertNotNull(SandboxPolicy.classDenial("java/nio/file/Path"));
-        assertNotNull(SandboxPolicy.classDenial("java/nio/channels/FileChannel"));
         assertNotNull(SandboxPolicy.classDenial("java/nio/channels/SocketChannel"));
         // Runtime is a real host type now; only its dangerous members deny.
         assertNull(SandboxPolicy.classDenial("java/lang/Runtime"));

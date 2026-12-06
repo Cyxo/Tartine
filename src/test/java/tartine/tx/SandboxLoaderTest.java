@@ -55,6 +55,9 @@ class SandboxLoaderTest {
         assertSame(Method.class, loader.loadClass("java.lang.reflect.Method"));
         assertSame(Paint.class, loader.loadClass("android.graphics.Paint"));
         assertSame(GuestFile.class, loader.loadClass("tartine.guest.GuestFile"));
+        // Vfs-mapped file streams expose their channel (Room's ProcessLock).
+        assertSame(java.nio.channels.FileChannel.class,
+                loader.loadGuestClass("java.nio.channels.FileChannel"));
     }
 
     @Test
@@ -62,7 +65,7 @@ class SandboxLoaderTest {
         String[] names = {
             "java.net.DatagramSocket",
             "java.nio.file.Path",
-            "java.nio.channels.FileChannel",
+            "java.nio.channels.SocketChannel",
             "java.lang.ProcessBuilder",
             "java.lang.ClassLoader",
             "java.lang.invoke.MethodHandles",

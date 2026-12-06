@@ -101,7 +101,11 @@ public final class AccountManager {
         return true;
     }
 
-    /** Stores one user-data value on an existing account. */
+    /**
+     * Stores one user-data value on an existing account. AOSP treats a null
+     * value as deleting the entry (AccountManagerService drops the row), so
+     * the store removes the key instead of persisting a null.
+     */
     public void setUserData(Account account, String key, String value) {
         ensureLoaded();
         synchronized (accounts) {
@@ -109,7 +113,11 @@ public final class AccountManager {
             if (data == null) {
                 throw new IllegalArgumentException("Account does not exist");
             }
-            data.userData.put(key, value);
+            if (value == null) {
+                data.userData.remove(key);
+            } else {
+                data.userData.put(key, value);
+            }
         }
         save();
     }

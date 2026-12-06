@@ -35,4 +35,25 @@ public final class AppFiles {
     public static Path dataDir() {
         return dataDir;
     }
+
+    /**
+     * Maps a guest {@code /data/data/<pkg>/...} spelling to its host file
+     * inside the configured app-data mount, or null when the run has no
+     * mount (framework-only tests) or the path names somewhere else. Used by
+     * the SQLite backend, whose JDBC driver needs a real host path.
+     */
+    public static Path resolveGuestPath(String guestPath) {
+        Path dir = dataDir;
+        if (dir == null || guestPath == null) {
+            return null;
+        }
+        String normalized = guestPath.replace('\\', '/');
+        String prefix = "/data/data/";
+        if (!normalized.startsWith(prefix)) {
+            return null;
+        }
+        String rest = normalized.substring(prefix.length());
+        int slash = rest.indexOf('/');
+        return slash < 0 ? dir : dir.resolve(rest.substring(slash + 1));
+    }
 }

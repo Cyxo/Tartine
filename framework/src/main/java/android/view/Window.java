@@ -294,6 +294,27 @@ public class Window {
 
     private WindowManager.LayoutParams mAttributes;
 
+    /** AOSP Window.addFlags: setFlags(flags, flags). */
+    public void addFlags(int flags) {
+        setFlags(flags, flags);
+    }
+
+    /** AOSP Window.clearFlags: setFlags(0, flags). */
+    public void clearFlags(int flags) {
+        setFlags(0, flags);
+    }
+
+    /**
+     * AOSP Window.setFlags: replace the masked bits of the window's own
+     * LayoutParams. The shell keeps those attributes on the window, so
+     * edge-to-edge and layout flags guest code sets here are readable by
+     * {@link #getAttributes()} exactly like the platform.
+     */
+    public void setFlags(int flags, int mask) {
+        WindowManager.LayoutParams attrs = getAttributes();
+        attrs.flags = (attrs.flags & ~mask) | (flags & mask);
+    }
+
     /**
      * AOSP Window.getInsetsController (line 2995-2997) — the base Window
      * answers null and PhoneWindow overrides with the real

@@ -1,10 +1,13 @@
 package tartine;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewRootImpl;
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.logging.Logger;
@@ -191,9 +194,29 @@ final class GuestActivities implements ActivityTaskManager.Host {
     }
 
     private static void createStartResume(Activity activity) {
+        attachBaseContext(activity);
         activity.performCreate(null);
         activity.performStart();
         activity.performResume();
+    }
+
+    /**
+     * ActivityThread.handleLaunchActivity's {@code activity.attach}: every
+     * activity gets its own base context before onCreate, so the whole
+     * ContextWrapper surface (receivers, broadcasts, content resolver, ...)
+     * works instead of NPE-ing on a null base. The protected framework method
+     * is opened the same way the application attach does it in Main.
+     */
+    private static void attachBaseContext(Activity activity) {
+        try {
+            Method attach = ContextWrapper.class.getDeclaredMethod(
+                    "attachBaseContext", Context.class);
+            attach.setAccessible(true);
+            attach.invoke(activity, new Context());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            log.info("activities: attachBaseContext failed: " + e
+                    + (e.getCause() == null ? "" : " <- " + e.getCause()));
+        }
     }
 
     /** handleResumeActivity's wm.addView(decor) on the shared root. */
