@@ -380,7 +380,13 @@ import tartine.fw.JdbcSQLite;
     }
 
     public static SQLiteDatabase openDatabase(File arg0, SQLiteDatabase.OpenParams arg1) {
-        return open(arg0.getPath(), arg1 == null ? 0 : arg1.getOpenFlags());
+        SQLiteDatabase database = open(arg0.getPath(),
+                arg1 == null ? 0 : arg1.getOpenFlags());
+        if (arg1 != null && JOURNAL_MODE_WAL.equalsIgnoreCase(
+                arg1.getJournalMode())) {
+            database.enableWriteAheadLogging();
+        }
+        return database;
     }
 
     public static SQLiteDatabase openDatabase(String arg0, SQLiteDatabase.CursorFactory arg1, int arg2) {
@@ -741,36 +747,90 @@ import tartine.fw.JdbcSQLite;
     /** AOSP SQLiteDatabase.OpenParams: the optional open-time settings. */
         public static class OpenParams {
 
+        private CursorFactory cursorFactory;
+        private DatabaseErrorHandler errorHandler;
+        private long idleConnectionTimeout;
+        private String journalMode = JOURNAL_MODE_DELETE;
+        private int lookasideSlotCount;
+        private int lookasideSlotSize;
+        private int openFlags;
+        private String synchronousMode = SYNC_MODE_NORMAL;
+
         public SQLiteDatabase.CursorFactory getCursorFactory() {
-            return null;
+            return cursorFactory;
         }
 
         public DatabaseErrorHandler getErrorHandler() {
-            return null;
+            return errorHandler;
         }
 
         public long getIdleConnectionTimeout() {
-            return 0;
+            return idleConnectionTimeout;
         }
 
         public String getJournalMode() {
-            return JOURNAL_MODE_DELETE;
+            return journalMode;
         }
 
         public int getLookasideSlotCount() {
-            return 0;
+            return lookasideSlotCount;
         }
 
         public int getLookasideSlotSize() {
-            return 0;
+            return lookasideSlotSize;
         }
 
         public int getOpenFlags() {
-            return 0;
+            return openFlags;
         }
 
         public String getSynchronousMode() {
-            return SYNC_MODE_NORMAL;
+            return synchronousMode;
+        }
+
+        /** AOSP OpenParams.Builder: accumulates the open-time settings. */
+        public static final class Builder {
+            private final OpenParams params = new OpenParams();
+
+            public Builder setCursorFactory(CursorFactory factory) {
+                params.cursorFactory = factory;
+                return this;
+            }
+
+            public Builder setErrorHandler(DatabaseErrorHandler handler) {
+                params.errorHandler = handler;
+                return this;
+            }
+
+            public Builder setIdleConnectionTimeout(long timeout) {
+                params.idleConnectionTimeout = timeout;
+                return this;
+            }
+
+            public Builder setJournalMode(String mode) {
+                params.journalMode = mode;
+                return this;
+            }
+
+            public Builder setLookasideConfig(int slotSize, int slotCount) {
+                params.lookasideSlotSize = slotSize;
+                params.lookasideSlotCount = slotCount;
+                return this;
+            }
+
+            public Builder setOpenFlags(int flags) {
+                params.openFlags = flags;
+                return this;
+            }
+
+            public Builder setSynchronousMode(String mode) {
+                params.synchronousMode = mode;
+                return this;
+            }
+
+            public OpenParams build() {
+                return params;
+            }
         }
         }
     }

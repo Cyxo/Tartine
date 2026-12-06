@@ -19,6 +19,7 @@ public abstract class SQLiteOpenHelper {
     private SQLiteDatabase database;
     private boolean initializing;
     private boolean writeAheadLogging;
+    private SQLiteDatabase.OpenParams openParams;
 
     public SQLiteOpenHelper(Context context, String name,
             SQLiteDatabase.CursorFactory factory, int version) {
@@ -48,6 +49,7 @@ public abstract class SQLiteOpenHelper {
             SQLiteDatabase.CursorFactory factory, int version,
             SQLiteDatabase.OpenParams openParams) {
         this(context, name, factory, version, (DatabaseErrorHandler) null);
+        this.openParams = openParams;
     }
 
     /** Opens (upgrading when needed) the database for writing. */
@@ -61,8 +63,11 @@ public abstract class SQLiteOpenHelper {
         }
         initializing = true;
         try {
-            SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(
-                    context.getDatabasePath(name), factory);
+            SQLiteDatabase db = openParams != null
+                    ? SQLiteDatabase.openDatabase(
+                            context.getDatabasePath(name), openParams)
+                    : SQLiteDatabase.openOrCreateDatabase(
+                            context.getDatabasePath(name), factory);
             configure(db);
             database = db;
             return db;
@@ -134,7 +139,9 @@ public abstract class SQLiteOpenHelper {
     public void setLookasideConfig(int slotSize, int slotCount) {
     }
 
+    /** AOSP setOpenParams: takes effect on the next (re)open. */
     public void setOpenParams(SQLiteDatabase.OpenParams openParams) {
+        this.openParams = openParams;
     }
 
     public void setIdleConnectionTimeout(long idleTimeoutMs) {
