@@ -470,15 +470,12 @@ import tartine.fw.ThemeMode;
             if (node != null) {
                 return new XmlResourceParserImpl(node);
             }
-            // Unknown ids are an app-visible miss, not a shell gap: AOSP
-            // throws NotFoundException and callers (ConstraintLayout's
-            // optional constraintSet attribute) catch it.
-            if (arg0 == 0 || host.resourceName(arg0, 1) == null) {
-                throw new NotFoundException("Resource ID #0x"
-                        + Integer.toHexString(arg0));
-            }
         }
-        throw gap("getXml(I)Landroid/content/res/XmlResourceParser;", arg0);
+        // AOSP getXml on a non-XML resource (a flat color, a missing id, a
+        // value without a document) throws NotFoundException; appcompat's
+        // ComplexColor inflation relies on that to fall back to flat colors.
+        throw new NotFoundException("Resource ID #0x"
+                + Integer.toHexString(arg0));
     }
 
     public final Resources.Theme newTheme() {

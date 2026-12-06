@@ -186,7 +186,19 @@ public final class ResourceHostAdapter implements AppResourceHost {
 
     @Override
     public XmlNode xml(int resId) {
-        ResourceTable.ConfValue conf = table.value(resId & 0xFFFFFFFFL, device);
+        // Aliases (@color/x -> @color/y) resolve before the file lookup, the
+        // same way value() follows references; otherwise an indirect XML
+        // resource would look like a missing one.
+        ResourceTable.ConfValue conf = null;
+        int current = resId;
+        for (int depth = 0; depth <= MAX_DEPTH && current > 0; depth++) {
+            conf = table.value(current & 0xFFFFFFFFL, device);
+            if (conf == null || conf.dataType() != TYPE_REFERENCE) {
+                break;
+            }
+            current = conf.data();
+            conf = null;
+        }
         if (conf == null || conf.dataType() != TYPE_STRING) {
             return null;
         }
