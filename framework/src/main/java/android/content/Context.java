@@ -683,6 +683,12 @@ import tartine.fw.PermissionManager;
         if ("clipboard".equals(name)) {
             return new ClipboardManager(this);
         }
+        if (INPUT_METHOD_SERVICE.equals(name)) {
+            if (mInputMethodManager == null) {
+                mInputMethodManager = new android.view.inputmethod.InputMethodManager();
+            }
+            return mInputMethodManager;
+        }
         if (LAYOUT_INFLATER_SERVICE.equals(name)) {
             return getLayoutInflater();
         }
@@ -703,6 +709,7 @@ import tartine.fw.PermissionManager;
     }
 
     private android.view.LayoutInflater mLayoutInflater;
+    private android.view.inputmethod.InputMethodManager mInputMethodManager;
 
     /**
      * AOSP frameworks-base core/java/android/content/Context.java#
@@ -725,6 +732,10 @@ import tartine.fw.PermissionManager;
         if (serviceClass.getName().equals(
                 "android.view.accessibility.AccessibilityManager")) {
             return "accessibility";
+        }
+        if (serviceClass.getName().equals(
+                "android.view.inputmethod.InputMethodManager")) {
+            return INPUT_METHOD_SERVICE;
         }
         if (serviceClass.getName().equals(
                 "android.app.job.JobScheduler")) {
