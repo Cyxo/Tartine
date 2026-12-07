@@ -28,7 +28,7 @@ public class BaseBundle {
     HashMap<String, Object> mMap = new HashMap<>();
 
     /** AOSP BaseBundle line 140. */
-    private ClassLoader mClassLoader;
+    ClassLoader mClassLoader;
 
     /**
      * AOSP BaseBundle(ClassLoader, capacity): null loader means the app's

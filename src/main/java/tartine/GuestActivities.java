@@ -10,6 +10,8 @@ import android.view.ViewRootImpl;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.logging.Logger;
 import tartine.fw.ActivityTaskManager;
 
@@ -41,6 +43,13 @@ final class GuestActivities implements ActivityTaskManager.Host {
     private final ViewRootImpl root;
     private final Runnable onEmpty;
     private final Deque<Activity> stack = new ArrayDeque<>();
+    /** Pending result requests, keyed by the launched activity. */
+    private final Map<Activity, ResultRequest> results =
+            new IdentityHashMap<>();
+
+    /** Who to notify, and with what request code, when a child finishes. */
+    private record ResultRequest(Activity caller, int requestCode) {
+    }
 
     GuestActivities(ClassLoader loader, ViewRootImpl root, Runnable onEmpty) {
         this.loader = loader;
@@ -79,11 +88,20 @@ final class GuestActivities implements ActivityTaskManager.Host {
     @Override
     public void startActivity(Intent intent,
             ActivityTaskManager.ResolvedActivity resolved) {
-        onMain(() -> startActivityOnMain(intent, resolved));
+        onMain(() -> startActivityOnMain(intent, resolved, null, 0));
+    }
+
+    @Override
+    public void startActivityForResult(Intent intent,
+            ActivityTaskManager.ResolvedActivity resolved, Activity caller,
+            int requestCode) {
+        onMain(() -> startActivityOnMain(intent, resolved, caller,
+                requestCode));
     }
 
     private void startActivityOnMain(Intent intent,
-            ActivityTaskManager.ResolvedActivity resolved) {
+            ActivityTaskManager.ResolvedActivity resolved, Activity caller,
+            int requestCode) {
         Activity activity = instantiate(resolved.className());
         if (activity == null) {
             return;
@@ -92,6 +110,9 @@ final class GuestActivities implements ActivityTaskManager.Host {
             activity.setTheme(resolved.theme());
         }
         activity.setIntent(intent);
+        if (caller != null) {
+            results.put(activity, new ResultRequest(caller, requestCode));
+        }
         Activity previous = stack.peek();
         pause(previous);
         stack.push(activity);
@@ -102,6 +123,7 @@ final class GuestActivities implements ActivityTaskManager.Host {
             // activity: drop it and put the predecessor back on screen.
             log.info("activities: launch of " + resolved.className()
                     + " failed: " + e);
+            results.remove(activity);
             stack.remove(activity);
             destroy(activity);
             resumeTop();
@@ -140,7 +162,30 @@ final class GuestActivities implements ActivityTaskManager.Host {
         log.info("activities: finished " + activity.getClass().getName()
                 + " (depth " + stack.size() + ")");
         if (top) {
+            deliverResult(activity);
             resumeTop();
+        }
+    }
+
+    /**
+     * ActivityThread.handleSendResult parity: a child launched through
+     * startActivityForResult hands its result (CANCELED unless setResult ran)
+     * to the caller before the caller resumes. A caller that finished while
+     * the child was up has nobody to notify.
+     */
+    private void deliverResult(Activity child) {
+        ResultRequest request = results.remove(child);
+        if (request == null || request.caller().isFinishing()
+                || !stack.contains(request.caller())) {
+            return;
+        }
+        try {
+            request.caller().performActivityResult(request.requestCode(),
+                    child.getResultCode(), child.getResultData());
+        } catch (RuntimeException | Error e) {
+            log.info("activities: result delivery to "
+                    + request.caller().getClass().getName() + " failed: "
+                    + e);
         }
     }
 
@@ -149,6 +194,7 @@ final class GuestActivities implements ActivityTaskManager.Host {
      * effort — a guest gap in one teardown must not mask the others.
      */
     void closeAll() {
+        results.clear();
         while (!stack.isEmpty()) {
             Activity activity = stack.pop();
             pause(activity);

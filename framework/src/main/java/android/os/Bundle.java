@@ -458,7 +458,10 @@ import java.util.List;
     }
 
     public void setClassLoader(ClassLoader arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Bundle;->setClassLoader(Ljava/lang/ClassLoader;)V");
+        // AOSP: the loader used to unmarshal Parcelables in this bundle.
+        // The shell keeps live objects, so the value is metadata only; null
+        // is legal and means "no loader".
+        mClassLoader = arg0;
     }
 
     public String toString() {

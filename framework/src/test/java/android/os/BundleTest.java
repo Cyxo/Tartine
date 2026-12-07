@@ -134,6 +134,13 @@ class BundleTest {
             assertSame(guest, bundle.getClassLoader());
             assertSame(guest, new Bundle(bundle).getClassLoader());
             assertSame(guest, new Bundle(guest).getClassLoader());
+
+            ClassLoader other = new ClassLoader() {
+            };
+            bundle.setClassLoader(other);
+            assertSame(other, bundle.getClassLoader());
+            bundle.setClassLoader(null);
+            assertNull(bundle.getClassLoader());
         } finally {
             tartine.fw.GuestLoaders.reset();
         }

@@ -84,6 +84,19 @@ class IntentTest {
     }
 
     @Test
+    void extrasClassLoaderAppliesToTheExtrasBundle() {
+        Intent intent = new Intent();
+        // Nothing to update before extras exist (AOSP no-op).
+        intent.setExtrasClassLoader(null);
+
+        intent.putExtra(Intent.EXTRA_TEXT, "value");
+        ClassLoader loader = new ClassLoader() {
+        };
+        intent.setExtrasClassLoader(loader);
+        assertSame(loader, intent.getExtras().getClassLoader());
+    }
+
+    @Test
     void createChooserWrapsTheTargetWithActionTitleAndIntent() {
         Intent target = new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")

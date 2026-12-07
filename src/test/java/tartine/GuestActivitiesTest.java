@@ -100,6 +100,37 @@ class GuestActivitiesTest {
     }
 
     @Test
+    void startForResultDeliversTheChildResultBeforeResumingTheCaller() {
+        first.startActivityForResult(
+                new Intent(first, SecondActivity.class), 7);
+        SecondActivity second = (SecondActivity) activities.current();
+        events.clear();
+
+        second.setResult(Activity.RESULT_OK,
+                new Intent().putExtra("v", "payload"));
+        second.finish();
+
+        assertEquals(List.of("SecondActivity.onPause", "SecondActivity.onStop",
+                "SecondActivity.onDestroy",
+                "FirstActivity.onActivityResult:7:-1:payload",
+                "FirstActivity.onStart", "FirstActivity.onResume"), events);
+        assertSame(first, activities.current());
+    }
+
+    @Test
+    void startForResultWithoutSetResultDeliversCanceled() {
+        first.startActivityForResult(
+                new Intent(first, SecondActivity.class), 9);
+        SecondActivity second = (SecondActivity) activities.current();
+        events.clear();
+
+        second.finish();
+
+        assertTrue(events.contains(
+                "FirstActivity.onActivityResult:9:0:null"), events.toString());
+    }
+
+    @Test
     void finishPopsAndResumesThePreviousActivity() {
         first.startActivity(new Intent(first, SecondActivity.class));
         SecondActivity second = (SecondActivity) activities.current();
@@ -217,6 +248,14 @@ class GuestActivitiesTest {
         protected void onDestroy() {
             record("onDestroy");
             super.onDestroy();
+        }
+
+        @Override
+        protected void onActivityResult(int requestCode, int resultCode,
+                Intent data) {
+            record("onActivityResult:" + requestCode + ":" + resultCode + ":"
+                    + (data == null ? "null" : data.getStringExtra("v")));
+            super.onActivityResult(requestCode, resultCode, data);
         }
     }
 

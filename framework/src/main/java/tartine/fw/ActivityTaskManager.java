@@ -98,6 +98,15 @@ public final class ActivityTaskManager {
     public interface Host {
         void startActivity(Intent intent, ResolvedActivity activity);
 
+        /**
+         * Launch for a result. Hosts without result support (headless test
+         * fakes) inherit a plain launch; the desktop host overrides it.
+         */
+        default void startActivityForResult(Intent intent,
+                ResolvedActivity activity, Activity caller, int requestCode) {
+            startActivity(intent, activity);
+        }
+
         void finishActivity(Activity activity);
     }
 
@@ -202,6 +211,39 @@ public final class ActivityTaskManager {
             return false;
         }
         currentHost.startActivity(launch, target);
+        return true;
+    }
+
+    /**
+     * Implements {@code Activity.startActivityForResult}: same resolution as
+     * {@link #start}, but the host records the caller and request code and
+     * delivers the launched activity's result when it finishes.
+     */
+    public static boolean startForResult(Activity caller, Intent intent,
+            int requestCode) {
+        ResolvedActivity target;
+        Intent launch;
+        Host currentHost;
+        synchronized (LOCK) {
+            if (!configured) {
+                logIgnored(intent, "no activity table");
+                return false;
+            }
+            target = resolveLocked(intent);
+            if (target == null) {
+                logIgnored(intent, "no matching activity");
+                return false;
+            }
+            currentHost = host;
+            launch = new Intent(intent);
+            launch.setComponent(new ComponentName(packageName,
+                    target.className()));
+        }
+        if (currentHost == null) {
+            logIgnored(intent, "no activity host");
+            return false;
+        }
+        currentHost.startActivityForResult(launch, target, caller, requestCode);
         return true;
     }
 

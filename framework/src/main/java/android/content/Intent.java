@@ -1303,7 +1303,12 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public void setExtrasClassLoader(ClassLoader arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Intent;->setExtrasClassLoader(Ljava/lang/ClassLoader;)V");
+        // AOSP: the extras bundle carries the unmarshalling loader; intents
+        // without extras have nothing to update (a later putExtras keeps the
+        // bundle's own loader).
+        if (mExtras != null) {
+            mExtras.setClassLoader(arg0);
+        }
     }
 
     /** AOSP Intent.setFlags: replace the flag word. */

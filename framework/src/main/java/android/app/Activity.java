@@ -462,6 +462,68 @@ public class Activity extends ContextThemeWrapper
     private boolean mDestroyed;
     private boolean mChangingConfigurations;
 
+    // AOSP Activity result fields: a launched activity defaults to CANCELED
+    // until setResult overrides it, and exactly one startForResult may be
+    // pending per launch.
+    public static final int RESULT_CANCELED = 0;
+    public static final int RESULT_OK = -1;
+    public static final int RESULT_FIRST_USER = 1;
+
+    private int mResultCode = RESULT_CANCELED;
+    private Intent mResultData;
+
+    /** AOSP Activity.setResult(int): CANCELED plus the given code. */
+    public void setResult(int resultCode) {
+        setResult(resultCode, null);
+    }
+
+    /** AOSP Activity.setResult: the result the caller receives on finish. */
+    public void setResult(int resultCode, Intent data) {
+        mResultCode = resultCode;
+        mResultData = data;
+    }
+
+    /** AOSP Activity.getResultCode. */
+    public int getResultCode() {
+        return mResultCode;
+    }
+
+    /** AOSP Activity.getResultData. */
+    public Intent getResultData() {
+        return mResultData;
+    }
+
+    /**
+     * AOSP Activity.startActivityForResult: launch a same-app activity and
+     * ask the task manager to deliver its result to
+     * {@link #onActivityResult} when it finishes. Options are accepted for
+     * signature parity; the desktop shell has no activity transition animator.
+     */
+    public void startActivityForResult(Intent intent, int requestCode) {
+        startActivityForResult(intent, requestCode, null);
+    }
+
+    /** AOSP Activity.startActivityForResult with activity options. */
+    public void startActivityForResult(Intent intent, int requestCode,
+            Bundle options) {
+        tartine.fw.ActivityTaskManager.startForResult(this, intent,
+                requestCode);
+    }
+
+    /**
+     * AOSP Activity.onActivityResult: the default does nothing; subclasses
+     * (and ComponentActivity's registry dispatch) override it.
+     */
+    protected void onActivityResult(int requestCode, int resultCode,
+            Intent data) {
+    }
+
+    /** ActivityThread.handleSendResult parity: host-side result delivery. */
+    public final void performActivityResult(int requestCode, int resultCode,
+            Intent data) {
+        onActivityResult(requestCode, resultCode, data);
+    }
+
     /** AOSP Activity.performSaveInstanceState. */
     public final void performSaveInstanceState(Bundle outState) {
         dispatchActivityPreSaveInstanceState(outState);
