@@ -804,7 +804,8 @@ public final class Main {
             ResourceTable table =
                     ResourceTable.parse(reader.readEntry("resources.arsc"));
             ResourceTable.DeviceConfig device = new ResourceTable.DeviceConfig(
-                    DisplayConfig.densityDpi(), reader.targetSdk());
+                    DisplayConfig.densityDpi(), reader.targetSdk(),
+                    tartine.fw.ThemeMode.isDark());
             AppResources.install(new ResourceHostAdapter(table, reader, device));
             log.info("resources: " + table.packageName()
                     + " (density " + device.densityDpi() + ")");

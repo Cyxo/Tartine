@@ -32,6 +32,25 @@ class ResourceTableTest {
     }
 
     @Test
+    void nightQualifierSelectsTheNightValue() throws Exception {
+        ResourceTable table = ResourceTable.parse(Fixtures.arsc(
+                "com.example.test", List.of(
+                        new Fixtures.ArscType("color", List.of(
+                                new Fixtures.ArscEntry("icon", List.of(
+                                        Fixtures.Row.typed(0,
+                                                BinaryXml.TYPE_COLOR_ARGB8,
+                                                0xFF000000),
+                                        Fixtures.Row.night(0,
+                                                BinaryXml.TYPE_COLOR_ARGB8,
+                                                0xFFFFFFFF))))))));
+        int id = ref(1, 0);
+        assertEquals(0xFF000000, table.value(id,
+                new ResourceTable.DeviceConfig(160, 35, false)).data());
+        assertEquals(0xFFFFFFFF, table.value(id,
+                new ResourceTable.DeviceConfig(160, 35, true)).data());
+    }
+
+    @Test
     void listsValuesByIdAcrossConfigs() throws Exception {
         ResourceTable table = ResourceTable.parse(fixture());
         List<ResourceTable.ConfValue> values = table.byId(ref(1, 0));

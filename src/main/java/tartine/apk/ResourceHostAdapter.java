@@ -59,7 +59,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
             return value(resId);
         }
         ResourceTable.DeviceConfig densityDevice = new ResourceTable.DeviceConfig(
-                densityDpi, device.sdkVersion());
+                densityDpi, device.sdkVersion(), device.night());
         return new ResourceHostAdapter(table, apk, densityDevice).resolve(resId, 0);
     }
 

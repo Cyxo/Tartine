@@ -206,25 +206,30 @@ final class Fixtures {
      * the row is a complex (bag) entry (style/array/plural) with that parent.
      */
     record Row(int density, int sdkVersion, int dataType, int data,
-            String path, int parent, List<MapRow> maps) {
+            String path, int parent, List<MapRow> maps, int uiMode) {
 
         /** Inline typed value (color, reference, ...). */
         static Row typed(int density, int dataType, int data) {
-            return new Row(density, 0, dataType, data, null, 0, null);
+            return new Row(density, 0, dataType, data, null, 0, null, 0);
+        }
+
+        /** Inline typed value carrying the Configuration night bit. */
+        static Row night(int density, int dataType, int data) {
+            return new Row(density, 0, dataType, data, null, 0, null, 0x20);
         }
 
         /** File-path string value backed by the global pool. */
         static Row file(int density, String path) {
-            return new Row(density, 0, BinaryXml.TYPE_STRING, -1, path, 0, null);
+            return new Row(density, 0, BinaryXml.TYPE_STRING, -1, path, 0, null, 0);
         }
 
         static Row fileSdk(int density, int sdkVersion, String path) {
-            return new Row(density, sdkVersion, BinaryXml.TYPE_STRING, -1, path, 0, null);
+            return new Row(density, sdkVersion, BinaryXml.TYPE_STRING, -1, path, 0, null, 0);
         }
 
         /** A style/array/plural bag under one configuration. */
         static Row bag(int density, int parent, List<MapRow> maps) {
-            return new Row(density, 0, 0, 0, null, parent, List.copyOf(maps));
+            return new Row(density, 0, 0, 0, null, parent, List.copyOf(maps), 0);
         }
     }
 
@@ -318,17 +323,19 @@ final class Fixtures {
             List<ArscEntry> entries, List<String> keyNames,
             Map<String, Integer> globalIds) {
         int entryCount = entries.size();
-        // Config groups keyed by (density, sdk), first-seen order.
+        // Config groups keyed by (density, sdk, uiMode), first-seen order.
         LinkedHashSet<String> configKeys = new LinkedHashSet<>();
         for (ArscEntry entry : entries) {
             for (Row row : entry.rows()) {
-                configKeys.add(row.density() + ":" + row.sdkVersion());
+                configKeys.add(row.density() + ":" + row.sdkVersion()
+                        + ":" + row.uiMode());
             }
         }
         for (String configKey : configKeys) {
             String[] parts = configKey.split(":");
             final int density = Integer.parseInt(parts[0]);
             final int sdkVersion = Integer.parseInt(parts[1]);
+            final int uiMode = Integer.parseInt(parts[2]);
             final int chunkStart = out.position();
             putU16(out, 0x0201);
             putU16(out, 20);
@@ -339,22 +346,23 @@ final class Fixtures {
             putU16(out, 0); // flags: dense
             putU32(out, entryCount);
             putU32(out, 0); // entriesStart, patched below
-            putU32(out, 28); // configSize: struct spans +20..+47
+            putU32(out, 32); // configSize: struct spans +20..+51
             // ResTable_config: the struct (including its size field)
-            // begins at +20; density sits at struct offset 14 (+34) and
-            // sdkVersion at struct offset 24 (+44).
+            // begins at +20; density sits at struct offset 14 (+34),
+            // sdkVersion at struct offset 24 (+44) and uiMode at 29 (+49).
             int structStart = out.position() - 4;
-            for (int zero = 0; zero < 6; zero++) {
-                putU32(out, 0); // struct offsets 4..27
+            for (int zero = 0; zero < 7; zero++) {
+                putU32(out, 0); // struct offsets 4..31
             }
             out.putShort(structStart + 14, (short) density);
             out.putShort(structStart + 24, (short) sdkVersion);
+            out.put(structStart + 29, (byte) uiMode);
             int[] offsets = new int[entryCount];
             Arrays.fill(offsets, NO_ENTRY);
             ByteBuffer entriesBuf = ByteBuffer.allocate(entryCount * 128 + 64)
                     .order(ByteOrder.LITTLE_ENDIAN);
             for (int index = 0; index < entryCount; index++) {
-                Row row = matchingRow(entries.get(index), density, sdkVersion);
+                Row row = matchingRow(entries.get(index), density, sdkVersion, uiMode);
                 if (row == null) {
                     continue;
                 }
@@ -373,7 +381,7 @@ final class Fixtures {
                             ? row.data() : globalIds.get(row.path()));
                 }
             }
-            int entriesStart = 48 + entryCount * 4; // chunk-relative
+            int entriesStart = 52 + entryCount * 4; // chunk-relative
             out.putInt(chunkStart + 16, entriesStart);
             for (int offset : offsets) {
                 out.putInt(offset);
@@ -404,9 +412,11 @@ final class Fixtures {
         }
     }
 
-    private static Row matchingRow(ArscEntry entry, int density, int sdk) {
+    private static Row matchingRow(ArscEntry entry, int density, int sdk,
+            int uiMode) {
         for (Row row : entry.rows()) {
-            if (row.density() == density && row.sdkVersion() == sdk) {
+            if (row.density() == density && row.sdkVersion() == sdk
+                    && row.uiMode() == uiMode) {
                 return row;
             }
         }

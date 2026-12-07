@@ -73,6 +73,7 @@ public final class ResourceTable {
      * @param sdkVersion declared version (0 = none)
      * @param dataType Res_value dataType (raw)
      * @param data data word (raw string-pool index for string values)
+     * @param uiMode ResTable_config uiMode byte (0 = no night qualifier)
      */
     public record ConfValue(
             String type,
@@ -80,7 +81,8 @@ public final class ResourceTable {
             int density,
             int sdkVersion,
             int dataType,
-            int data) {
+            int data,
+            int uiMode) {
     }
 
     /**
@@ -103,9 +105,10 @@ public final class ResourceTable {
      * @param sdkVersion declared version (0 = none)
      * @param parent parent style/theme resource id, or 0
      * @param values the bag's key/value pairs in table order
+     * @param uiMode ResTable_config uiMode byte (0 = no night qualifier)
      */
     public record Bag(int density, int sdkVersion, long parent,
-            List<MapValue> values) {
+            List<MapValue> values, int uiMode) {
 
         /** Defensive copy keeps the resolved bag immutable. */
         public Bag {
@@ -118,8 +121,15 @@ public final class ResourceTable {
      *
      * @param densityDpi display density (0 = any/preferred)
      * @param sdkVersion device API level
+     * @param night whether the device is in night mode, for the
+     *        {@code -night} resource qualifier
      */
-    public record DeviceConfig(int densityDpi, int sdkVersion) {
+    public record DeviceConfig(int densityDpi, int sdkVersion, boolean night) {
+
+        /** Day-mode convenience overload for callers without a theme. */
+        public DeviceConfig(int densityDpi, int sdkVersion) {
+            this(densityDpi, sdkVersion, false);
+        }
 
         /** A permissive default: any density, oldest platform. */
         public static DeviceConfig any() {
@@ -232,10 +242,12 @@ public final class ResourceTable {
             throw new IOException("bad config size");
         }
         // ResTable_config fields we model: density (offset 14), sdkVersion
-        // (offset 24, only when the config actually carries it).
+        // (offset 24) and uiMode (offset 29, carrying the night bit), each
+        // only when the config actually carries it.
         int configStart = start + 20;
         final int density = configSize >= 16 ? u16(data, configStart + 14) : DENSITY_DEFAULT;
         final int sdkVersion = configSize >= 28 ? u16(data, configStart + 24) : 0;
+        final int uiMode = configSize >= 32 ? data[configStart + 29] & 0xFF : 0;
         int offsetsStart = start + 20 + configSize;
         int[] indexes = new int[entryCount];
         int[] offsets = new int[entryCount];
@@ -298,7 +310,8 @@ public final class ResourceTable {
             if (compact) {
                 ConfValue value = new ConfValue(typeName, entryName,
                         normalizeDensity(density), sdkVersion,
-                        (entryFlags >>> 8) & 0xFF, (int) u32(data, entryStart + 4));
+                        (entryFlags >>> 8) & 0xFF, (int) u32(data, entryStart + 4),
+                        uiMode);
                 byId.computeIfAbsent(packedId, k -> new ArrayList<>()).add(value);
                 byName.computeIfAbsent(typeName + "/" + entryName, k -> new ArrayList<>())
                         .add(value);
@@ -306,7 +319,7 @@ public final class ResourceTable {
             }
             if ((entryFlags & FLAG_COMPLEX) != 0) {
                 readBag(data, entryStart, entrySize, end, typeName, entryName,
-                        packedId, density, sdkVersion);
+                        packedId, density, sdkVersion, uiMode);
                 continue;
             }
             // Res_value follows the entry header.
@@ -317,7 +330,8 @@ public final class ResourceTable {
             int dataType = data[valuePos + 3] & 0xFF;
             int valueData = (int) u32(data, valuePos + 4);
             ConfValue value = new ConfValue(typeName, entryName,
-                    normalizeDensity(density), sdkVersion, dataType, valueData);
+                    normalizeDensity(density), sdkVersion, dataType, valueData,
+                    uiMode);
             byId.computeIfAbsent(packedId, k -> new ArrayList<>()).add(value);
             byName.computeIfAbsent(typeName + "/" + entryName, k -> new ArrayList<>())
                     .add(value);
@@ -326,7 +340,7 @@ public final class ResourceTable {
 
     private void readBag(byte[] data, int entryStart, int entrySize, int end,
             String typeName, String entryName, long packedId, int density,
-            int sdkVersion) throws IOException {
+            int sdkVersion, int uiMode) throws IOException {
         if (entrySize < MAP_ENTRY_HEADER) {
             throw new IOException("bad bag header");
         }
@@ -345,7 +359,8 @@ public final class ResourceTable {
             values.add(new MapValue(name, dataType, valueData, text));
             mapPos += MAP_SIZE;
         }
-        Bag bag = new Bag(normalizeDensity(density), sdkVersion, parent, values);
+        Bag bag = new Bag(normalizeDensity(density), sdkVersion, parent,
+                values, uiMode);
         bagById.computeIfAbsent(packedId, k -> new ArrayList<>()).add(bag);
         bagByName.computeIfAbsent(typeName + "/" + entryName, k -> new ArrayList<>())
                 .add(bag);
@@ -403,17 +418,20 @@ public final class ResourceTable {
 
     /** Best-matching value for an id under {@code device}, or {@code null}. */
     public ConfValue value(long packedId, DeviceConfig device) {
-        return best(byId(packedId), device, ConfValue::density, ConfValue::sdkVersion);
+        return best(byId(packedId), device, ConfValue::density,
+                ConfValue::sdkVersion, ConfValue::uiMode);
     }
 
     /** Best-matching bag for an id under {@code device}, or {@code null}. */
     public Bag bag(long packedId, DeviceConfig device) {
-        return best(bags(packedId), device, Bag::density, Bag::sdkVersion);
+        return best(bags(packedId), device, Bag::density, Bag::sdkVersion,
+                Bag::uiMode);
     }
 
     /** Best-matching bag for a name pair under {@code device}, or {@code null}. */
     public Bag bag(String type, String entry, DeviceConfig device) {
-        return best(bags(type, entry), device, Bag::density, Bag::sdkVersion);
+        return best(bags(type, entry), device, Bag::density, Bag::sdkVersion,
+                Bag::uiMode);
     }
 
     /** Enclosing type name for a packed id, or {@code null} when unknown. */
@@ -464,12 +482,12 @@ public final class ResourceTable {
 
     /** Highest-scoring candidate under {@code device}, or {@code null}. */
     private static <T> T best(List<T> candidates, DeviceConfig device,
-            ToInt<T> densityOf, ToInt<T> sdkOf) {
+            ToInt<T> densityOf, ToInt<T> sdkOf, ToInt<T> uiModeOf) {
         T winner = null;
         int bestScore = -1;
         for (T candidate : candidates) {
             int score = configScore(densityOf.apply(candidate),
-                    sdkOf.apply(candidate), device);
+                    sdkOf.apply(candidate), uiModeOf.apply(candidate), device);
             if (score >= 0 && score > bestScore) {
                 bestScore = score;
                 winner = candidate;
@@ -480,15 +498,25 @@ public final class ResourceTable {
 
     /**
      * Match rank for one config against the device: higher wins, {@code -1}
-     * rejects (config requires a newer platform, or a density the device is
-     * not meant to serve). Density prefers an exact bucket, then the nearest
-     * higher bucket (downscale), then the nearest lower one; the declared
-     * version breaks ties toward the newest config the device supports.
+     * rejects (config requires a newer platform, a density the device is not
+     * meant to serve, or the opposite night mode). Density prefers an exact
+     * bucket, then the nearest higher bucket (downscale), then the nearest
+     * lower one; the declared version breaks ties toward the newest config
+     * the device supports, and a night-qualified value beats the default in
+     * night mode.
      */
-    private static int configScore(int density, int sdkVersion, DeviceConfig device) {
+    private static int configScore(int density, int sdkVersion, int uiMode,
+            DeviceConfig device) {
         if (sdkVersion > device.sdkVersion()) {
             return -1;
         }
+        // Configuration.UI_MODE_NIGHT_YES / _NO live in uiMode bits 4-5.
+        int nightQualifier = uiMode & 0x30;
+        if (nightQualifier == 0x20 && !device.night()
+                || nightQualifier == 0x10 && device.night()) {
+            return -1;
+        }
+        int nightScore = nightQualifier == 0x20 && device.night() ? 500 : 0;
         int densityScore;
         if (density == DENSITY_DEFAULT || device.densityDpi() == 0) {
             densityScore = 0;
@@ -499,7 +527,7 @@ public final class ResourceTable {
         } else {
             densityScore = 100 - Math.min(99, (device.densityDpi() - density) / 8);
         }
-        return densityScore * 1000 + Math.min(sdkVersion, 999);
+        return densityScore * 1000 + Math.min(sdkVersion, 999) + nightScore;
     }
 
     // ---- chunk readers shared with BinaryXml ----------------------------
