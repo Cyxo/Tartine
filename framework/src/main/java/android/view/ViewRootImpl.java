@@ -28,6 +28,7 @@ public final class ViewRootImpl implements ViewParent {
     private final IBinder mWindowToken = new WindowToken();
 
     private View mView;
+    private InsetsController mInsetsController;
     private boolean mLayoutRequested = true;
     private boolean mDirty = true;
     private boolean mFirst = true;
@@ -42,6 +43,17 @@ public final class ViewRootImpl implements ViewParent {
         Display display = new Display();
         mAttachInfo = new View.AttachInfo(this, observer, display);
         mAttachInfo.mWindowToken = mWindowToken;
+    }
+
+    /**
+     * AOSP ViewRootImpl.getWindowInsetsController: one controller per
+     * window, shared with the decor's views.
+     */
+    public WindowInsetsController getWindowInsetsController() {
+        if (mInsetsController == null) {
+            mInsetsController = new InsetsController();
+        }
+        return mInsetsController;
     }
 
     /** AOSP ViewRootImpl.setView: run the attach handshake for the tree. */

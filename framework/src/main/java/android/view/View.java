@@ -2576,8 +2576,10 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getWindowId()Landroid/view/WindowId;");
     }
 
+    /** AOSP View.getWindowInsetsController: null until attached. */
     public WindowInsetsController getWindowInsetsController() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getWindowInsetsController()Landroid/view/WindowInsetsController;");
+        return mAttachInfo == null ? null
+                : mAttachInfo.mViewRootImpl.getWindowInsetsController();
     }
 
     public int getWindowSystemUiVisibility() {

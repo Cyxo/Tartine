@@ -335,4 +335,19 @@ class ViewRootImplTest {
                 MotionEvent.ACTION_HOVER_MOVE), child.hoverActions);
         hover.recycle();
     }
+
+    @Test
+    void viewsShareTheWindowInsetsControllerOnceAttached() {
+        ViewRootImpl root = new ViewRootImpl(new android.content.Context());
+        FrameLayout decor = new FrameLayout(null);
+        View child = new View(null);
+        decor.addView(child);
+        root.setView(decor);
+
+        assertNull(new View(null).getWindowInsetsController());
+        assertSame(root.getWindowInsetsController(),
+                child.getWindowInsetsController());
+        assertSame(root.getWindowInsetsController(),
+                root.getWindowInsetsController());
+    }
 }
