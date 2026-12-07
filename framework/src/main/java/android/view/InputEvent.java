@@ -14,8 +14,9 @@ import android.os.Parcelable;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputEvent;->describeContents()I");
     }
 
+    /** AOSP InputEvent.getDevice: look up the event's device id. */
     public final InputDevice getDevice() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputEvent;->getDevice()Landroid/view/InputDevice;");
+        return InputDevice.getDevice(getDeviceId());
     }
 
     public int getDeviceId() {

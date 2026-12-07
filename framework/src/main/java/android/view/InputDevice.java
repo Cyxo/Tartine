@@ -11,6 +11,18 @@ import java.util.List;
 
     public class InputDevice implements Parcelable {
 
+    private final int id;
+    private final String name;
+    private final String descriptor;
+    private final int sources;
+
+    private InputDevice(int id, String name, String descriptor, int sources) {
+        this.id = id;
+        this.name = name;
+        this.descriptor = descriptor;
+        this.sources = sources;
+    }
+
     public static Parcelable.Creator CREATOR;
     public static final int KEYBOARD_TYPE_ALPHABETIC = 2;
     public static final int KEYBOARD_TYPE_NONE = 0;
@@ -49,32 +61,42 @@ import java.util.List;
     public static final int SOURCE_TRACKBALL = 65540;
     public static final int SOURCE_UNKNOWN = 0;
 
+    /** The host keyboard/mouse pair, shared by every host input event. */
+    private static final int HOST_DEVICE_ID = 0;
+    private static final InputDevice HOST_DEVICE = new InputDevice(
+            HOST_DEVICE_ID, "Tartine desktop input", "tartine:desktop",
+            SOURCE_KEYBOARD | SOURCE_MOUSE);
+
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->describeContents()I");
+        return 0;
     }
 
     public BatteryState getBatteryState() {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getBatteryState()Landroid/hardware/BatteryState;");
     }
 
+    /** AOSP: host keyboard/mouse has no game-controller number. */
     public int getControllerNumber() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getControllerNumber()I");
+        return 0;
     }
 
+    /** AOSP: the stable descriptor identifying this device. */
     public String getDescriptor() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getDescriptor()Ljava/lang/String;");
+        return descriptor;
     }
 
-    public static InputDevice getDevice(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getDevice(I)Landroid/view/InputDevice;");
+    /** AOSP: the host device, or null for an unknown id. */
+    public static InputDevice getDevice(int id) {
+        return id == HOST_DEVICE_ID ? HOST_DEVICE : null;
     }
 
+    /** AOSP: the ids of the devices the input system knows. */
     public static int[] getDeviceIds() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getDeviceIds()[I");
+        return new int[] {HOST_DEVICE_ID};
     }
 
     public int getId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getId()I");
+        return id;
     }
 
     public KeyCharacterMap getKeyCharacterMap() {
@@ -85,8 +107,9 @@ import java.util.List;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getKeyCodeForKeyLocation(I)I");
     }
 
+    /** AOSP: the desktop keyboard types characters directly. */
     public int getKeyboardType() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getKeyboardType()I");
+        return KEYBOARD_TYPE_ALPHABETIC;
     }
 
     public LightsManager getLightsManager() {
@@ -106,11 +129,12 @@ import java.util.List;
     }
 
     public String getName() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getName()Ljava/lang/String;");
+        return name;
     }
 
+    /** AOSP: host devices carry no USB product id. */
     public int getProductId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getProductId()I");
+        return 0;
     }
 
     public SensorManager getSensorManager() {
@@ -118,11 +142,12 @@ import java.util.List;
     }
 
     public int getSources() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getSources()I");
+        return sources;
     }
 
+    /** AOSP: host devices carry no USB vendor id. */
     public int getVendorId() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getVendorId()I");
+        return 0;
     }
 
     public Vibrator getVibrator() {
@@ -133,32 +158,40 @@ import java.util.List;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->getVibratorManager()Landroid/os/VibratorManager;");
     }
 
-    public boolean[] hasKeys(int[] arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->hasKeys([I)[Z");
+    /** AOSP: the desktop keyboard can produce every key the host sends. */
+    public boolean[] hasKeys(int[] keyCodes) {
+        boolean[] result = new boolean[keyCodes.length];
+        java.util.Arrays.fill(result, true);
+        return result;
     }
 
+    /** AOSP: the desktop input device has no microphone. */
     public boolean hasMicrophone() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->hasMicrophone()Z");
+        return false;
     }
 
     public boolean isEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->isEnabled()Z");
+        return true;
     }
 
+    /** AOSP: the host keyboard/mouse is built in, not external. */
     public boolean isExternal() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->isExternal()Z");
+        return false;
     }
 
+    /** AOSP: this is a real host device, not a virtual input device. */
     public boolean isVirtual() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->isVirtual()Z");
+        return false;
     }
 
-    public boolean supportsSource(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->supportsSource(I)Z");
+    /** AOSP: all of the source's bits must be present. */
+    public boolean supportsSource(int source) {
+        return (sources & source) == source;
     }
 
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/InputDevice;->toString()Ljava/lang/String;");
+        return "InputDevice(id=" + id + ", name=" + name + ", sources=0x"
+                + Integer.toHexString(sources) + ")";
     }
 
     public void writeToParcel(Parcel arg0, int arg1) {
