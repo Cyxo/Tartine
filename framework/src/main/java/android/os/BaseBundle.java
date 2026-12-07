@@ -30,9 +30,13 @@ public class BaseBundle {
     /** AOSP BaseBundle line 140. */
     private ClassLoader mClassLoader;
 
-    /** AOSP BaseBundle(ClassLoader, capacity): null loader -> own loader. */
+    /**
+     * AOSP BaseBundle(ClassLoader, capacity): null loader means the app's
+     * own loader, which on the shell is the sandboxed guest facade published
+     * through {@link tartine.fw.GuestLoaders} (never the host framework's).
+     */
     BaseBundle(ClassLoader loader, int capacity) {
-        mClassLoader = loader == null ? getClass().getClassLoader() : loader;
+        mClassLoader = loader == null ? tartine.fw.GuestLoaders.get() : loader;
         mMap = new HashMap<>();
     }
 

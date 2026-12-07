@@ -2,7 +2,6 @@ package android.os;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -122,11 +121,22 @@ class BundleTest {
     }
 
     @Test
-    void classLoaderIsNeverNull() {
-        Bundle bundle = new Bundle();
-        assertNotNull(bundle.getClassLoader());
-        assertSame(bundle.getClassLoader(),
-                new Bundle(bundle).getClassLoader());
+    void classLoaderComesFromTheConfiguredGuestLoader() {
+        // The shell never hands the host framework loader to guest code: the
+        // launch pipeline publishes the app's sandboxed facade, and bundles
+        // without one stay loader-less like AOSP's bare BaseBundle.
+        assertNull(new Bundle().getClassLoader());
+        ClassLoader guest = new ClassLoader() {
+        };
+        tartine.fw.GuestLoaders.configure(guest);
+        try {
+            Bundle bundle = new Bundle();
+            assertSame(guest, bundle.getClassLoader());
+            assertSame(guest, new Bundle(bundle).getClassLoader());
+            assertSame(guest, new Bundle(guest).getClassLoader());
+        } finally {
+            tartine.fw.GuestLoaders.reset();
+        }
     }
 
     @Test

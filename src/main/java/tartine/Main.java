@@ -598,6 +598,10 @@ public final class Main {
                 progress);
         TranslatedLoader loader = openLoader(dexes, installedJar);
         Thread.currentThread().setContextClassLoader(loader);
+        // Bundle.getClassLoader() and typed parcel reads hand the guest its
+        // own sandboxed loader, never the host framework's.
+        tartine.fw.GuestLoaders.configure(
+                tartine.guest.GuestSandbox.classLoaderOf(loader));
         Class<?> task;
         try {
             task = loader.loadClass(activity);

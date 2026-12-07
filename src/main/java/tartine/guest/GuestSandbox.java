@@ -50,6 +50,20 @@ public final class GuestSandbox {
         return new GuestClassLoader(translated);
     }
 
+    /**
+     * Host seam for the launch pipeline: wraps the installed guest loader in
+     * its facade so the framework can hand it back to guest code
+     * ({@code GuestLoaders}). Unlike {@link #classLoader()} this takes the
+     * loader explicitly, so it also works on the host's launch thread.
+     */
+    public static GuestClassLoader classLoaderOf(ClassLoader loader) {
+        if (!(loader instanceof TranslatedLoader translated)) {
+            throw new SandboxDenied("Tartine: sandbox denied: not a guest "
+                    + "loader: " + loader);
+        }
+        return new GuestClassLoader(translated);
+    }
+
     /** Mirrors {@code Class.forName}; only the guest loader is accepted. */
     public static Class<?> forName(String name, boolean initialize,
             Object loader) throws ClassNotFoundException {

@@ -53,6 +53,19 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial(
                 "javax/xml/transform/TransformerFactory"));
         assertNull(SandboxPolicy.classDenial("javax/xml/xpath/XPathFactory"));
+        // The loader type is legal (Bundle.getClassLoader); its system and
+        // definition members stay denied, the guest-routed ones do not.
+        assertNull(SandboxPolicy.classDenial("java/lang/ClassLoader"));
+        assertNull(SandboxPolicy.memberDenial("java/lang/ClassLoader",
+                "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", true));
+        assertNull(SandboxPolicy.memberDenial("java/lang/ClassLoader",
+                "getParent", "()Ljava/lang/ClassLoader;", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/lang/ClassLoader",
+                "getSystemClassLoader", "()Ljava/lang/ClassLoader;", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/lang/ClassLoader",
+                "<init>", "()V", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/lang/ClassLoader",
+                "defineClass", "([BII)Ljava/lang/Class;", true));
     }
 
     @Test
@@ -75,7 +88,6 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial("java/lang/Runtime"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/ProcessBuilder"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/ProcessHandle"));
-        assertNotNull(SandboxPolicy.classDenial("java/lang/ClassLoader"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/invoke/MethodHandles"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/Module"));
         assertNotNull(SandboxPolicy.classDenial("java/lang/StackWalker"));
@@ -196,6 +208,8 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Class", "forName",
                 "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
                 true));
+        // SandboxPass rewrites this to the guest facade loader; the table
+        // still denies any unhooked path (method handles, reflection).
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Class",
                 "getClassLoader", "()Ljava/lang/ClassLoader;", true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/reflect/Method",
@@ -214,6 +228,8 @@ class SandboxPolicyTest {
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Thread",
                 "getAllStackTraces",
                 "()Ljava/util/Map;", true));
+        // Bridged to the guest facade loader by SandboxPass; unhooked paths
+        // still meet this denial.
         assertNotNull(SandboxPolicy.memberDenial("java/lang/Thread",
                 "getContextClassLoader", "()Ljava/lang/ClassLoader;", true));
         assertNull(SandboxPolicy.memberDenial("java/lang/Thread", "currentThread",
@@ -301,7 +317,7 @@ class SandboxPolicyTest {
         // A host method handing back a denied type is denied even when the
         // owner and name are otherwise fine.
         assertNotNull(SandboxPolicy.memberDenial("java/util/Objects", "fake",
-                "()Ljava/lang/ClassLoader;", true));
+                "()Ljava/nio/file/Path;", true));
         assertNull(SandboxPolicy.memberDenial("java/util/Objects", "fake",
                 "()Ljava/lang/String;", true));
         assertNull(SandboxPolicy.memberDenial("java/lang/Math", "max",

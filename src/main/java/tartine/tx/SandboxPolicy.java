@@ -169,7 +169,6 @@ public final class SandboxPolicy {
 
     /** {@code java.lang} classes that must never be reachable. */
     private static final Set<String> JAVA_LANG_DENIED = Set.of(
-            "java.lang.ClassLoader",
             "java.lang.Compiler",
             "java.lang.Module",
             "java.lang.ModuleLayer",
@@ -239,6 +238,10 @@ public final class SandboxPolicy {
      */
     private static final Set<String> THREAD_DENIED = Set.of(
             "getAllStackTraces",
+            // Bridged to the guest facade loader by SandboxPass; any unhooked
+            // path would answer the host context loader, so it stays denied.
+            "getContextClassLoader",
+            "setContextClassLoader",
             "resume",
             "stop",
             "suspend");
@@ -769,6 +772,17 @@ public final class SandboxPolicy {
         }
         if (isGuest.test(owner)) {
             return null;
+        }
+        if (owner.equals("java/lang/ClassLoader")) {
+            // The type is legal: Bundle.getClassLoader() and friends hand the
+            // guest's own loader back. Only the members SandboxPass rewrites
+            // to GuestClassLoader are callable; system loaders, constructors
+            // and defineClass stay host-runtime denials.
+            if (method && CLASS_LOADER_ALLOWED.contains(name)) {
+                return null;
+            }
+            return "host class loader access is not available: ClassLoader."
+                    + name;
         }
         if (!method) {
             return fieldDenial(owner, name, desc, isGuest);

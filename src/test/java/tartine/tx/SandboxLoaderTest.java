@@ -67,7 +67,6 @@ class SandboxLoaderTest {
             "java.nio.file.Path",
             "java.nio.channels.SocketChannel",
             "java.lang.ProcessBuilder",
-            "java.lang.ClassLoader",
             "java.lang.invoke.MethodHandles",
             "java.util.ServiceLoader",
             "java.util.logging.LogManager",
@@ -89,9 +88,12 @@ class SandboxLoaderTest {
         // framework signature may mention a type the guest can never use.
         assertSame(ClassLoader.class, loader.loadClass("java.lang.ClassLoader"));
         assertSame(Runtime.class, loader.loadClass("java.lang.Runtime"));
-        // Guest-reachable lookups still fail closed.
+        // The loader type itself is guest-reachable (Bundle.getClassLoader),
+        // while a host-runtime type still fails closed.
+        assertSame(ClassLoader.class,
+                loader.loadGuestClass("java.lang.ClassLoader"));
         assertThrows(ClassNotFoundException.class,
-                () -> loader.loadGuestClass("java.lang.ClassLoader"));
+                () -> loader.loadGuestClass("java.lang.invoke.MethodHandles"));
     }
 
     @Test
