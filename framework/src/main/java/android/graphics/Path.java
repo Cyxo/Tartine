@@ -467,6 +467,20 @@ public class Path {
         changed();
     }
 
+    /** {@link PathMeasure} snapshot, copied the way AOSP setPath copies. */
+    Path2D.Double tartineGeometry() {
+        return (Path2D.Double) path.clone();
+    }
+
+    /**
+     * {@link PathMeasure#getSegment} output: append a host shape, inserting a
+     * connecting line to its first point when {@code connect} is set.
+     */
+    void tartineAppendShape(java.awt.Shape shape, boolean connect) {
+        path.append(shape, connect);
+        changed();
+    }
+
     /** Renderer-seam snapshot: verbs, coordinates and fill rule. */
     GfxPath tartineGfx() {
         int verbCount = 0;
