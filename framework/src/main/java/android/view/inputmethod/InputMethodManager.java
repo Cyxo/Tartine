@@ -7,9 +7,8 @@ import android.view.View;
 /**
  * AOSP {@code android.view.inputmethod.InputMethodManager}: the client-side
  * handle on the input method service. The desktop has no soft keyboard to
- * present - host text arrives as ordinary key events - but the served-view
- * and visibility bookkeeping is real, so WindowInsetsControllerCompat and
- * text editors can focus a field and toggle the IME state without a wall.
+ * present, but the served-view, connection and visibility bookkeeping is
+ * real, and host text commits to the current editor like an IME commit.
  *
  * <p>Host deviation: showing or hiding the soft input only records the
  * requested state; no on-screen keyboard is presented.
@@ -19,6 +18,10 @@ public final class InputMethodManager {
     private View servedView;
     private InputConnection currentConnection;
     private boolean softInputShown;
+    private int selectionStart;
+    private int selectionEnd;
+    private int candidatesStart;
+    private int candidatesEnd;
 
     /**
      * AOSP: mark the view as served and request the soft keyboard. Starting
@@ -87,6 +90,28 @@ public final class InputMethodManager {
     /** AOSP: the served view accepts text while it is attached. */
     public boolean isAcceptingText() {
         return servedView != null;
+    }
+
+    /**
+     * AOSP: publish the served editor's selection and composing-region
+     * bounds. There is no remote IME on the desktop, so the authoritative
+     * client-side state is retained here for subsequent input monitoring.
+     */
+    public void updateSelection(View view, int selStart, int selEnd,
+            int candidatesStart, int candidatesEnd) {
+        if (view == null || servedView != view) {
+            return;
+        }
+        selectionStart = selStart;
+        selectionEnd = selEnd;
+        this.candidatesStart = candidatesStart;
+        this.candidatesEnd = candidatesEnd;
+    }
+
+    /** Host input-monitoring snapshot: selection then composing bounds. */
+    int[] tartineSelection() {
+        return new int[] {selectionStart, selectionEnd,
+            candidatesStart, candidatesEnd};
     }
 
     /** AOSP: restart the input connection for the served view. */

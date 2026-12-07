@@ -1589,8 +1589,13 @@ import java.util.function.Consumer;
         }
     }
 
-    public boolean requestChildRectangleOnScreen(View arg0, Rect arg1, boolean arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->requestChildRectangleOnScreen(Landroid/view/View;Landroid/graphics/Rect;Z)Z");
+    /**
+     * AOSP ViewGroup.requestChildRectangleOnScreen: a plain container does
+     * not scroll; scrolling containers override this request.
+     */
+    public boolean requestChildRectangleOnScreen(View child, Rect rectangle,
+            boolean immediate) {
+        return false;
     }
 
     /**

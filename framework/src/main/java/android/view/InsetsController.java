@@ -71,7 +71,12 @@ public class InsetsController implements WindowInsetsController {
     @Override
     public void show(int types) {
         if (root != null && (types & WindowInsets.Type.ime()) != 0) {
-            View view = root.getView();
+            View decor = root.getView();
+            // AOSP InputMethodManager.startInput edits the focused view,
+            // which on a Compose screen is the AndroidComposeView, not the
+            // decor frame the insets request came from.
+            View view = decor == null || decor.findFocus() == null ? decor
+                    : decor.findFocus();
             if (view != null) {
                 android.view.inputmethod.InputMethodManager manager =
                         (android.view.inputmethod.InputMethodManager)

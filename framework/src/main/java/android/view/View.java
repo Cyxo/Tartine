@@ -19,6 +19,7 @@ import android.graphics.Paint;
 import android.graphics.Point;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
@@ -4009,12 +4010,38 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->requestPointerCapture()V");
     }
 
-    public boolean requestRectangleOnScreen(Rect arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->requestRectangleOnScreen(Landroid/graphics/Rect;)Z");
+    /** AOSP View.requestRectangleOnScreen: non-animated by default. */
+    public boolean requestRectangleOnScreen(Rect rectangle) {
+        return requestRectangleOnScreen(rectangle, false);
     }
 
-    public boolean requestRectangleOnScreen(Rect arg0, boolean arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->requestRectangleOnScreen(Landroid/graphics/Rect;Z)Z");
+    /**
+     * Ported from AOSP View.requestRectangleOnScreen: offer the rectangle to
+     * every ancestor, translating it from each child's content coordinates
+     * into that child's parent's coordinates as the request climbs.
+     */
+    public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) {
+        if (mParent == null) {
+            return false;
+        }
+        View child = this;
+        RectF position = new RectF(rectangle);
+        ViewParent parent = mParent;
+        boolean scrolled = false;
+        while (parent != null) {
+            rectangle.set((int) position.left, (int) position.top,
+                    (int) position.right, (int) position.bottom);
+            scrolled |= parent.requestChildRectangleOnScreen(
+                    child, rectangle, immediate);
+            if (!(parent instanceof View)) {
+                break;
+            }
+            position.offset(child.mLeft - child.getScrollX(),
+                    child.mTop - child.getScrollY());
+            child = (View) parent;
+            parent = child.getParent();
+        }
+        return scrolled;
     }
 
     public final void requestUnbufferedDispatch(MotionEvent arg0) {

@@ -7,28 +7,38 @@ import android.os.Parcelable;
 
     public static Parcelable.Creator CREATOR;
 
-    public SurroundingText(CharSequence arg0, int arg1, int arg2, int arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/SurroundingText;-><init>(Ljava/lang/CharSequence;III)V");
+    private final CharSequence text;
+    private final int selectionStart;
+    private final int selectionEnd;
+    private final int offset;
+
+    /** AOSP SurroundingText value object; reversed selections are allowed. */
+    public SurroundingText(CharSequence text, int selectionStart,
+            int selectionEnd, int offset) {
+        this.text = text;
+        this.selectionStart = selectionStart;
+        this.selectionEnd = selectionEnd;
+        this.offset = offset;
     }
 
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/SurroundingText;->describeContents()I");
+        return 0;
     }
 
     public int getOffset() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/SurroundingText;->getOffset()I");
+        return offset;
     }
 
     public int getSelectionEnd() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/SurroundingText;->getSelectionEnd()I");
+        return selectionEnd;
     }
 
     public int getSelectionStart() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/SurroundingText;->getSelectionStart()I");
+        return selectionStart;
     }
 
     public CharSequence getText() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/SurroundingText;->getText()Ljava/lang/CharSequence;");
+        return text;
     }
 
     public void writeToParcel(Parcel arg0, int arg1) {
@@ -37,5 +47,6 @@ import android.os.Parcelable;
 
         /** Scratch mirror constructor (SkeletonGen). */
         public SurroundingText() {
+            this("", 0, 0, 0);
         }
     }
