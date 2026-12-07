@@ -62,6 +62,10 @@ class GuestFacadesTest {
         assertNotNull(GuestSystem.getProperty("java.version"));
         assertNotNull(GuestSystem.getProperty("file.separator"));
         assertNotNull(GuestSystem.getProperty("user.language"));
+        assertEquals("/data/local/tmp",
+                GuestSystem.getProperty("java.io.tmpdir"));
+        assertEquals("/data/local/tmp",
+                GuestSystem.getProperty("java.io.tmpdir", "fallback"));
         assertNull(GuestSystem.getProperty("user.home"));
         assertNull(GuestSystem.getProperty("java.class.path"));
         assertEquals("fallback",

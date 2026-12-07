@@ -9,9 +9,11 @@ import java.util.Set;
  * {@code System.getProperty(String, String)} here. Only host-neutral,
  * read-only keys are answered; everything else returns the caller's default
  * (or {@code null}). This is deliberately a value allowlist, not a denial
- * list: host paths ({@code user.home}, {@code java.io.tmpdir},
- * {@code java.class.path}), identity, and arbitrary configuration keys never
- * leak into the guest.
+ * list: host paths ({@code user.home}, {@code java.class.path}), identity,
+ * and arbitrary configuration keys never leak into the guest. The standard
+ * {@code java.io.tmpdir} property instead answers the guest VFS mount
+ * {@code /data/local/tmp}, which is where Okio and Java libraries expect a
+ * writable device temp directory.
  *
  * <p>{@code System.setProperty}, {@code clearProperty}, {@code getenv},
  * {@code getProperties}, and output/process controls stay denied at the
@@ -54,6 +56,9 @@ public final class GuestSystem {
     public static String getProperty(String key, String def) {
         if (key == null) {
             throw new NullPointerException("key");
+        }
+        if (key.equals("java.io.tmpdir")) {
+            return "/data/local/tmp";
         }
         if (!ALLOWED.contains(key)) {
             return def;
