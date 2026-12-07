@@ -43,6 +43,8 @@ final class GuestActivities implements ActivityTaskManager.Host {
     private final ViewRootImpl root;
     private final Runnable onEmpty;
     private final Deque<Activity> stack = new ArrayDeque<>();
+    private final Deque<Runnable> pendingLifecycle = new ArrayDeque<>();
+    private boolean lifecycleBusy;
     /** Pending result requests, keyed by the launched activity. */
     private final Map<Activity, ResultRequest> results =
             new IdentityHashMap<>();
@@ -73,11 +75,17 @@ final class GuestActivities implements ActivityTaskManager.Host {
      * caller can abort the window bring-up.
      */
     void launchInitial(Activity activity, Intent intent) {
+        runLifecycle(() -> launchInitialOnMain(activity, intent));
+    }
+
+    private void launchInitialOnMain(Activity activity, Intent intent) {
         activity.setIntent(intent);
         stack.push(activity);
         createStartResume(activity);
-        attach(activity);
-        log.info("activities: launched " + activity.getClass().getName());
+        if (isCurrent(activity)) {
+            attach(activity);
+            log.info("activities: launched " + activity.getClass().getName());
+        }
     }
 
     /**
@@ -130,9 +138,11 @@ final class GuestActivities implements ActivityTaskManager.Host {
             return;
         }
         stop(previous);
-        attach(activity);
-        log.info("activities: started " + resolved.className()
-                + " (depth " + stack.size() + ")");
+        if (isCurrent(activity)) {
+            attach(activity);
+            log.info("activities: started " + resolved.className()
+                    + " (depth " + stack.size() + ")");
+        }
     }
 
     /**
@@ -213,13 +223,35 @@ final class GuestActivities implements ActivityTaskManager.Host {
      */
     // Looper identity, not value equality, decides whether posting is needed.
     @SuppressWarnings("PMD.CompareObjectsWithEquals")
-    private static void onMain(Runnable action) {
+    private void onMain(Runnable action) {
         Looper main = Looper.getMainLooper();
         if (main == null || Looper.myLooper() == main) {
-            action.run();
+            runLifecycle(action);
             return;
         }
-        new Handler(main).post(action);
+        new Handler(main).post(() -> runLifecycle(action));
+    }
+
+    /**
+     * Serializes lifecycle transactions on the main looper. A start/finish
+     * requested from inside another activity's callback is queued until the
+     * current transaction completes, matching ActivityThread's message
+     * boundary instead of destroying an activity inside its own onStart.
+     */
+    private void runLifecycle(Runnable action) {
+        pendingLifecycle.addLast(action);
+        if (lifecycleBusy) {
+            return;
+        }
+        lifecycleBusy = true;
+        try {
+            Runnable next;
+            while ((next = pendingLifecycle.pollFirst()) != null) {
+                next.run();
+            }
+        } finally {
+            lifecycleBusy = false;
+        }
     }
 
     private void resumeTop() {
@@ -231,19 +263,40 @@ final class GuestActivities implements ActivityTaskManager.Host {
         }
         try {
             next.performStart();
+            if (!isCurrent(next)) {
+                return;
+            }
             next.performResume();
         } catch (RuntimeException | Error e) {
             log.info("activities: resume of " + next.getClass().getName()
                     + " failed: " + e);
         }
-        attach(next);
+        if (isCurrent(next)) {
+            attach(next);
+        }
     }
 
-    private static void createStartResume(Activity activity) {
+    private void createStartResume(Activity activity) {
         attachBaseContext(activity);
         activity.performCreate(null);
+        if (!isCurrent(activity)) {
+            return;
+        }
         activity.performStart();
+        if (!isCurrent(activity)) {
+            return;
+        }
         activity.performResume();
+    }
+
+    /**
+     * A lifecycle callback may synchronously launch another activity and
+     * finish this one. Only the surviving top may continue being resumed or
+     * have its decor attached; the nested launch already attached that top.
+     */
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private boolean isCurrent(Activity activity) {
+        return stack.peek() == activity && !activity.isDestroyed();
     }
 
     /**

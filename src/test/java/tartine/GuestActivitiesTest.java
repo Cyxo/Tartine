@@ -49,6 +49,7 @@ class GuestActivitiesTest {
         ActivityTaskManager.configure(PKG, List.of(
                 entry(FirstActivity.class, 0),
                 entry(SecondActivity.class, THEME),
+                entry(RedirectActivity.class, 0),
                 entry(BrokenActivity.class, 0)), 0);
         first = new FirstActivity();
         root = new ViewRootImpl(first);
@@ -69,6 +70,33 @@ class GuestActivitiesTest {
     private static ActivityEntry entry(Class<?> type, int theme) {
         return new ActivityEntry(type.getName(), type.getName(), theme,
                 List.of());
+    }
+
+    @Test
+    void initialLaunchKeepsTheActivityReplacedDuringStart() {
+        RedirectActivity redirect = new RedirectActivity();
+        ViewRootImpl redirectRoot = new ViewRootImpl(redirect);
+        GuestActivities launched = new GuestActivities(
+                getClass().getClassLoader(), redirectRoot, () -> emptyCalls++);
+        ActivityTaskManager.setHost(launched);
+
+        launched.launchInitial(redirect, new Intent(Intent.ACTION_MAIN));
+
+        assertTrue(redirect.isDestroyed());
+        assertEquals(1, launched.depth());
+        assertTrue(launched.current() instanceof SecondActivity);
+        assertSame(launched.current().getWindow().getDecorView(),
+                redirectRoot.getView());
+    }
+
+    @Test
+    void nestedLaunchDoesNotReattachAnActivityFinishedDuringStart() {
+        first.startActivity(new Intent(first, RedirectActivity.class));
+
+        assertEquals(2, activities.depth());
+        assertTrue(activities.current() instanceof SecondActivity);
+        assertSame(activities.current().getWindow().getDecorView(),
+                root.getView());
     }
 
     @Test
@@ -263,6 +291,16 @@ class GuestActivitiesTest {
     }
 
     public static final class SecondActivity extends RecordingActivity {
+    }
+
+    /** Replaces itself during onStart, as a persisted startup redirect does. */
+    public static final class RedirectActivity extends RecordingActivity {
+        @Override
+        protected void onStart() {
+            super.onStart();
+            startActivity(new Intent(this, SecondActivity.class));
+            finish();
+        }
     }
 
     /** A launch whose onCreate fails, as a guest gap would. */
