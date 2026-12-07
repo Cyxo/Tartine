@@ -48,8 +48,8 @@ import java.util.Set;
     public String packageName;
     public String privateImeOptions;
 
+    /** AOSP EditorInfo(): the empty editor description views fill in. */
     public EditorInfo() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/inputmethod/EditorInfo;-><init>()V");
     }
 
     public int describeContents() {

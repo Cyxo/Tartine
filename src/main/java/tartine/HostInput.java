@@ -99,11 +99,19 @@ final class HostInput {
             return;
         }
         if (event instanceof HostDisplay.Text text) {
-            // Raw typed text is a fallback channel; text editors on device
-            // receive commits through InputConnection.
-            long now = SystemClock.uptimeMillis();
-            root.dispatchKeyEvent(new KeyEvent(now,
-                    new String(Character.toChars(text.codepoint())), 0, 0));
+            // On device, typed characters arrive as an IME commit on the
+            // focused editor's InputConnection, not as key codes. Serve that
+            // channel first; the key-event form is the no-editor fallback.
+            String characters = new String(Character.toChars(text.codepoint()));
+            android.view.inputmethod.InputMethodManager manager =
+                    root.getView() == null ? null
+                    : (android.view.inputmethod.InputMethodManager)
+                    root.getView().getContext().getSystemService(
+                            android.content.Context.INPUT_METHOD_SERVICE);
+            if (manager == null || !manager.tartineCommitText(characters)) {
+                long now = SystemClock.uptimeMillis();
+                root.dispatchKeyEvent(new KeyEvent(now, characters, 0, 0));
+            }
         }
     }
 

@@ -337,6 +337,44 @@ class ViewRootImplTest {
     }
 
     @Test
+    void imeRequestsStartTheWindowEditorInputMethod() {
+        android.content.Context context = new android.content.Context();
+        ViewRootImpl root = new ViewRootImpl(context);
+        java.util.List<CharSequence> commits = new java.util.ArrayList<>();
+        View editor = new View(context) {
+            @Override
+            public android.view.inputmethod.InputConnection
+                    onCreateInputConnection(
+                            android.view.inputmethod.EditorInfo info) {
+                return (android.view.inputmethod.InputConnection)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class<?>[] {
+                                    android.view.inputmethod.InputConnection.class
+                                },
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("commitText")) {
+                                        commits.add((CharSequence) args[0]);
+                                        return true;
+                                    }
+                                    return method.getReturnType() == boolean.class
+                                            ? false : null;
+                                });
+            }
+        };
+        root.setView(editor);
+        root.getWindowInsetsController().show(WindowInsets.Type.ime());
+
+        android.view.inputmethod.InputMethodManager manager =
+                (android.view.inputmethod.InputMethodManager)
+                context.getSystemService(
+                        android.content.Context.INPUT_METHOD_SERVICE);
+        assertTrue(manager.isActive(editor));
+        assertTrue(manager.tartineCommitText("x"));
+        assertEquals(1, commits.size());
+    }
+
+    @Test
     void viewsShareTheWindowInsetsControllerOnceAttached() {
         ViewRootImpl root = new ViewRootImpl(new android.content.Context());
         FrameLayout decor = new FrameLayout(null);

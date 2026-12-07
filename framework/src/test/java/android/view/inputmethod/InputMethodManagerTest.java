@@ -36,6 +36,32 @@ class InputMethodManagerTest {
     }
 
     @Test
+    void commitsTextToTheServedConnection() {
+        InputMethodManager manager = new InputMethodManager();
+        java.util.List<CharSequence> commits = new java.util.ArrayList<>();
+        View view = new View(null) {
+            @Override
+            public InputConnection onCreateInputConnection(EditorInfo info) {
+                return (InputConnection) java.lang.reflect.Proxy
+                        .newProxyInstance(getClass().getClassLoader(),
+                                new Class<?>[] {InputConnection.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("commitText")) {
+                                        commits.add((CharSequence) args[0]);
+                                        return true;
+                                    }
+                                    return method.getReturnType() == boolean.class
+                                            ? false : null;
+                                });
+            }
+        };
+        assertTrue(manager.showSoftInput(view, 0));
+        assertTrue(manager.tartineCommitText("a"));
+        assertEquals(1, commits.size());
+        assertEquals("a", commits.get(0).toString());
+    }
+
+    @Test
     void hideAndToggleTrackVisibility() {
         InputMethodManager manager = new InputMethodManager();
         View view = new View(null);

@@ -17,13 +17,32 @@ import android.view.View;
 public final class InputMethodManager {
 
     private View servedView;
+    private InputConnection currentConnection;
     private boolean softInputShown;
 
-    /** AOSP: mark the view as served and request the soft keyboard. */
+    /**
+     * AOSP: mark the view as served and request the soft keyboard. Starting
+     * input also opens the view's input connection, as the real manager does
+     * when it binds an editor.
+     */
     public boolean showSoftInput(View view, int flags) {
+        if (view == null) {
+            return false;
+        }
         servedView = view;
+        currentConnection = view.onCreateInputConnection(new EditorInfo());
         softInputShown = true;
         return true;
+    }
+
+    /**
+     * Host text input: commit typed characters to the served editor, the way
+     * an IME would. Returns false when no editor is being served so the
+     * caller can fall back to ordinary key events.
+     */
+    public boolean tartineCommitText(CharSequence text) {
+        return currentConnection != null
+                && currentConnection.commitText(text, 1);
     }
 
     /** AOSP: the ResultReceiver overload reports the same outcome. */
@@ -73,6 +92,9 @@ public final class InputMethodManager {
     /** AOSP: restart the input connection for the served view. */
     public void restartInput(View view) {
         servedView = view;
+        if (view != null) {
+            currentConnection = view.onCreateInputConnection(new EditorInfo());
+        }
     }
 
     /** AOSP: the IME picker needs an installed IME; there is none. */

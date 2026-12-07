@@ -3418,8 +3418,9 @@ import java.util.function.Consumer;
                 : StateSet.trimStateSet(state, count);
     }
 
-    public InputConnection onCreateInputConnection(EditorInfo arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onCreateInputConnection(Landroid/view/inputmethod/EditorInfo;)Landroid/view/inputmethod/InputConnection;");
+    /** AOSP View.onCreateInputConnection: non-text views have none. */
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        return null;
     }
 
     public void onCreateViewTranslationRequest(int[] arg0, Consumer<ViewTranslationRequest> arg1) {

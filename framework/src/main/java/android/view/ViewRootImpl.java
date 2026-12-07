@@ -51,7 +51,7 @@ public final class ViewRootImpl implements ViewParent {
      */
     public WindowInsetsController getWindowInsetsController() {
         if (mInsetsController == null) {
-            mInsetsController = new InsetsController();
+            mInsetsController = new InsetsController(this);
         }
         return mInsetsController;
     }

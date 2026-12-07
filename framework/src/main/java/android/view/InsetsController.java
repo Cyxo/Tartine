@@ -26,8 +26,19 @@ import android.view.animation.Interpolator;
  */
 public class InsetsController implements WindowInsetsController {
 
+    private final ViewRootImpl root;
     private int mSystemBarsAppearance;
     private int mSystemBarsBehavior;
+
+    /** A window-less controller (for example the framework Window seam). */
+    public InsetsController() {
+        this(null);
+    }
+
+    /** A window-bound controller: IME requests reach the window's editor. */
+    InsetsController(ViewRootImpl root) {
+        this.root = root;
+    }
 
     /** AOSP InsetsController.setSystemBarsAppearance (mask merge, 2137-2148). */
     @Override
@@ -53,14 +64,41 @@ public class InsetsController implements WindowInsetsController {
         return mSystemBarsBehavior;
     }
 
-    /** AOSP InsetsController.show — inert (no bars to reveal on the shell). */
+    /**
+     * AOSP InsetsController.show: system bars stay hidden on the desktop,
+     * but an IME request starts the window editor's input method.
+     */
     @Override
-    public void show(int arg0) {
+    public void show(int types) {
+        if (root != null && (types & WindowInsets.Type.ime()) != 0) {
+            View view = root.getView();
+            if (view != null) {
+                android.view.inputmethod.InputMethodManager manager =
+                        (android.view.inputmethod.InputMethodManager)
+                        view.getContext().getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (manager != null) {
+                    manager.showSoftInput(view, 0);
+                }
+            }
+        }
     }
 
-    /** AOSP InsetsController.hide — inert (no bars to tuck on the shell). */
+    /** AOSP InsetsController.hide: the counterpart IME dismissal. */
     @Override
-    public void hide(int arg0) {
+    public void hide(int types) {
+        if (root != null && (types & WindowInsets.Type.ime()) != 0) {
+            View view = root.getView();
+            if (view != null) {
+                android.view.inputmethod.InputMethodManager manager =
+                        (android.view.inputmethod.InputMethodManager)
+                        view.getContext().getSystemService(
+                                android.content.Context.INPUT_METHOD_SERVICE);
+                if (manager != null) {
+                    manager.hideSoftInputFromWindow(null, 0);
+                }
+            }
+        }
     }
 
     /** AOSP InsetsController.controlWindowInsetsAnimation — inert (no
