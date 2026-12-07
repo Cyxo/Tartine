@@ -2101,8 +2101,12 @@ import java.util.function.Consumer;
         return mRenderNode.getPivotY();
     }
 
+    /** AOSP View.mPointerIcon: the icon the view resolved for hover. */
+    private PointerIcon mPointerIcon;
+
+    /** AOSP View.getPointerIcon: the icon set by {@link #setPointerIcon}. */
     public PointerIcon getPointerIcon() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getPointerIcon()Landroid/view/PointerIcon;");
+        return mPointerIcon;
     }
 
     public final List<Rect> getPreferKeepClearRects() {
@@ -3612,8 +3616,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onReceiveContent(Landroid/view/ContentInfo;)Landroid/view/ContentInfo;");
     }
 
-    public PointerIcon onResolvePointerIcon(MotionEvent arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onResolvePointerIcon(Landroid/view/MotionEvent;I)Landroid/view/PointerIcon;");
+    /** AOSP View.onResolvePointerIcon: the explicitly assigned icon. */
+    public PointerIcon onResolvePointerIcon(MotionEvent event, int pointerIndex) {
+        return mPointerIcon;
     }
 
     protected void onRestoreInstanceState(Parcelable arg0) {
@@ -4873,8 +4878,9 @@ import java.util.function.Consumer;
         }
     }
 
-    public void setPointerIcon(PointerIcon arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setPointerIcon(Landroid/view/PointerIcon;)V");
+    /** AOSP View.setPointerIcon: remember the hover cursor. */
+    public void setPointerIcon(PointerIcon icon) {
+        mPointerIcon = icon;
     }
 
     public final void setPreferKeepClear(boolean arg0) {
