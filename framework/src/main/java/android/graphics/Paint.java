@@ -65,6 +65,9 @@ import tartine.gfx.GfxTypeface;
     // translated path needs the same round-trip contract on the Java side.
     private float mTextScaleX = 1.0f;
     private float mTextSkewX = 0.0f;
+    private Align mTextAlign = Align.LEFT;
+    // AOSP Paint.mLocales: null means the system default locale.
+    private LocaleList mTextLocales;
     private float mLetterSpacing = 0.0f;
     private float mWordSpacing = 0.0f;
     private int mHinting = HINTING_OFF;
@@ -133,6 +136,8 @@ import tartine.gfx.GfxTypeface;
         mShadowLayerDx = arg0.mShadowLayerDx;
         mShadowLayerDy = arg0.mShadowLayerDy;
         mShadowLayerColor = arg0.mShadowLayerColor;
+        mTextLocales = arg0.mTextLocales;
+        mTextAlign = arg0.mTextAlign;
     }
 
     public Paint(int arg0) {
@@ -700,8 +705,9 @@ import tartine.gfx.GfxTypeface;
         tartineFont = null;
     }
 
+    /** AOSP Paint.getTextAlign: default LEFT until changed. */
     public Paint.Align getTextAlign() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextAlign()Landroid/graphics/Paint$Align;");
+        return mTextAlign;
     }
 
     public void getTextBounds(char[] arg0, int arg1, int arg2, Rect arg3) {
@@ -735,12 +741,14 @@ import tartine.gfx.GfxTypeface;
                 (int) Math.ceil(r.right), (int) Math.ceil(r.bottom));
     }
 
+    /** AOSP Paint.getTextLocale: the first locale, default when unset. */
     public Locale getTextLocale() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextLocale()Ljava/util/Locale;");
+        return mTextLocales == null ? Locale.getDefault() : mTextLocales.get(0);
     }
 
+    /** AOSP Paint.getTextLocales: the locale list, default when unset. */
     public LocaleList getTextLocales() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->getTextLocales()Landroid/os/LocaleList;");
+        return mTextLocales == null ? LocaleList.getDefault() : mTextLocales;
     }
 
     public void getTextPath(char[] arg0, int arg1, int arg2, float arg3, float arg4, Path arg5) {
@@ -964,6 +972,8 @@ import tartine.gfx.GfxTypeface;
             mBlendMode = arg0.mBlendMode;
             mXfermode = arg0.mXfermode;
             mColorFilter = arg0.mColorFilter;
+            mTextLocales = arg0.mTextLocales;
+            mTextAlign = arg0.mTextAlign;
         }
     }
 
@@ -1126,16 +1136,28 @@ import tartine.gfx.GfxTypeface;
         }
     }
 
-    public void setTextAlign(Paint.Align arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setTextAlign(Landroid/graphics/Paint$Align;)V");
+    /** AOSP Paint.setTextAlign: the alignment used by drawText. */
+    public void setTextAlign(Paint.Align align) {
+        if (align == null) {
+            throw new NullPointerException("align must not be null");
+        }
+        mTextAlign = align;
     }
 
-    public void setTextLocale(Locale arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setTextLocale(Ljava/util/Locale;)V");
+    /** AOSP Paint.setTextLocale: replace the locale list with one locale. */
+    public void setTextLocale(Locale locale) {
+        if (locale == null) {
+            throw new IllegalArgumentException("locale cannot be null");
+        }
+        mTextLocales = new LocaleList(locale);
     }
 
-    public void setTextLocales(LocaleList arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Paint;->setTextLocales(Landroid/os/LocaleList;)V");
+    /** AOSP Paint.setTextLocales: requires a non-empty locale list. */
+    public void setTextLocales(LocaleList locales) {
+        if (locales == null || locales.isEmpty()) {
+            throw new IllegalArgumentException("locales cannot be null or empty");
+        }
+        mTextLocales = locales;
     }
 
     public void setTextScaleX(float arg0) {
