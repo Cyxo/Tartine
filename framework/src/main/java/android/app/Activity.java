@@ -1,6 +1,7 @@
 package android.app;
 
 import android.content.ComponentCallbacks2;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -787,6 +788,30 @@ public class Activity extends ContextThemeWrapper
     }
 
     private Window mWindow;
+
+    /** AOSP Activity.getWindowManager: the manager scoped to this window. */
+    public WindowManager getWindowManager() {
+        return getWindow().getWindowManager();
+    }
+
+    /** AOSP Activity.getSystemService special case for the window manager. */
+    @Override
+    public Object getSystemService(String name) {
+        if (Context.WINDOW_SERVICE.equals(name)) {
+            return getWindowManager();
+        }
+        return super.getSystemService(name);
+    }
+
+    /** AOSP Activity.getSystemServiceName(WindowManager.class). */
+    @Override
+    public String getSystemServiceName(Class<?> serviceClass) {
+        if (serviceClass != null
+                && serviceClass.getName().equals("android.view.WindowManager")) {
+            return Context.WINDOW_SERVICE;
+        }
+        return super.getSystemServiceName(serviceClass);
+    }
 
     /**
      * AOSP Activity.setTitle(CharSequence): records the title and notifies

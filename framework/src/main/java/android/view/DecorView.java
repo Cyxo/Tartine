@@ -1,6 +1,7 @@
 package android.view;
 
 import android.content.Context;
+import android.graphics.Rect;
 
 /**
  * Tartine: shell decor view. The device decor belongs to PhoneWindow
@@ -60,7 +61,11 @@ public class DecorView extends ViewGroup {
         setMeasuredDimension(width, height);
     }
 
-    /** FrameLayout-shaped decor layout: each visible child fills the frame. */
+    /**
+     * Content fills the frame. Application panels added through the window
+     * manager retain their window gravity and x/y offsets instead, matching
+     * the separately positioned windows they replace in the desktop shell.
+     */
     @Override
     protected void onLayout(boolean changed, int left, int top, int right,
             int bottom) {
@@ -70,9 +75,24 @@ public class DecorView extends ViewGroup {
             if (child.getVisibility() == GONE) {
                 continue;
             }
-            child.layout(mPaddingLeft, mPaddingTop,
-                    mPaddingLeft + child.getMeasuredWidth(),
-                    mPaddingTop + child.getMeasuredHeight());
+            int width = child.getMeasuredWidth();
+            int height = child.getMeasuredHeight();
+            if (child.getLayoutParams()
+                    instanceof WindowManager.LayoutParams params) {
+                Rect container = new Rect(mPaddingLeft, mPaddingTop,
+                        right - left - mPaddingRight,
+                        bottom - top - mPaddingBottom);
+                Rect position = new Rect();
+                int gravity = params.gravity == Gravity.NO_GRAVITY
+                        ? Gravity.TOP | Gravity.START : params.gravity;
+                Gravity.apply(gravity, width, height, container, position,
+                        getLayoutDirection(), params.x, params.y);
+                child.layout(position.left, position.top, position.right,
+                        position.bottom);
+            } else {
+                child.layout(mPaddingLeft, mPaddingTop, mPaddingLeft + width,
+                        mPaddingTop + height);
+            }
         }
     }
 

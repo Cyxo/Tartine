@@ -292,7 +292,8 @@ final class GuestActivities implements ActivityTaskManager.Host {
     /**
      * A lifecycle callback may synchronously launch another activity and
      * finish this one. Only the surviving top may continue being resumed or
-     * have its decor attached; the nested launch already attached that top.
+     * have its decor attached; a queued launch attaches its own top when it
+     * runs.
      */
     @SuppressWarnings("PMD.CompareObjectsWithEquals")
     private boolean isCurrent(Activity activity) {

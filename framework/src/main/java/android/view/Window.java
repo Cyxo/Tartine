@@ -294,6 +294,20 @@ public class Window {
 
     private WindowManager.LayoutParams mAttributes;
 
+    /**
+     * AOSP Activity.getWindowManager resolves the manager belonging to this
+     * window. The shell keeps the manager beside the decor so application
+     * panels added by Compose share the activity's attachment and z-order.
+     */
+    public WindowManager getWindowManager() {
+        if (mWindowManager == null) {
+            mWindowManager = new WindowManagerImpl(this);
+        }
+        return mWindowManager;
+    }
+
+    private WindowManager mWindowManager;
+
     /** AOSP Window.addFlags: setFlags(flags, flags). */
     public void addFlags(int flags) {
         setFlags(flags, flags);

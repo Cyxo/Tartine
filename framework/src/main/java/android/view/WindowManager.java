@@ -311,9 +311,12 @@ import java.util.function.IntConsumer;
             throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowManager$LayoutParams;->getFrameRateBoostOnTouchEnabled()Z");
         }
 
+        /** AOSP LayoutParams.getTitle: the window title supplied by its owner. */
         public final CharSequence getTitle() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowManager$LayoutParams;->getTitle()Ljava/lang/CharSequence;");
+            return mTitle;
         }
+
+        private CharSequence mTitle;
 
         public boolean isFitInsetsIgnoringVisibility() {
             throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowManager$LayoutParams;->isFitInsetsIgnoringVisibility()Z");
@@ -371,8 +374,9 @@ import java.util.function.IntConsumer;
             throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowManager$LayoutParams;->setHdrConversionEnabled(Z)V");
         }
 
+        /** AOSP LayoutParams.setTitle: retain the title for accessibility. */
         public final void setTitle(CharSequence arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowManager$LayoutParams;->setTitle(Ljava/lang/CharSequence;)V");
+            mTitle = arg0;
         }
 
         public void setWallpaperTouchEventsEnabled(boolean arg0) {

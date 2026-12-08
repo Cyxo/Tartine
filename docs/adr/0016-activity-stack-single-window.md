@@ -42,12 +42,19 @@ creates/starts/resumes the newcomer, stops the predecessor, then swaps the
 decor with `ViewRootImpl.setView`, which detaches the old decor and attaches
 the new one. Finishing the top destroys it and resumes the next activity on
 the same root; an empty stack closes the window through a host callback.
+Starts and finishes requested from inside a lifecycle callback join a FIFO
+lifecycle queue, so the current create/start/resume transaction finishes
+before a nested navigation can destroy or replace its activity.
 
 **One window, always.** The GLFW window, the `ViewRootImpl`, the
 `GuestSurface` and the input routing are created once per run and survive
 every activity switch; only the decor changes. Resize and host events follow
 the currently resumed activity (`GuestActivities.current()`), so a rotation
-after a switch still reaches the right `Resources` and decor.
+after a switch still reaches the right `Resources` and decor. The activity's
+`WindowManager` represents application panels as topmost decor children and
+lays them out with their window gravity and x/y offsets. Compose popup menus
+therefore retain their z-order, attachment and ordinary view input dispatch
+without creating desktop windows or additional GL surfaces.
 
 **Minimal `Intent`.** The fields and methods navigation actually uses:
 action, data URI + scheme, type, flags, package, component, categories, the

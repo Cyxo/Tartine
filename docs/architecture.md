@@ -282,9 +282,11 @@ GitLab `android_translation_layer/android_translation_layer`
   lifecycle transitions and the single `ViewRootImpl` they share. Launching
   pauses the top, creates/starts/resumes the newcomer, stops the
   predecessor, then swaps the decor on the same root (the GLFW window, GL
-  surface and input routing never change). Finishing the top resumes the
-  next; an empty task closes the window. Failed launches destroy the
-  newcomer and resume the predecessor.
+  surface and input routing never change). Nested starts/finishes requested
+  inside lifecycle callbacks join a FIFO queue and run after the current
+  lifecycle transaction. Finishing the top resumes the next; an empty task
+  closes the window. Failed launches destroy the newcomer and resume the
+  predecessor.
 - Resolution stays same-app: external components and unmatched implicit
   intents are logged no-ops rather than crossing the one-app window boundary.
   The minimal `Intent` surface covers navigation (action, data/scheme, type,
@@ -378,7 +380,11 @@ GitLab `android_translation_layer/android_translation_layer`
   (`dispatchAttachedToWindow`, `ViewTreeObserver` callbacks, layout request).
   The same root serves the whole activity task: a same-app `startActivity`
   swaps in the new activity's decor (ADR-0016), so the window, surface and
-  input routing survive navigation.
+  input routing survive navigation. `Activity.getSystemService(WINDOW_SERVICE)`
+  returns that activity window's manager; application panels are topmost decor
+  children positioned with their `WindowManager.LayoutParams` gravity and x/y
+  offsets. Compose popups consequently share the root's attachment, drawing,
+  z-order and view-tree input rather than opening another desktop window.
   `ViewRootImpl.performTraversals` owns measure/layout/pre-draw/draw at the
   framebuffer size; the host render loop only decides when to call it
   (ADR-0014). Window focus/input arrive through the same root. Window insets

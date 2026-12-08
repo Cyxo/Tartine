@@ -1831,11 +1831,29 @@ import java.util.function.Consumer;
         return mLayoutParams;
     }
 
+    /**
+     * AOSP View.getLayoutDirection: resolve explicit direction, inherit from
+     * the parent, or derive the locale direction. Resolution is deliberately
+     * computed on read so an ancestor update is visible to every inheriting
+     * descendant without a parallel resolved-bits cache.
+     */
     public int getLayoutDirection() {
-        // The desktop shell is LTR-only for now; AOSP reads resolved layout
-        // direction bits that its RTL pass would have set.
-        return LAYOUT_DIRECTION_LTR;
+        switch (mRawLayoutDirection) {
+            case LAYOUT_DIRECTION_RTL:
+                return LAYOUT_DIRECTION_RTL;
+            case LAYOUT_DIRECTION_INHERIT:
+                return mParent == null ? LAYOUT_DIRECTION_LTR
+                        : mParent.getLayoutDirection();
+            case LAYOUT_DIRECTION_LOCALE:
+                return android.text.TextUtils.getLayoutDirectionFromLocale(
+                        getResources().getConfiguration().getLocales().get(0));
+            case LAYOUT_DIRECTION_LTR:
+            default:
+                return LAYOUT_DIRECTION_LTR;
+        }
     }
+
+    private int mRawLayoutDirection = LAYOUT_DIRECTION_INHERIT;
 
     /** Ported from AOSP {@code View#getLeft} field getter. */
     public final int getLeft() {
@@ -2268,9 +2286,12 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getSupplementalDescription()Ljava/lang/CharSequence;");
     }
 
+    /** AOSP View.getSystemGestureExclusionRects: retained local-space rects. */
     public List<Rect> getSystemGestureExclusionRects() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getSystemGestureExclusionRects()Ljava/util/List;");
+        return mSystemGestureExclusionRects;
     }
+
+    private List<Rect> mSystemGestureExclusionRects = List.of();
 
     /** AOSP field mSystemUiVisibility; setter/getter below. */
     private int mSystemUiVisibility;
@@ -2596,8 +2617,17 @@ import java.util.function.Consumer;
         return mAttachInfo != null ? mAttachInfo.mWindowVisibility : GONE;
     }
 
+    /**
+     * AOSP View.getWindowVisibleDisplayFrame: the attached window's visible
+     * display rect. The desktop has no status/navigation-bar insets, so the
+     * whole decor is visible; an unattached view has no window frame.
+     */
     public void getWindowVisibleDisplayFrame(Rect arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getWindowVisibleDisplayFrame(Landroid/graphics/Rect;)V");
+        if (mAttachInfo == null || mAttachInfo.mRootView == null) {
+            arg0.setEmpty();
+            return;
+        }
+        mAttachInfo.mRootView.getGlobalVisibleRect(arg0);
     }
 
     /** AOSP View.getX: layout left plus horizontal translation. */
@@ -4669,8 +4699,18 @@ import java.util.function.Consumer;
         }
     }
 
+    /** AOSP View.setLayoutDirection: store, resolve and refresh this view. */
     public void setLayoutDirection(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setLayoutDirection(I)V");
+        if (mRawLayoutDirection != arg0) {
+            mRawLayoutDirection = arg0;
+            int resolved = getLayoutDirection();
+            if (mLayoutParams != null) {
+                mLayoutParams.resolveLayoutDirection(resolved);
+            }
+            onRtlPropertiesChanged(resolved);
+            requestLayout();
+            invalidate(true);
+        }
     }
 
     public void setLayoutParams(ViewGroup.LayoutParams arg0) {
@@ -5107,8 +5147,15 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setSupplementalDescription(Ljava/lang/CharSequence;)V");
     }
 
+    /**
+     * AOSP View.setSystemGestureExclusionRects: retain a snapshot in view-local
+     * coordinates. The desktop has no system gesture interceptor to notify.
+     */
     public void setSystemGestureExclusionRects(List<Rect> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setSystemGestureExclusionRects(Ljava/util/List;)V");
+        List<Rect> rects = List.copyOf(arg0);
+        if (!mSystemGestureExclusionRects.equals(rects)) {
+            mSystemGestureExclusionRects = rects;
+        }
     }
 
     /**
