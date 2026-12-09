@@ -15,6 +15,11 @@ import java.util.Set;
  * {@code /data/local/tmp}, which is where Okio and Java libraries expect a
  * writable device temp directory.
  *
+ * <p>{@code System.getSecurityManager()} also routes here and answers
+ * {@code null}: Android applications run without a security manager, and
+ * callers such as thread factories use the result only to choose the current
+ * thread group. No host {@code SecurityManager} object is exposed.
+ *
  * <p>{@code System.setProperty}, {@code clearProperty}, {@code getenv},
  * {@code getProperties}, and output/process controls stay denied at the
  * translation pass.
@@ -65,5 +70,11 @@ public final class GuestSystem {
         }
         String value = System.getProperty(key);
         return value == null ? def : value;
+    }
+
+    /** Android applications run without a security manager. */
+    @SuppressWarnings("removal")
+    public static SecurityManager getSecurityManager() {
+        return null;
     }
 }

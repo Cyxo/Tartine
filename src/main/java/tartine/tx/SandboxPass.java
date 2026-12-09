@@ -159,6 +159,10 @@ final class SandboxPass extends ClassVisitor {
                     throw denied("Runtime: host runtime access is not"
                             + " available");
                 }
+                if (opcode == Opcodes.NEW
+                        && type.equals("java/lang/SecurityManager")) {
+                    throw denied("SecurityManager construction is not available");
+                }
                 if (type.equals("java/lang/ClassLoader")) {
                     if (opcode == Opcodes.NEW) {
                         throw denied("ClassLoader: host class loader access"
@@ -403,6 +407,17 @@ final class SandboxPass extends ClassVisitor {
                     // native methods themselves remain a loud gap.
                     staticCall(delegate, "tartine/guest/GuestNative", name,
                             "(Ljava/lang/String;)V");
+                    return;
+                }
+                if (owner.equals("java/lang/System")
+                        && name.equals("getSecurityManager")
+                        && descriptor.equals(
+                                "()Ljava/lang/SecurityManager;")) {
+                    // No Android application has a SecurityManager. Answer
+                    // null through the facade without resolving the host
+                    // object or its permission surface.
+                    staticCall(delegate, "tartine/guest/GuestSystem",
+                            "getSecurityManager", descriptor);
                     return;
                 }
                 if (owner.equals("java/lang/System")

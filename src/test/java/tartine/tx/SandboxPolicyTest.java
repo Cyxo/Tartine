@@ -173,6 +173,12 @@ class SandboxPolicyTest {
                 "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/System", "exit",
                 "(I)V", true));
+        assertNull(SandboxPolicy.memberDenial("java/lang/SecurityManager",
+                "getThreadGroup", "()Ljava/lang/ThreadGroup;", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/lang/SecurityManager",
+                "<init>", "()V", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/lang/SecurityManager",
+                "checkPermission", "(Ljava/security/Permission;)V", true));
         assertNotNull(SandboxPolicy.memberDenial("java/lang/System",
                 "setProperty",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",

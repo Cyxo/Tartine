@@ -74,6 +74,7 @@ class GuestFacadesTest {
                 GuestSystem.getProperty("tartine.missing", "fallback"));
         assertThrows(NullPointerException.class,
                 () -> GuestSystem.getProperty(null));
+        assertNull(GuestSystem.getSecurityManager());
     }
 
     @Test

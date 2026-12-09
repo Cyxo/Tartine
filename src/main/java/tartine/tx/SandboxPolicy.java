@@ -42,7 +42,10 @@ import tartine.dex.DexClass;
  *       {@code user.language}, {@code user.country}, {@code user.variant},
  *       {@code user.timezone}. Every other key returns the caller's default;
  *       {@code setProperty}/{@code clearProperty}/{@code getenv} stay
- *       denied.</li>
+ *       denied. {@code GuestSystem.getSecurityManager} answers null, as on
+ *       an Android device with no security manager installed. The legacy
+ *       SecurityManager type permits only getThreadGroup; construction and
+ *       permission operations stay denied.</li>
  *   <li>{@code tartine.guest.GuestReflect} - allowlist:
  *       {@code getDeclared*}, {@code getMethod(s)}, {@code getField(s)},
  *       {@code getConstructor(s)}, {@code getClasses}, {@code newInstance},
@@ -175,7 +178,6 @@ public final class SandboxPolicy {
             "java.lang.Process",
             "java.lang.ProcessBuilder",
             "java.lang.ProcessHandle",
-            "java.lang.SecurityManager",
             "java.lang.StackWalker");
 
     /** {@code java.lang.Class} operations that expose host reflection. */
@@ -826,6 +828,16 @@ public final class SandboxPolicy {
                 return null;
             }
             return "Runtime." + name + " is not available";
+        }
+        if (owner.equals("java/lang/SecurityManager")) {
+            // The type is linkage-compatible with Android's legacy API, but
+            // guests cannot construct one. Lottie's thread factory only reads
+            // its group on the unreachable non-null branch of the null probe.
+            if (name.equals("getThreadGroup")
+                    && desc.equals("()Ljava/lang/ThreadGroup;")) {
+                return null;
+            }
+            return "SecurityManager." + name + " is not available";
         }
         if (owner.equals("java/lang/System")) {
             if (SYSTEM_DENIED.contains(name)) {

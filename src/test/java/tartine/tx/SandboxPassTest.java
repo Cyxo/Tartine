@@ -2,6 +2,7 @@ package tartine.tx;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import tartine.guest.SandboxDenied;
 
 /** Direct pins for the translation-time sandbox pass. */
 class SandboxPassTest {
@@ -106,5 +108,58 @@ class SandboxPassTest {
                         + "(Ljava/lang/String;)Ljavax/crypto/KeyGenerator;",
                 "tartine/guest/GuestCrypto.getInstance"
                         + "(Ljava/lang/String;)Ljavax/crypto/Cipher;"), calls);
+    }
+
+    @Test
+    void securityManagerConstructionStaysDenied() {
+        ClassWriter writer = new ClassWriter(0);
+        SandboxPass pass = new SandboxPass(writer, name -> false);
+        pass.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "test/Security",
+                null, "java/lang/Object", null);
+        MethodVisitor method = pass.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "create", "()V",
+                null, null);
+        method.visitCode();
+
+        assertThrows(SandboxDenied.class, () -> method.visitTypeInsn(
+                Opcodes.NEW, "java/lang/SecurityManager"));
+    }
+
+    @Test
+    void securityManagerProbeRoutesToTheNullGuestFacade() {
+        ClassWriter writer = new ClassWriter(0);
+        SandboxPass pass = new SandboxPass(writer, name -> false);
+        pass.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "test/Security",
+                null, "java/lang/Object", null);
+        MethodVisitor method = pass.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "securityManager",
+                "()Ljava/lang/SecurityManager;", null, null);
+        method.visitCode();
+        method.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System",
+                "getSecurityManager", "()Ljava/lang/SecurityManager;", false);
+        method.visitInsn(Opcodes.ARETURN);
+        method.visitMaxs(1, 0);
+        method.visitEnd();
+        pass.visitEnd();
+
+        AtomicBoolean routed = new AtomicBoolean();
+        new ClassReader(writer.toByteArray()).accept(new ClassVisitor(
+                Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name,
+                    String descriptor, String signature, String[] exceptions) {
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner,
+                            String name, String descriptor, boolean isInterface) {
+                        routed.set(owner.equals("tartine/guest/GuestSystem")
+                                && name.equals("getSecurityManager")
+                                && descriptor.equals(
+                                        "()Ljava/lang/SecurityManager;"));
+                    }
+                };
+            }
+        }, 0);
+        assertTrue(routed.get());
     }
 }
