@@ -47,6 +47,8 @@ final class TxMethodWriter implements Opcodes {
 
     private final DexMethod method;
     private final List<Insn> insns;
+    /** No control-flow edge can change a register's boxed family at a join. */
+    private final boolean linearFlow;
     private MethodVisitor mv;
 
     private final Map<Integer, Label> labels = new HashMap<>();
@@ -205,6 +207,10 @@ final class TxMethodWriter implements Opcodes {
         this.resolver = resolver;
         this.staticSeeds = staticSeeds == null ? List.of() : staticSeeds;
         this.insns = method.instructions;
+        this.linearFlow = method.tries.isEmpty() && insns.stream()
+                .noneMatch(in -> in.opcode.startsWith("goto")
+                        || in.opcode.startsWith("if-")
+                        || in.opcode.contains("switch"));
         int regCount = Math.max(method.registerCount, paramRegs());
         this.regKind = new char[regCount + 1];
         this.regArray = new String[regCount + 1];
@@ -1762,6 +1768,16 @@ final class TxMethodWriter implements Opcodes {
                     mv.visitVarInsn(ALOAD, slot);
                     return;
                 default:
+                    if (linearFlow && have != OBJ && have != UNKNOWN) {
+                        // With no incoming control-flow edge, the store kind
+                        // above is the exact runtime box family. Avoid the
+                        // full null/instanceof dispatcher: large factory
+                        // methods reuse registers for references and numbers
+                        // thousands of times, and repeating that dispatcher
+                        // alone can push their JVM body past the 64-KiB limit.
+                        emitKnownMixedNumericLoad(slot, want, have);
+                        return;
+                    }
                     // Cross-family demand must dispatch on the runtime box
                     // family, never on the statically tracked kind alone: the
                     // slot is polymorphic, its last store can be a different
@@ -1898,6 +1914,79 @@ final class TxMethodWriter implements Opcodes {
             default: mv.visitVarInsn(ILOAD, slot);
         }
         // Narrow casts when the consumption wants a specific integral shape.
+        if (want == 'B') {
+            mv.visitInsn(I2B);
+        } else if (want == 'C') {
+            mv.visitInsn(I2C);
+        } else if (want == 'S') {
+            mv.visitInsn(I2S);
+        }
+    }
+
+    /**
+     * Loads a mixed slot whose exact box family is known on the only possible
+     * execution path. Same-family reads use the matching {@link Number}
+     * accessor, bit-mate reads unbox then reinterpret, and other families use
+     * the same widening/narrowing {@code Number} accessor as the full
+     * dispatcher's fallback lane.
+     */
+    private void emitKnownMixedNumericLoad(int slot, char want, char have) {
+        char family = want == 'B' || want == 'C' || want == 'S' || want == 'Z'
+                ? INT : want;
+        char source = family;
+        String bitsClass = null;
+        String bitsMethod = null;
+        String bitsDesc = null;
+        if (family != have) {
+            if (family == FLOAT && have == INT) {
+                bitsClass = "java/lang/Float";
+                bitsMethod = "intBitsToFloat";
+                bitsDesc = "(I)F";
+            } else if (family == INT && have == FLOAT) {
+                bitsClass = "java/lang/Float";
+                bitsMethod = "floatToRawIntBits";
+                bitsDesc = "(F)I";
+            } else if (family == DOUBLE && have == LONG) {
+                bitsClass = "java/lang/Double";
+                bitsMethod = "longBitsToDouble";
+                bitsDesc = "(J)D";
+            } else if (family == LONG && have == DOUBLE) {
+                bitsClass = "java/lang/Double";
+                bitsMethod = "doubleToRawLongBits";
+                bitsDesc = "(D)J";
+            }
+            if (bitsClass != null) {
+                source = have;
+            }
+        }
+        String readMethod;
+        String readDesc;
+        switch (source) {
+            case FLOAT:
+                readMethod = "floatValue";
+                readDesc = "()F";
+                break;
+            case LONG:
+                readMethod = "longValue";
+                readDesc = "()J";
+                break;
+            case DOUBLE:
+                readMethod = "doubleValue";
+                readDesc = "()D";
+                break;
+            default:
+                readMethod = "intValue";
+                readDesc = "()I";
+                break;
+        }
+        mv.visitVarInsn(ALOAD, slot);
+        mv.visitTypeInsn(CHECKCAST, "java/lang/Number");
+        mv.visitMethodInsn(INVOKEVIRTUAL, "java/lang/Number", readMethod,
+                readDesc, false);
+        if (bitsClass != null) {
+            mv.visitMethodInsn(INVOKESTATIC, bitsClass, bitsMethod,
+                    bitsDesc, false);
+        }
         if (want == 'B') {
             mv.visitInsn(I2B);
         } else if (want == 'C') {
@@ -2123,7 +2212,12 @@ final class TxMethodWriter implements Opcodes {
             // cast-compatible with any array, and Kotlin's !! throw-guard
             // stores the zero on its dead arm before array-length reads the
             // live arm's array (VectorizedKeyframesSpec).
-            regZero[dst] = k == INT && in.literal == 0;
+            // A unified slot stores every narrow literal zero as null, even
+            // when its consumer is float-typed. Preserve the universal-zero
+            // fact for that case too; the compact linear-flow loader must not
+            // dereference the null as a Number.
+            regZero[dst] = in.literal == 0 && (k == INT
+                    || (mixedSlots != null && mixedSlots.contains(dst)));
             return;
         }
         if (op.startsWith("const-wide")) {
