@@ -74,6 +74,59 @@ class TypedArrayTest {
     }
 
     @Test
+    void stringReferenceResolvesToItsResourceText() {
+        int stringId = 0x7F020000;
+        Resources resources = new Resources() {
+            @Override
+            public String getString(int id) {
+                assertEquals(stringId, id);
+                return "example.BottomSheetBehavior";
+            }
+        };
+        ResValue reference = new ResValue(TypedValue.TYPE_REFERENCE, stringId,
+                null, stringId);
+        TypedArray array = new TypedArray(resources, null,
+                new int[] {ATTR_A}, new ResValue[] {reference});
+
+        assertEquals("example.BottomSheetBehavior", array.getString(0));
+        assertEquals("example.BottomSheetBehavior", array.getText(0));
+    }
+
+    @Test
+    void dimensionReferencesResolveThroughResources() {
+        int dimensionId = 0x7F020001;
+        Resources resources = new Resources() {
+            @Override
+            public float getDimension(int id) {
+                assertEquals(dimensionId, id);
+                return 32.0f;
+            }
+
+            @Override
+            public int getDimensionPixelOffset(int id) {
+                assertEquals(dimensionId, id);
+                return 33;
+            }
+
+            @Override
+            public int getDimensionPixelSize(int id) {
+                assertEquals(dimensionId, id);
+                return 34;
+            }
+        };
+        ResValue reference = new ResValue(TypedValue.TYPE_REFERENCE, dimensionId,
+                null, dimensionId);
+        TypedArray array = new TypedArray(resources, null,
+                new int[] {ATTR_A, ATTR_B, ATTR_C, ATTR_D},
+                new ResValue[] {reference, reference, reference, reference});
+
+        assertEquals(32.0f, array.getDimension(0, 0.0f));
+        assertEquals(33, array.getDimensionPixelOffset(1, 0));
+        assertEquals(34, array.getDimensionPixelSize(2, 0));
+        assertEquals(34, array.getLayoutDimension(3, 0));
+    }
+
+    @Test
     void emptyCountsInTheIndexList() {
         // AOSP getIndexCount lists every attribute the style/app defined,
         // including @empty (an explicit indicator).

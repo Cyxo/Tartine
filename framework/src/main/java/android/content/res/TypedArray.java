@@ -188,6 +188,13 @@ public class TypedArray implements AutoCloseable {
         if (value.type == TypedValue.TYPE_STRING) {
             return value.string;
         }
+        // XML references are resolved by AssetManager before AOSP exposes
+        // the styled value. The host retains the reference so getResourceId
+        // can report it, so string readers follow it explicitly here (for
+        // example CoordinatorLayout's @string/bottom_sheet_behavior).
+        if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
+            return mResources.getString(value.data);
+        }
         return TypedValue.coerceToString(value.type, value.data);
     }
 
@@ -324,6 +331,9 @@ public class TypedArray implements AutoCloseable {
         if (value.type == TypedValue.TYPE_DIMENSION) {
             return TypedValue.complexToDimension(value.data, metrics());
         }
+        if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
+            return mResources.getDimension(value.data);
+        }
         if (value.type >= TypedValue.TYPE_FIRST_INT
                 && value.type <= TypedValue.TYPE_LAST_INT) {
             return value.data;
@@ -339,6 +349,9 @@ public class TypedArray implements AutoCloseable {
         if (value.type == TypedValue.TYPE_DIMENSION) {
             return TypedValue.complexToDimensionPixelOffset(value.data, metrics());
         }
+        if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
+            return mResources.getDimensionPixelOffset(value.data);
+        }
         return value.type >= TypedValue.TYPE_FIRST_INT
                 && value.type <= TypedValue.TYPE_LAST_INT ? value.data : defaultValue;
     }
@@ -351,6 +364,9 @@ public class TypedArray implements AutoCloseable {
         if (value.type == TypedValue.TYPE_DIMENSION) {
             return TypedValue.complexToDimensionPixelSize(value.data, metrics());
         }
+        if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
+            return mResources.getDimensionPixelSize(value.data);
+        }
         return value.type >= TypedValue.TYPE_FIRST_INT
                 && value.type <= TypedValue.TYPE_LAST_INT ? value.data : defaultValue;
     }
@@ -362,6 +378,9 @@ public class TypedArray implements AutoCloseable {
         }
         if (value.type == TypedValue.TYPE_DIMENSION) {
             return TypedValue.complexToDimensionPixelSize(value.data, metrics());
+        }
+        if (value.type == TypedValue.TYPE_REFERENCE && mResources != null) {
+            return mResources.getDimensionPixelSize(value.data);
         }
         return value.type >= TypedValue.TYPE_FIRST_INT
                 && value.type <= TypedValue.TYPE_LAST_INT ? value.data : defaultValue;

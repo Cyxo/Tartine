@@ -305,7 +305,9 @@ import java.util.function.Consumer;
                 ATTR_PADDING_START, ATTR_PADDING_END, ATTR_VISIBILITY,
                 ATTR_ENABLED, ATTR_CLICKABLE, ATTR_FOCUSABLE,
                 ATTR_CONTENT_DESCRIPTION, ATTR_MIN_WIDTH, ATTR_MIN_HEIGHT,
-                ATTR_ALPHA, ATTR_OVER_SCROLL_MODE}, arg2, arg3);
+                ATTR_ALPHA, ATTR_OVER_SCROLL_MODE, ATTR_FITS_SYSTEM_WINDOWS,
+                ATTR_BACKGROUND_TINT, ATTR_BACKGROUND_TINT_MODE},
+                arg2, arg3);
         try {
             mID = a.getResourceId(0, mID);
             Drawable background = a.getDrawable(1);
@@ -363,14 +365,53 @@ import java.util.function.Consumer;
                     || overScrollMode == OVER_SCROLL_NEVER) {
                 mOverScrollMode = overScrollMode;
             }
+            mFitsSystemWindows = a.getBoolean(18, false);
+            if (a.hasValue(19)) {
+                if (mBackgroundTint == null) {
+                    mBackgroundTint = new BackgroundTintInfo();
+                }
+                mBackgroundTint.mTintList = a.getColorStateList(19);
+                mBackgroundTint.mHasTintList = true;
+            }
+            if (a.hasValue(20)) {
+                if (mBackgroundTint == null) {
+                    mBackgroundTint = new BackgroundTintInfo();
+                }
+                mBackgroundTint.mTintMode = parseTintMode(a.getInt(20, -1), null);
+                mBackgroundTint.mHasTintMode = true;
+            }
         } finally {
             a.recycle();
         }
     }
 
+    /**
+     * AOSP {@code Drawable.parseTintMode}: maps the {@code backgroundTintMode}
+     * enum value onto a {@link PorterDuff.Mode}. Kept local because the
+     * framework stores the mode as the enum's integer in the layout.
+     */
+    private static PorterDuff.Mode parseTintMode(int value,
+            PorterDuff.Mode defaultMode) {
+        switch (value) {
+            case 3:
+                return PorterDuff.Mode.SRC_OVER;
+            case 5:
+                return PorterDuff.Mode.SRC_IN;
+            case 9:
+                return PorterDuff.Mode.SRC_ATOP;
+            case 14:
+                return PorterDuff.Mode.MULTIPLY;
+            case 15:
+                return PorterDuff.Mode.SCREEN;
+            case 16:
+                return PorterDuff.Mode.ADD;
+            default:
+                return defaultMode;
+        }
+    }
+
     private static final int ATTR_ID = 0x010100D0;
-    private static final int ATTR_BACKGROUND = 0x010100D4;
-    private static final int ATTR_PADDING = 0x010100D5;
+    private static final int ATTR_BACKGROUND = 0x010100D4;    private static final int ATTR_PADDING = 0x010100D5;
     private static final int ATTR_PADDING_LEFT = 0x010100D6;
     private static final int ATTR_PADDING_TOP = 0x010100D7;
     private static final int ATTR_PADDING_RIGHT = 0x010100D8;
@@ -386,6 +427,9 @@ import java.util.function.Consumer;
     private static final int ATTR_MIN_HEIGHT = 0x01010140;
     private static final int ATTR_ALPHA = 0x0101031F;
     private static final int ATTR_OVER_SCROLL_MODE = 0x010102C1;
+    private static final int ATTR_FITS_SYSTEM_WINDOWS = 0x0101009D;
+    private static final int ATTR_BACKGROUND_TINT = 0x0101046B;
+    private static final int ATTR_BACKGROUND_TINT_MODE = 0x0101046C;
 
     public void addChildrenForAccessibility(ArrayList<View> arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->addChildrenForAccessibility(Ljava/util/ArrayList;)V");
@@ -911,12 +955,25 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchProvideStructure(Landroid/view/ViewStructure;)V");
     }
 
-    protected void dispatchRestoreInstanceState(SparseArray<Parcelable> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchRestoreInstanceState(Landroid/util/SparseArray;)V");
+    /** AOSP View.dispatchRestoreInstanceState for an id-addressed view. */
+    protected void dispatchRestoreInstanceState(
+            SparseArray<Parcelable> container) {
+        if (mID != NO_ID && mSaveEnabled) {
+            Parcelable state = container.get(mID);
+            if (state != null) {
+                onRestoreInstanceState(state);
+            }
+        }
     }
 
-    protected void dispatchSaveInstanceState(SparseArray<Parcelable> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchSaveInstanceState(Landroid/util/SparseArray;)V");
+    /** AOSP View.dispatchSaveInstanceState, including the opt-out flags. */
+    protected void dispatchSaveInstanceState(SparseArray<Parcelable> container) {
+        if (mID != NO_ID && mSaveEnabled && mSaveFromParentEnabled) {
+            Parcelable state = onSaveInstanceState();
+            if (state != null) {
+                container.put(mID, state);
+            }
+        }
     }
 
     public void dispatchScrollCaptureSearch(Rect arg0, Point arg1, Consumer<ScrollCaptureTarget> arg2) {
@@ -1336,15 +1393,21 @@ import java.util.function.Consumer;
     }
 
     public BlendMode getBackgroundTintBlendMode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getBackgroundTintBlendMode()Landroid/graphics/BlendMode;");
+        if (mBackgroundTint == null) {
+            return null;
+        }
+        if (mBackgroundTint.mTintBlendMode != null) {
+            return mBackgroundTint.mTintBlendMode;
+        }
+        return blendModeFor(mBackgroundTint.mTintMode);
     }
 
     public ColorStateList getBackgroundTintList() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getBackgroundTintList()Landroid/content/res/ColorStateList;");
+        return mBackgroundTint == null ? null : mBackgroundTint.mTintList;
     }
 
     public PorterDuff.Mode getBackgroundTintMode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getBackgroundTintMode()Landroid/graphics/PorterDuff$Mode;");
+        return mBackgroundTint == null ? null : mBackgroundTint.mTintMode;
     }
 
     public int getBaseline() {
@@ -1389,6 +1452,9 @@ import java.util.function.Consumer;
      * scroll offsets default to theunscrolled view.
      */
     protected Drawable mBackground;
+
+    /** AOSP {@code View.mBackgroundTint}: the pending background tint. */
+    private BackgroundTintInfo mBackgroundTint;
 
     /** AOSP mBackgroundSizeChanged: the background's bounds follow the view. */
     private boolean mBackgroundSizeChanged;
@@ -1587,8 +1653,11 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getFilterTouchesWhenObscured()Z");
     }
 
+    private boolean mFitsSystemWindows;
+
+    /** AOSP View.getFitsSystemWindows: the view's declared inset policy. */
     public boolean getFitsSystemWindows() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getFitsSystemWindows()Z");
+        return mFitsSystemWindows;
     }
 
     /**
@@ -1818,16 +1887,8 @@ import java.util.function.Consumer;
 
     protected int mBottom;
 
+    /** AOSP View.getLayoutParams: null until inflation or attachment assigns it. */
     public ViewGroup.LayoutParams getLayoutParams() {
-        // Real Android throws when no params were attached via inflation
-        // or addView; our composition measures bare views directly, so the
-        // read defaults to a WRAP_CONTENT pair. setLayoutParams preserves
-        // caller identity, so attach-time params round-trip exactly.
-        if (mLayoutParams == null) {
-            mLayoutParams = new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
         return mLayoutParams;
     }
 
@@ -2728,8 +2789,9 @@ import java.util.function.Consumer;
         return mAttachInfo != null && mAttachInfo.mHasWindowFocus;
     }
 
-    public static View inflate(Context arg0, int arg1, ViewGroup arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->inflate(Landroid/content/Context;ILandroid/view/ViewGroup;)Landroid/view/View;");
+    /** AOSP View.inflate delegates to the context's LayoutInflater. */
+    public static View inflate(Context context, int resource, ViewGroup root) {
+        return LayoutInflater.from(context).inflate(resource, root);
     }
 
     /**
@@ -3136,12 +3198,15 @@ import java.util.function.Consumer;
         return mPressed;
     }
 
+    private boolean mSaveEnabled = true;
+    private boolean mSaveFromParentEnabled = true;
+
     public boolean isSaveEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isSaveEnabled()Z");
+        return mSaveEnabled;
     }
 
     public boolean isSaveFromParentEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isSaveFromParentEnabled()Z");
+        return mSaveFromParentEnabled;
     }
 
     public boolean isScreenReaderFocusable() {
@@ -3655,8 +3720,8 @@ import java.util.function.Consumer;
         return mPointerIcon;
     }
 
-    protected void onRestoreInstanceState(Parcelable arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onRestoreInstanceState(Landroid/os/Parcelable;)V");
+    /** AOSP View.onRestoreInstanceState: the base view has no extra state. */
+    protected void onRestoreInstanceState(Parcelable state) {
     }
 
     /**
@@ -3667,8 +3732,13 @@ import java.util.function.Consumer;
     public void onRtlPropertiesChanged(int arg0) {
     }
 
+    /**
+     * AOSP's base implementation returns a non-null empty parent state. A
+     * Bundle supplies that sentinel here; guest subclasses wrap it in their
+     * own SavedState exactly as they wrap BaseSavedState.EMPTY_STATE.
+     */
     protected Parcelable onSaveInstanceState() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onSaveInstanceState()Landroid/os/Parcelable;");
+        return new Bundle();
     }
 
     public void onScreenStateChanged(int arg0) {
@@ -4127,8 +4197,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->restoreDefaultFocus()Z");
     }
 
-    public void restoreHierarchyState(SparseArray<Parcelable> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->restoreHierarchyState(Landroid/util/SparseArray;)V");
+    /** AOSP View.restoreHierarchyState delegates to the dispatch hook. */
+    public void restoreHierarchyState(SparseArray<Parcelable> container) {
+        dispatchRestoreInstanceState(container);
     }
 
     /**
@@ -4140,8 +4211,9 @@ import java.util.function.Consumer;
             AttributeSet arg2, TypedArray arg3, int arg4, int arg5) {
     }
 
-    public void saveHierarchyState(SparseArray<Parcelable> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->saveHierarchyState(Landroid/util/SparseArray;)V");
+    /** AOSP View.saveHierarchyState delegates to the dispatch hook. */
+    public void saveHierarchyState(SparseArray<Parcelable> container) {
+        dispatchSaveInstanceState(container);
     }
 
     public void scheduleDrawable(Drawable arg0, Runnable arg1, long arg2) {
@@ -4304,6 +4376,14 @@ import java.util.function.Consumer;
         }
         mBackground = arg0;
         if (arg0 != null) {
+            // AOSP applies the pending android:backgroundTint to the
+            // incoming drawable here. MaterialButton depends on this: its
+            // helper installs a LayerDrawable/RippleDrawable background
+            // whose shape carries a style tint, and the element's framework
+            // tint must reach the shape through the layer chain.
+            if (mBackgroundTint != null) {
+                mBackgroundTint.tint(arg0);
+            }
             arg0.setCallback(this);
             arg0.setLayoutDirection(getLayoutDirection());
             arg0.setState(getDrawableState());
@@ -4319,15 +4399,100 @@ import java.util.function.Consumer;
     }
 
     public void setBackgroundTintBlendMode(BlendMode arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setBackgroundTintBlendMode(Landroid/graphics/BlendMode;)V");
+        if (mBackgroundTint == null) {
+            mBackgroundTint = new BackgroundTintInfo();
+        }
+        mBackgroundTint.mTintBlendMode = arg0;
+        mBackgroundTint.mTintMode = null;
+        mBackgroundTint.mHasTintMode = arg0 != null;
+        applyBackgroundTint();
     }
 
     public void setBackgroundTintList(ColorStateList arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setBackgroundTintList(Landroid/content/res/ColorStateList;)V");
+        if (mBackgroundTint == null) {
+            mBackgroundTint = new BackgroundTintInfo();
+        }
+        mBackgroundTint.mTintList = arg0;
+        mBackgroundTint.mHasTintList = true;
+        applyBackgroundTint();
     }
 
     public void setBackgroundTintMode(PorterDuff.Mode arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setBackgroundTintMode(Landroid/graphics/PorterDuff$Mode;)V");
+        if (mBackgroundTint == null) {
+            mBackgroundTint = new BackgroundTintInfo();
+        }
+        mBackgroundTint.mTintMode = arg0;
+        mBackgroundTint.mTintBlendMode = null;
+        mBackgroundTint.mHasTintMode = arg0 != null;
+        applyBackgroundTint();
+    }
+
+    /**
+     * AOSP {@code View#applyBackgroundTint}: re-tint the installed
+     * background. {@code android:backgroundTint} in a layout is normally
+     * applied when the background is set, but a programmatic setter after
+     * that must reach the live drawable too (AppCompat's
+     * {@code AppCompatBackgroundHelper} calls
+     * {@code ViewCompat.setBackgroundTintList} while a widget is being
+     * constructed).
+     */
+    private void applyBackgroundTint() {
+        if (mBackground == null || mBackgroundTint == null) {
+            return;
+        }
+        if (mBackgroundTint.mHasTintList || mBackgroundTint.mHasTintMode) {
+            mBackgroundTint.tint(mBackground);
+            if (mBackground.isStateful()) {
+                mBackground.setState(getDrawableState());
+            }
+        } else {
+            mBackground.setTintList(null);
+            mBackground.setTintMode(null);
+        }
+    }
+
+    /** AOSP View's {@code TintInfo}: the pending background tint state. */
+    private static final class BackgroundTintInfo {
+        ColorStateList mTintList;
+        PorterDuff.Mode mTintMode;
+        BlendMode mTintBlendMode;
+        boolean mHasTintList;
+        boolean mHasTintMode;
+
+        void tint(Drawable drawable) {
+            if (mHasTintList) {
+                drawable.setTintList(mTintList);
+            }
+            if (mHasTintMode) {
+                drawable.setTintMode(mTintMode);
+            }
+            if (mTintBlendMode != null) {
+                drawable.setTintBlendMode(mTintBlendMode);
+            }
+        }
+    }
+
+    /** AOSP's PorterDuff-to-BlendMode mapping for the tint getter. */
+    private static BlendMode blendModeFor(PorterDuff.Mode mode) {
+        if (mode == null) {
+            return null;
+        }
+        switch (mode) {
+            case SRC_OVER:
+                return BlendMode.SRC_OVER;
+            case SRC_IN:
+                return BlendMode.SRC_IN;
+            case SRC_ATOP:
+                return BlendMode.SRC_ATOP;
+            case MULTIPLY:
+                return BlendMode.MULTIPLY;
+            case SCREEN:
+                return BlendMode.SCREEN;
+            case ADD:
+                return BlendMode.PLUS;
+            default:
+                return null;
+        }
     }
 
     /**
@@ -4465,8 +4630,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setFilterTouchesWhenObscured(Z)V");
     }
 
-    public void setFitsSystemWindows(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setFitsSystemWindows(Z)V");
+    /** Desktop system insets are empty; retain the policy for compat queries. */
+    public void setFitsSystemWindows(boolean fitsSystemWindows) {
+        mFitsSystemWindows = fitsSystemWindows;
     }
 
     public void setFocusable(boolean focusable) {
@@ -5026,12 +5192,12 @@ import java.util.function.Consumer;
         }
     }
 
-    public void setSaveEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setSaveEnabled(Z)V");
+    public void setSaveEnabled(boolean enabled) {
+        mSaveEnabled = enabled;
     }
 
-    public void setSaveFromParentEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setSaveFromParentEnabled(Z)V");
+    public void setSaveFromParentEnabled(boolean enabled) {
+        mSaveFromParentEnabled = enabled;
     }
 
     /**

@@ -690,22 +690,24 @@ import tartine.fw.PermissionManager;
             return mInputMethodManager;
         }
         if (LAYOUT_INFLATER_SERVICE.equals(name)) {
-            return getLayoutInflater();
+            if (mLayoutInflater == null) {
+                mLayoutInflater = new android.view.LayoutInflater(this);
+            }
+            return mLayoutInflater;
         }
         return null;
     }
 
     /**
-     * AOSP's {@code SystemServiceRegistry} caches one
-     * {@code PhoneLayoutInflater} per context; the shell owns the same cache
-     * here. Creating it through {@link android.view.LayoutInflater#from}
-     * would recurse back into {@link #getSystemService(String)}.
+     * AOSP {@code Context.getLayoutInflater()} delegates to
+     * {@link #getSystemService(String)}; the virtual call is what lets a
+     * {@code ContextThemeWrapper} (an Activity) hand out its themed clone,
+     * carrying the AppCompat factory the fragment host expects. Answering
+     * from a base-class cache here would bypass every override and hand
+     * fragments a factory-less inflater.
      */
-    private android.view.LayoutInflater getLayoutInflater() {
-        if (mLayoutInflater == null) {
-            mLayoutInflater = new android.view.LayoutInflater(this);
-        }
-        return mLayoutInflater;
+    public android.view.LayoutInflater getLayoutInflater() {
+        return (android.view.LayoutInflater) getSystemService(LAYOUT_INFLATER_SERVICE);
     }
 
     private android.view.LayoutInflater mLayoutInflater;

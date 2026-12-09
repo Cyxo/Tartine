@@ -1,5 +1,8 @@
 package android.view;
 
+import android.graphics.Rect;
+import tartine.fw.DisplayConfig;
+
 /**
  * Activity-window {@link WindowManager} for the single-desktop-window shell.
  * Application panels are children of their activity decor, drawn after the
@@ -53,5 +56,23 @@ public final class WindowManagerImpl implements WindowManager {
     public Display getDefaultDisplay() {
         Display display = window.getDecorView().getDisplay();
         return display != null ? display : new Display();
+    }
+
+    @Override
+    public WindowMetrics getCurrentWindowMetrics() {
+        return desktopMetrics();
+    }
+
+    @Override
+    public WindowMetrics getMaximumWindowMetrics() {
+        return desktopMetrics();
+    }
+
+    private WindowMetrics desktopMetrics() {
+        Rect bounds = new Rect();
+        getDefaultDisplay().getRectSize(bounds);
+        return new WindowMetrics(bounds,
+                WindowInsets.desktop(bounds.width(), bounds.height()),
+                DisplayConfig.density());
     }
 }

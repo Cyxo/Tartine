@@ -29,4 +29,23 @@ class InsetDrawableTest {
         assertNull(first.getCallback(),
                 "the replaced drawable must lose its callback");
     }
+
+    /**
+     * Material unwraps a button background as {@code LayerDrawable} ->
+     * {@code InsetDrawable} -> {@code DrawableWrapper.getDrawable()} to find
+     * the shape it installed; the public type hierarchy is part of the
+     * contract, not just the accessor.
+     */
+    @Test
+    void insetIsDrawableWrapperThatUnwrapsTheShape() {
+        Drawable shape = new GradientDrawable();
+        InsetDrawable inset = new InsetDrawable(shape, 2);
+        LayerDrawable layers = new LayerDrawable(new Drawable[] {inset});
+
+        Drawable inner = layers.getDrawable(0);
+        assertSame(inset, inner);
+
+        DrawableWrapper wrapper = (DrawableWrapper) inner;
+        assertSame(shape, wrapper.getDrawable());
+    }
 }

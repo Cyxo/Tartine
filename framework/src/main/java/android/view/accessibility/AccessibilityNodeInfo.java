@@ -799,78 +799,108 @@ import java.util.Map;
     }
         public static class AccessibilityAction implements Parcelable {
 
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_ACCESSIBILITY_FOCUS;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_CLEAR_ACCESSIBILITY_FOCUS;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_CLEAR_FOCUS;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_CLEAR_SELECTION;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_CLICK;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_COLLAPSE;
+        public static final AccessibilityAction ACTION_ACCESSIBILITY_FOCUS =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+        public static final AccessibilityAction ACTION_CLEAR_ACCESSIBILITY_FOCUS =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null);
+        public static final AccessibilityAction ACTION_CLEAR_FOCUS =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_CLEAR_FOCUS, null);
+        public static final AccessibilityAction ACTION_CLEAR_SELECTION =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_CLEAR_SELECTION, null);
+        public static final AccessibilityAction ACTION_CLICK =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null);
+        public static final AccessibilityAction ACTION_COLLAPSE =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_COLLAPSE, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_CONTEXT_CLICK;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_COPY;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_CUT;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_DISMISS;
+        public static final AccessibilityAction ACTION_COPY =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_COPY, null);
+        public static final AccessibilityAction ACTION_CUT =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_CUT, null);
+        public static final AccessibilityAction ACTION_DISMISS =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_DISMISS, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_DRAG_CANCEL;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_DRAG_DROP;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_DRAG_START;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_EXPAND;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_FOCUS;
+        public static final AccessibilityAction ACTION_EXPAND =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_EXPAND, null);
+        public static final AccessibilityAction ACTION_FOCUS =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_FOCUS, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_HIDE_TOOLTIP;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_IME_ENTER;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_LONG_CLICK;
+        public static final AccessibilityAction ACTION_LONG_CLICK =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_MOVE_WINDOW;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_NEXT_AT_MOVEMENT_GRANULARITY;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_NEXT_HTML_ELEMENT;
+        public static final AccessibilityAction ACTION_NEXT_AT_MOVEMENT_GRANULARITY =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY, null);
+        public static final AccessibilityAction ACTION_NEXT_HTML_ELEMENT =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_NEXT_HTML_ELEMENT, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_PAGE_DOWN;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_PAGE_LEFT;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_PAGE_RIGHT;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_PAGE_UP;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_PASTE;
+        public static final AccessibilityAction ACTION_PASTE =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_PASTE, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_PRESS_AND_HOLD;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_PREVIOUS_HTML_ELEMENT;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_BACKWARD;
+        public static final AccessibilityAction ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY, null);
+        public static final AccessibilityAction ACTION_PREVIOUS_HTML_ELEMENT =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_PREVIOUS_HTML_ELEMENT, null);
+        public static final AccessibilityAction ACTION_SCROLL_BACKWARD =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_DOWN;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_FORWARD;
+        public static final AccessibilityAction ACTION_SCROLL_FORWARD =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_IN_DIRECTION;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_LEFT;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_RIGHT;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_TO_POSITION;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SCROLL_UP;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_SELECT;
+        public static final AccessibilityAction ACTION_SELECT =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_SELECT, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SET_PROGRESS;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_SET_SELECTION;
-        public static AccessibilityNodeInfo.AccessibilityAction ACTION_SET_TEXT;
+        public static final AccessibilityAction ACTION_SET_SELECTION =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, null);
+        public static final AccessibilityAction ACTION_SET_TEXT =
+                new AccessibilityAction(AccessibilityNodeInfo.ACTION_SET_TEXT, null);
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SHOW_ON_SCREEN;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SHOW_TEXT_SUGGESTIONS;
         public static AccessibilityNodeInfo.AccessibilityAction ACTION_SHOW_TOOLTIP;
         public static Parcelable.Creator CREATOR;
 
-        public AccessibilityAction(int arg0, CharSequence arg1) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;-><init>(ILjava/lang/CharSequence;)V");
+        private int mActionId;
+        private CharSequence mLabel;
+
+        public AccessibilityAction(int actionId, CharSequence label) {
+            mActionId = actionId;
+            mLabel = label;
         }
 
         public int describeContents() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;->describeContents()I");
+            return 0;
         }
 
-        public boolean equals(Object arg0) {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;->equals(Ljava/lang/Object;)Z");
+        @Override
+        public boolean equals(Object other) {
+            return this == other || other instanceof AccessibilityAction
+                    && mActionId == ((AccessibilityAction) other).mActionId;
         }
 
         public int getId() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;->getId()I");
+            return mActionId;
         }
 
         public CharSequence getLabel() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;->getLabel()Ljava/lang/CharSequence;");
+            return mLabel;
         }
 
+        @Override
         public int hashCode() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;->hashCode()I");
+            return mActionId;
         }
 
+        @Override
         public String toString() {
-            throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/accessibility/AccessibilityNodeInfo$AccessibilityAction;->toString()Ljava/lang/String;");
+            return "AccessibilityAction: " + mActionId + " - " + mLabel;
         }
 
         public void writeToParcel(Parcel arg0, int arg1) {

@@ -1,6 +1,7 @@
 package android.view;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Rect;
 
 /**
@@ -93,6 +94,32 @@ public class DecorView extends ViewGroup {
                 child.layout(mPaddingLeft, mPaddingTop, mPaddingLeft + width,
                         mPaddingTop + height);
             }
+        }
+    }
+
+    /**
+     * Window dim belongs between the application content and the dialog/panel
+     * that requested it. The shell has no separate window surfaces, so draw
+     * the scrim at the same z-order boundary inside the shared decor.
+     */
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        final int count = getChildCount();
+        final long drawingTime = getDrawingTime();
+        for (int i = 0; i < count; i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() != VISIBLE) {
+                continue;
+            }
+            if (child.getLayoutParams() instanceof WindowManager.LayoutParams params
+                    && (params.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
+                float amount = Math.max(0.0f, Math.min(1.0f, params.dimAmount));
+                int alpha = Math.round(amount * 255.0f);
+                if (alpha != 0) {
+                    canvas.drawColor(alpha << 24);
+                }
+            }
+            drawChild(canvas, child, drawingTime);
         }
     }
 

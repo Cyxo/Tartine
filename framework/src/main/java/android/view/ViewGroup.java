@@ -172,8 +172,13 @@ import java.util.function.Consumer;
     /** AOSP ViewGroup.mFocused: the direct child owning the focused branch. */
     private View mFocused;
 
+    private OnHierarchyChangeListener mOnHierarchyChangeListener;
+
     /** AOSP FLAG_ADD_STATES_FROM_CHILDREN, as a plain boolean. */
     private boolean mAddStatesFromChildren;
+
+    /** AOSP FLAG_CHILDREN_DRAWING_ORDER_ENABLED, as a plain boolean. */
+    private boolean mChildrenDrawingOrderEnabled;
 
     /**
      * AOSP FLAG_NOTIFY_CHILDREN_ON_DRAWABLE_STATE_CHANGE (0x10000), staged
@@ -238,7 +243,22 @@ import java.util.function.Consumer;
         if (arg0.hasFocus()) {
             requestChildFocus(arg0, arg0.findFocus());
         }
+        notifyViewAdded(arg0);
         return true;
+    }
+
+    private void notifyViewAdded(View child) {
+        onViewAdded(child);
+        if (mOnHierarchyChangeListener != null) {
+            mOnHierarchyChangeListener.onChildViewAdded(this, child);
+        }
+    }
+
+    private void notifyViewRemoved(View child) {
+        onViewRemoved(child);
+        if (mOnHierarchyChangeListener != null) {
+            mOnHierarchyChangeListener.onChildViewRemoved(this, child);
+        }
     }
 
     /**
@@ -725,12 +745,21 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchProvideStructure(Landroid/view/ViewStructure;)V");
     }
 
-    protected void dispatchRestoreInstanceState(SparseArray<Parcelable> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchRestoreInstanceState(Landroid/util/SparseArray;)V");
+    /** AOSP ViewGroup restores itself, then every child subtree. */
+    protected void dispatchRestoreInstanceState(
+            SparseArray<Parcelable> container) {
+        super.dispatchRestoreInstanceState(container);
+        for (View child : new ArrayList<>(mChildren)) {
+            child.dispatchRestoreInstanceState(container);
+        }
     }
 
-    protected void dispatchSaveInstanceState(SparseArray<Parcelable> arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchSaveInstanceState(Landroid/util/SparseArray;)V");
+    /** AOSP ViewGroup saves itself, then every child subtree. */
+    protected void dispatchSaveInstanceState(SparseArray<Parcelable> container) {
+        super.dispatchSaveInstanceState(container);
+        for (View child : new ArrayList<>(mChildren)) {
+            child.dispatchSaveInstanceState(container);
+        }
     }
 
     public void dispatchScrollCaptureSearch(Rect arg0, Point arg1, Consumer<ScrollCaptureTarget> arg2) {
@@ -1057,12 +1086,18 @@ import java.util.function.Consumer;
         return mChildren.size();
     }
 
+    /** AOSP ViewGroup.getChildDrawingOrder(int): index for one draw pass. */
     public final int getChildDrawingOrder(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->getChildDrawingOrder(I)I");
+        return getChildDrawingOrder(mChildren.size(), arg0);
     }
 
+    /**
+     * AOSP ViewGroup.getChildDrawingOrder(int, int): identity by default;
+     * subclasses such as CoordinatorLayout override it when they enable
+     * custom ordering.
+     */
     protected int getChildDrawingOrder(int arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->getChildDrawingOrder(II)I");
+        return arg1;
     }
 
     /**
@@ -1270,8 +1305,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->isAnimationCacheEnabled()Z");
     }
 
+    /** AOSP ViewGroup.isChildrenDrawingOrderEnabled: reads the group flag. */
     protected boolean isChildrenDrawingOrderEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->isChildrenDrawingOrderEnabled()Z");
+        return mChildrenDrawingOrderEnabled;
     }
 
     protected boolean isChildrenDrawnWithCacheEnabled() {
@@ -1513,6 +1549,7 @@ import java.util.function.Consumer;
                 }
                 view.mParent = null;
                 view.mAttached = 0;
+                notifyViewRemoved(view);
             }
         }
         mChildren.clear();
@@ -1535,7 +1572,7 @@ import java.util.function.Consumer;
         child.mRenderNode.setLeftTopRightBottom(0, 0, 0, 0);
         child.mAttached = 0;
         child.dispatchDetachedFromWindow();
-        onViewRemoved(child);
+        notifyViewRemoved(child);
     }
 
     public void removeView(View arg0) {
@@ -1559,6 +1596,7 @@ import java.util.function.Consumer;
             }
             arg0.mParent = null;
             arg0.mAttached = 0;
+            notifyViewRemoved(arg0);
             requestLayout();
         }
     }
@@ -1670,8 +1708,9 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->setChildrenDrawingCacheEnabled(Z)V");
     }
 
+    /** AOSP ViewGroup.setChildrenDrawingOrderEnabled: sets the group flag. */
     protected void setChildrenDrawingOrderEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->setChildrenDrawingOrderEnabled(Z)V");
+        mChildrenDrawingOrderEnabled = arg0;
     }
 
     protected void setChildrenDrawnWithCacheEnabled(boolean arg0) {
@@ -1745,8 +1784,10 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->setMotionEventSplittingEnabled(Z)V");
     }
 
-    public void setOnHierarchyChangeListener(ViewGroup.OnHierarchyChangeListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->setOnHierarchyChangeListener(Landroid/view/ViewGroup$OnHierarchyChangeListener;)V");
+    /** AOSP ViewGroup.setOnHierarchyChangeListener. */
+    public void setOnHierarchyChangeListener(
+            OnHierarchyChangeListener listener) {
+        mOnHierarchyChangeListener = listener;
     }
 
     public void setPersistentDrawingCache(int arg0) {

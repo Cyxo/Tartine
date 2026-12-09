@@ -3,14 +3,19 @@ package android.view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.Looper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import tartine.gfx.GfxBackend;
+import tartine.gfx.GfxSurface;
+import tartine.gfx.testing.RecordingBackend;
 
 /** Activity-scoped window services and decor-hosted application panels. */
 class WindowManagerImplTest {
@@ -31,6 +36,18 @@ class WindowManagerImplTest {
         assertSame(manager, activity.getSystemService(Context.WINDOW_SERVICE));
         assertSame(manager, activity.getSystemService(WindowManager.class));
         assertNotNull(manager.getDefaultDisplay());
+    }
+
+    @Test
+    void windowMetricsCoverTheDesktopWindow() {
+        WindowManager manager = new Activity().getWindowManager();
+
+        WindowMetrics current = manager.getCurrentWindowMetrics();
+
+        assertEquals(new Rect(0, 0, 480, 960), current.getBounds());
+        assertEquals(1.0f, current.getDensity());
+        assertNotNull(current.getWindowInsets());
+        assertEquals(current.getBounds(), manager.getMaximumWindowMetrics().getBounds());
     }
 
     @Test
@@ -79,6 +96,33 @@ class WindowManagerImplTest {
         manager.removeViewImmediate(popup);
         assertEquals(1, decor.getChildCount());
         assertSame(content, decor.getChildAt(0));
+    }
+
+    @Test
+    void dimmedPanelPaintsItsScrimInsideTheSharedDecor() {
+        GfxBackend.uninstall();
+        RecordingBackend backend = new RecordingBackend();
+        GfxBackend.install(backend);
+        try {
+            Activity activity = new Activity();
+            activity.setContentView(new View(activity));
+            View panel = new View(activity);
+            WindowManager.LayoutParams params = new WindowManager.LayoutParams();
+            params.flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+            params.dimAmount = 0.5f;
+            activity.getWindowManager().addView(panel, params);
+            DecorView decor = (DecorView) activity.getWindow().getDecorView();
+            layout(decor);
+
+            try (GfxSurface surface = backend.createSurface(480, 960)) {
+                decor.dispatchDraw(Canvas.tartineCreate(surface.getCanvas()));
+            }
+
+            assertTrue(backend.calls.contains("drawColor(0x80000000)"),
+                    () -> "missing dialog scrim in " + backend.calls);
+        } finally {
+            GfxBackend.uninstall();
+        }
     }
 
     private static void layout(ViewGroup decor) {

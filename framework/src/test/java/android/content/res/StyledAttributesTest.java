@@ -189,6 +189,22 @@ class StyledAttributesTest {
     }
 
     @Test
+    void elementStyleAttributeReferenceResolvesThroughTheme() {
+        host.putStyleAttribute(THEME_STYLE, ATTR_DEF_STYLE,
+                FakeAppResourceHost.reference(ELEMENT_STYLE));
+        host.putStyleAttribute(ELEMENT_STYLE, ATTR_WIDTH,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_DEC, 4));
+        Context context = contextWithTheme(THEME_STYLE);
+        XmlResourceParserImpl element = element(new XmlNode.Attribute(null,
+                "style", 0, TypedValue.TYPE_ATTRIBUTE, ATTR_DEF_STYLE, null));
+
+        TypedArray array = context.getTheme().obtainStyledAttributes(element,
+                new int[] {ATTR_WIDTH}, 0, 0);
+
+        assertEquals(4, array.getInt(0, -1));
+    }
+
+    @Test
     void elementReferenceReportsItsTargetId() {
         XmlResourceParserImpl element = element(new XmlNode.Attribute(null,
                 "background", ATTR_TINT, TypedValue.TYPE_REFERENCE,

@@ -90,6 +90,47 @@ class SqliteOpenHelperTest {
     }
 
     @Test
+    void nestedTransactionsShareTheOutermostCommit() {
+        AppFiles.configure(temp);
+        Helper helper = new Helper(new Context(), 1);
+        try (SQLiteDatabase db = helper.getWritableDatabase()) {
+            // AOSP SQLiteSession stacks nested frames instead of rejecting
+            // them: Room's withTransaction blocks nest legitimately.
+            db.beginTransactionNonExclusive();
+            db.execSQL("INSERT INTO expenses(name, amount) VALUES('a', 1)");
+            db.beginTransactionNonExclusive();
+            assertTrue(db.inTransaction());
+            db.execSQL("INSERT INTO expenses(name, amount) VALUES('b', 2)");
+            db.setTransactionSuccessful();
+            db.endTransaction();
+            assertTrue(db.inTransaction(), "the outer frame is still open");
+            db.setTransactionSuccessful();
+            db.endTransaction();
+            assertFalse(db.inTransaction());
+            assertEquals(2, count(db));
+        }
+    }
+
+    @Test
+    void failedNestedFrameRollsBackTheWholeTransaction() {
+        AppFiles.configure(temp);
+        Helper helper = new Helper(new Context(), 1);
+        try (SQLiteDatabase db = helper.getWritableDatabase()) {
+            db.beginTransaction();
+            db.execSQL("INSERT INTO expenses(name, amount) VALUES('a', 1)");
+            db.beginTransaction();
+            db.execSQL("INSERT INTO expenses(name, amount) VALUES('b', 2)");
+            db.endTransaction();
+            db.setTransactionSuccessful();
+            db.endTransaction();
+
+            assertFalse(db.inTransaction());
+            assertEquals(0, count(db),
+                    "the unmarked inner frame fails its parent");
+        }
+    }
+
+    @Test
     void statementsBindValuesAndReportResults() {
         AppFiles.configure(temp);
         Helper helper = new Helper(new Context(), 1);

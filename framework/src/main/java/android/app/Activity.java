@@ -6,8 +6,10 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
+import android.util.AttributeSet;
 import android.view.ActionMode;
 import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -33,7 +35,7 @@ import tartine.fw.PermissionManager;
  * shell declares the same interface.
  */
 public class Activity extends ContextThemeWrapper
-        implements Window.Callback, ComponentCallbacks2 {
+        implements Window.Callback, ComponentCallbacks2, LayoutInflater.Factory2 {
 
     private MenuInflater mMenuInflater;
 
@@ -771,6 +773,19 @@ public class Activity extends ContextThemeWrapper
         getWindow().setContentView(arg0, arg1);
     }
 
+    /** AOSP Activity's Factory2 hook; AppCompat overrides it for its widgets. */
+    @Override
+    public View onCreateView(View parent, String name, Context context,
+            AttributeSet attrs) {
+        return null;
+    }
+
+    /** AOSP Activity's Factory hook; delegates cannot add platform widgets. */
+    @Override
+    public View onCreateView(String name, Context context, AttributeSet attrs) {
+        return null;
+    }
+
     /**
      * AOSP Activity.getWindow() (Activity.java line 1350 — the device
      * answers the mWindow field created in attach at line 8969 via
@@ -783,6 +798,9 @@ public class Activity extends ContextThemeWrapper
             // AOSP Activity.attach installs the activity as the window's
             // callback (mWindow.setCallback(this)); AppCompat wraps it.
             mWindow.setCallback(this);
+            // Fragment may replace the public Factory2. The private activity
+            // fallback preserves AppCompatActivity.onCreateView for widgets.
+            mWindow.getLayoutInflater().setPrivateFactory(this);
         }
         return mWindow;
     }

@@ -2,33 +2,45 @@ package android.view;
 
 import android.graphics.Rect;
 
-    public class WindowMetrics {
+/** Bounds, insets and density for one desktop window. */
+public class WindowMetrics {
 
-    public WindowMetrics(Rect arg0, WindowInsets arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowMetrics;-><init>(Landroid/graphics/Rect;Landroid/view/WindowInsets;)V");
+    private Rect mBounds;
+    private WindowInsets mWindowInsets;
+    private float mDensity;
+
+    /** AOSP's deprecated two-argument constructor uses mdpi density. */
+    public WindowMetrics(Rect bounds, WindowInsets windowInsets) {
+        this(bounds, windowInsets, 1.0f);
     }
 
-    public WindowMetrics(Rect arg0, WindowInsets arg1, float arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowMetrics;-><init>(Landroid/graphics/Rect;Landroid/view/WindowInsets;F)V");
+    public WindowMetrics(Rect bounds, WindowInsets windowInsets, float density) {
+        mBounds = bounds;
+        mWindowInsets = windowInsets;
+        mDensity = density;
     }
 
     public Rect getBounds() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowMetrics;->getBounds()Landroid/graphics/Rect;");
+        return mBounds;
     }
 
     public float getDensity() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowMetrics;->getDensity()F");
+        return mDensity;
     }
 
     public WindowInsets getWindowInsets() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowMetrics;->getWindowInsets()Landroid/view/WindowInsets;");
+        return mWindowInsets;
     }
 
+    @Override
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/WindowMetrics;->toString()Ljava/lang/String;");
+        return WindowMetrics.class.getSimpleName() + ":{"
+                + "bounds=" + mBounds
+                + ", windowInsets=" + mWindowInsets
+                + ", density=" + mDensity + "}";
     }
 
-        /** Scratch mirror constructor (SkeletonGen). */
-        public WindowMetrics() {
-        }
+    /** Scratch mirror constructor (SkeletonGen). */
+    public WindowMetrics() {
     }
+}

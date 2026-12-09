@@ -5,6 +5,7 @@ import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.util.AttributeSet;
@@ -98,9 +99,7 @@ public class GradientDrawable extends Drawable {
                         bounds.bottom, bounds.width() / 2.0f,
                         bounds.height() / 2.0f, mFillPaint);
             } else if (rounded) {
-                float radius = maxCornerRadius();
-                canvas.drawRoundRect(bounds.left, bounds.top, bounds.right,
-                        bounds.bottom, radius, radius, mFillPaint);
+                drawRounded(canvas, bounds, mFillPaint);
             } else {
                 canvas.drawRect(bounds, mFillPaint);
             }
@@ -114,9 +113,7 @@ public class GradientDrawable extends Drawable {
                         bounds.bottom, bounds.width() / 2.0f,
                         bounds.height() / 2.0f, mStrokePaint);
             } else if (rounded) {
-                float radius = maxCornerRadius();
-                canvas.drawRoundRect(bounds.left, bounds.top, bounds.right,
-                        bounds.bottom, radius, radius, mStrokePaint);
+                drawRounded(canvas, bounds, mStrokePaint);
             } else {
                 canvas.drawRect(bounds, mStrokePaint);
             }
@@ -148,13 +145,19 @@ public class GradientDrawable extends Drawable {
         return false;
     }
 
-    private float maxCornerRadius() {
-        float radius = mCornerRadius;
-        for (float corner : mCornerRadii) {
-            radius = Math.max(radius, corner);
+    /** A uniform radius uses the native rrect; per-corner radii need a path. */
+    private void drawRounded(Canvas canvas, Rect bounds, Paint paint) {
+        if (mCornerRadius > 0) {
+            float radius = Math.min(mCornerRadius, Math.min(bounds.width(),
+                    bounds.height()) / 2.0f);
+            canvas.drawRoundRect(bounds.left, bounds.top, bounds.right,
+                    bounds.bottom, radius, radius, paint);
+            return;
         }
-        return Math.min(radius, Math.min(getBounds().width(),
-                getBounds().height()) / 2.0f);
+        Path path = new Path();
+        path.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                mCornerRadii, Path.Direction.CW);
+        canvas.drawPath(path, paint);
     }
 
     private int fillColor() {

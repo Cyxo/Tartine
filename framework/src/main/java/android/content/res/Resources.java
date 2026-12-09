@@ -884,10 +884,19 @@ import tartine.fw.ThemeMode;
                     styles.add(defStyle.data);
                 }
             }
-            if (set instanceof XmlResourceParserImpl) {
-                int elementStyle = ((XmlResourceParserImpl) set).getStyleAttribute();
-                if (elementStyle != 0) {
-                    styles.add(elementStyle);
+            if (set instanceof XmlResourceParserImpl parser) {
+                ResValue elementStyle = parser.styleValue();
+                // style="?attr/foo" names an indirection, not the style id
+                // itself. AssetManager resolves it against the current theme
+                // before applying the element-style precedence tier.
+                if (elementStyle != null
+                        && elementStyle.type == TypedValue.TYPE_ATTRIBUTE
+                        && theme != null) {
+                    elementStyle = theme.resolveIndirection(elementStyle.data, 0);
+                }
+                if (elementStyle != null
+                        && elementStyle.type == TypedValue.TYPE_REFERENCE) {
+                    styles.add(elementStyle.data);
                 }
             }
             int[] styleIds = new int[styles.size()];

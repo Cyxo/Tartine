@@ -62,6 +62,11 @@ public class Window {
         return mDecor;
     }
 
+    /** AOSP PhoneWindow.getLayoutInflater: the window context's inflater. */
+    public LayoutInflater getLayoutInflater() {
+        return LayoutInflater.from(mDecor.getContext());
+    }
+
     /**
      * AOSP {@code Window.findViewById} is abstract; PhoneWindow delegates to
      * {@code getDecorView().findViewById(id)}, which is the flow the shell
@@ -149,6 +154,7 @@ public class Window {
      */
     public void setBackgroundDrawable(Drawable drawable) {
         mBackgroundDrawable = drawable;
+        mDecor.setBackground(drawable);
     }
 
     /** The background set through {@link #setBackgroundDrawable}. */
@@ -293,6 +299,25 @@ public class Window {
     }
 
     private WindowManager.LayoutParams mAttributes;
+
+    /** AOSP Window.setDimAmount: update and publish the scrim opacity. */
+    public void setDimAmount(float amount) {
+        WindowManager.LayoutParams attrs = getAttributes();
+        attrs.dimAmount = amount;
+        if (mCallback != null) {
+            mCallback.onWindowAttributesChanged(attrs);
+        }
+    }
+
+    /** AOSP Window.setLayout: update this window and notify its callback. */
+    public void setLayout(int width, int height) {
+        WindowManager.LayoutParams attrs = getAttributes();
+        attrs.width = width;
+        attrs.height = height;
+        if (mCallback != null) {
+            mCallback.onWindowAttributesChanged(attrs);
+        }
+    }
 
     /**
      * AOSP Activity.getWindowManager resolves the manager belonging to this

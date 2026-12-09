@@ -174,4 +174,19 @@
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
 
+    <!-- Test double whose service override must return the exact inflater the
+         test injected: Context.getLayoutInflater() is asserted to delegate to
+         it, so wrapping or copying would defeat the assertion. -->
+    <Match>
+        <Class name="android.content.ContextLayoutInflaterTest$1"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+
+    <!-- Recording drawable: the captured tint list is the assertion payload
+         (View must forward the very instance the caller supplied). -->
+    <Match>
+        <Class name="android.view.ViewBackgroundTintTest$RecordingDrawable"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
 </FindBugsFilter>

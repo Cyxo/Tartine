@@ -145,6 +145,46 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
         invalidateSelf();
     }
 
+    public void setLayerInsetLeft(int index, int left) {
+        Layer layer = mLayers.get(index);
+        layer.left = left;
+        invalidateSelf();
+    }
+
+    public void setLayerInsetTop(int index, int top) {
+        Layer layer = mLayers.get(index);
+        layer.top = top;
+        invalidateSelf();
+    }
+
+    public void setLayerInsetRight(int index, int right) {
+        Layer layer = mLayers.get(index);
+        layer.right = right;
+        invalidateSelf();
+    }
+
+    public void setLayerInsetBottom(int index, int bottom) {
+        Layer layer = mLayers.get(index);
+        layer.bottom = bottom;
+        invalidateSelf();
+    }
+
+    public int getLayerInsetLeft(int index) {
+        return mLayers.get(index).left;
+    }
+
+    public int getLayerInsetTop(int index) {
+        return mLayers.get(index).top;
+    }
+
+    public int getLayerInsetRight(int index) {
+        return mLayers.get(index).right;
+    }
+
+    public int getLayerInsetBottom(int index) {
+        return mLayers.get(index).bottom;
+    }
+
     public void setLayerWidth(int index, int width) {
         mLayers.get(index).width = width;
         invalidateSelf();

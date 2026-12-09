@@ -5,6 +5,7 @@ import android.content.ContextWrapper;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.view.LayoutInflater;
 
 /**
  * Tartine: a context that carries a resource theme, mirroring AOSP
@@ -18,6 +19,7 @@ public class ContextThemeWrapper extends ContextWrapper {
     private int mThemeResource;
     private Resources.Theme mTheme;
     private Configuration mOverrideConfiguration;
+    private LayoutInflater mInflater;
 
     public ContextThemeWrapper() {
         super(null);
@@ -59,6 +61,17 @@ public class ContextThemeWrapper extends ContextWrapper {
     }
 
     public Object getSystemService(String name) {
+        if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+            // AOSP clones the base inflater into this wrapper. Returning the
+            // base instance directly would inflate every dialog with the
+            // activity's theme (including AppCompat's Empty placeholder).
+            if (mInflater == null) {
+                Context base = getBaseContext();
+                mInflater = base == null ? new LayoutInflater(this)
+                        : LayoutInflater.from(base).cloneInContext(this);
+            }
+            return mInflater;
+        }
         return getBaseContext() == null
                 ? super.getSystemService(name)
                 : getBaseContext().getSystemService(name);

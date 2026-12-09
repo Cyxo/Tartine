@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.Layout;
+import android.text.Spannable;
 import android.text.Spanned;
 import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
@@ -16,10 +17,12 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.method.KeyListener;
+import android.text.method.MovementMethod;
 import android.text.method.TransformationMethod;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,6 +99,7 @@ public class TextView extends View {
     private boolean mIncludeFontPadding = true;
     private boolean mAllCaps;
     private TransformationMethod mTransformationMethod;
+    private MovementMethod mMovementMethod;
     private boolean mSingleLine;
     private boolean mHorizontallyScrolling;
     private float mLineSpacingExtra;
@@ -160,8 +164,14 @@ public class TextView extends View {
         mCurTextColor = mTextColor.getDefaultColor();
         mCurHintTextColor = 0xFF808080;
         setWillNotDraw(false);
+        // AOSP applies the text appearance first and then reads the direct
+        // attributes from the same style chain: an explicit
+        // android:textColor on the element (or its style) must win over the
+        // appearance's color. Material buttons rely on this - a layout's
+        // ?buttonBackgroundTint text color otherwise loses to the style's
+        // TextAppearance.Primary.
+        applyTextAppearance(context, attrs, defStyleAttr, defStyleRes);
         readAttributes(context, attrs, defStyleAttr, defStyleRes);
-        applyTextAppearance(context, attrs);
         updateTextColors();
     }
 
@@ -269,9 +279,10 @@ public class TextView extends View {
     }
 
     /** Applies an {@code android:textAppearance} style when present. */
-    private void applyTextAppearance(Context context, AttributeSet attrs) {
+    private void applyTextAppearance(Context context, AttributeSet attrs,
+            int defStyleAttr, int defStyleRes) {
         TypedArray a = context.obtainStyledAttributes(attrs,
-                new int[] {ATTR_TEXT_APPEARANCE});
+                new int[] {ATTR_TEXT_APPEARANCE}, defStyleAttr, defStyleRes);
         int appearance = 0;
         try {
             appearance = a.getResourceId(0, 0);
@@ -389,6 +400,34 @@ public class TextView extends View {
         return mText == null ? "" : mText;
     }
 
+    /** AOSP TextView.setMovementMethod: install and initialize the policy. */
+    public final void setMovementMethod(MovementMethod movement) {
+        if (mMovementMethod == movement) {
+            return;
+        }
+        mMovementMethod = movement;
+        if (movement != null) {
+            if (!(mText instanceof Spannable)) {
+                mText = new SpannableStringBuilder(mText);
+            }
+            movement.initialize(this, (Spannable) mText);
+            setClickable(true);
+        }
+    }
+
+    public final MovementMethod getMovementMethod() {
+        return mMovementMethod;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (mMovementMethod != null && mText instanceof Spannable
+                && mMovementMethod.onTouchEvent(this, (Spannable) mText, event)) {
+            return true;
+        }
+        return super.onTouchEvent(event);
+    }
+
     public void setText(CharSequence text) {
         setText(text, BufferType.NORMAL);
     }
@@ -419,6 +458,9 @@ public class TextView extends View {
                     next = out;
                 }
             }
+        }
+        if (mMovementMethod != null && !(next instanceof Spannable)) {
+            next = new SpannableStringBuilder(next);
         }
         mText = next;
         mSelectionStart = 0;

@@ -3,12 +3,22 @@ package android.app;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.ActionMode;
+import android.view.ContextThemeWrapper;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.SearchEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.window.OnBackInvokedDispatcher;
+import android.window.WindowOnBackInvokedDispatcher;
 
 /**
  * Tartine: a dialog window shell, ported minimally from AOSP
@@ -17,14 +27,21 @@ import android.view.WindowManager;
  * AppCompat/ComponentDialog subclasses that build their content through
  * {@code getWindow()} see a decor and a content container.
  *
- * <p>There is no host dialog chrome yet: {@link #show()} runs the lifecycle
- * callbacks and marks the dialog showing, and {@link #dismiss()} runs the
- * cancel/dismiss callbacks, but nothing is presented in a separate window.
+ * <p>Application dialogs are decor overlays in the owner's activity window,
+ * matching the single-desktop-window popup model. Their own window attributes
+ * control placement and size; dismissing detaches that overlay.
  */
-public class Dialog implements DialogInterface {
+public class Dialog implements DialogInterface, Window.Callback {
+
+    /** AOSP android.R.attr.dialogTheme. */
+    private static final int ATTR_DIALOG_THEME = 0x01010308;
 
     private final Context mContext;
     private final Window mWindow;
+    private final WindowManager mWindowManager;
+    private final WindowOnBackInvokedDispatcher mOnBackInvokedDispatcher =
+            new WindowOnBackInvokedDispatcher();
+    private Activity mOwnerActivity;
 
     private boolean mCreated;
     private boolean mShowing;
@@ -41,23 +58,32 @@ public class Dialog implements DialogInterface {
         this(context, 0);
     }
 
-    /**
-     * AOSP Dialog(Context, int): the theme id applies to the dialog's own
-     * themed context; the shell keeps the plain context (theme overlays land
-     * with the dialog chrome layer) but validates like AOSP.
-     */
+    /** AOSP Dialog(Context, int): apply the theme to the dialog's own context. */
     public Dialog(Context context, int themeResId) {
         this(context, themeResId, true);
     }
 
-    /**
-     * AOSP Dialog(Context, int, boolean): {@code createContextThemeWrapper}
-     * wraps the context; the shell stores the caller's context and builds
-     * the window from it.
-     */
+    /** AOSP Dialog(Context, int, boolean), including its theme overlay. */
     Dialog(Context context, int themeResId, boolean createContextThemeWrapper) {
-        mContext = context;
-        mWindow = new Window(context);
+        if (createContextThemeWrapper) {
+            int resolvedTheme = themeResId;
+            if (resolvedTheme == 0) {
+                TypedValue value = new TypedValue();
+                context.getTheme().resolveAttribute(ATTR_DIALOG_THEME, value, true);
+                resolvedTheme = value.resourceId;
+            }
+            mContext = new ContextThemeWrapper(context, resolvedTheme);
+        } else {
+            mContext = context;
+        }
+        mWindow = new Window(mContext);
+        mWindowManager = (WindowManager) mContext.getSystemService(
+                Context.WINDOW_SERVICE);
+        mWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        mWindow.setDimAmount(0.5f);
+        // AOSP Dialog's constructor installs itself before AppCompat wraps
+        // the callback to intercept panel and action-mode traffic.
+        mWindow.setCallback(this);
     }
 
     /** AOSP Dialog(Context, boolean, OnCancelListener). */
@@ -72,8 +98,26 @@ public class Dialog implements DialogInterface {
         return mContext;
     }
 
+    public final void setOwnerActivity(Activity activity) {
+        mOwnerActivity = activity;
+    }
+
+    public final Activity getOwnerActivity() {
+        return mOwnerActivity;
+    }
+
     public Window getWindow() {
         return mWindow;
+    }
+
+    /** AOSP Dialog.getLayoutInflater: the inflater scoped to the dialog theme. */
+    public LayoutInflater getLayoutInflater() {
+        return LayoutInflater.from(mContext);
+    }
+
+    /** AOSP Dialog.getOnBackInvokedDispatcher: this dialog window's queue. */
+    public OnBackInvokedDispatcher getOnBackInvokedDispatcher() {
+        return mOnBackInvokedDispatcher;
     }
 
     public View getCurrentFocus() {
@@ -96,33 +140,53 @@ public class Dialog implements DialogInterface {
     protected void onStop() {
     }
 
-    /** AOSP Dialog.show(): create, start and mark showing. */
+    /** AOSP Dialog.show(): create, start and attach the dialog decor. */
     public void show() {
+        if (mShowing) {
+            mWindow.getDecorView().setVisibility(View.VISIBLE);
+            return;
+        }
+        mCanceled = false;
         if (!mCreated) {
             onCreate(null);
             mCreated = true;
         }
         onStart();
+        if (mWindowManager != null) {
+            mWindowManager.addView(mWindow.getDecorView(),
+                    mWindow.getAttributes());
+        }
+        mWindow.getDecorView().setVisibility(View.VISIBLE);
         mShowing = true;
         if (mOnShowListener != null) {
             mOnShowListener.onShow(this);
         }
     }
 
+    /** Hide without stopping or detaching; a later show reuses the decor. */
     public void hide() {
         if (mShowing) {
-            onStop();
-            mShowing = false;
+            mWindow.getDecorView().setVisibility(View.GONE);
         }
     }
 
-    /** AOSP Dialog.dismiss(): run callbacks, then stop the dialog. */
+    /** AOSP Dialog.dismiss(): detach, stop, then notify the listener. */
     public void dismiss() {
-        if (mOnDismissListener != null) {
-            mOnDismissListener.onDismiss(this);
+        if (!mShowing) {
+            return;
         }
-        hide();
-        mCreated = false;
+        try {
+            if (mWindowManager != null) {
+                mWindowManager.removeViewImmediate(mWindow.getDecorView());
+            }
+        } finally {
+            onStop();
+            mShowing = false;
+            mCreated = false;
+            if (mOnDismissListener != null) {
+                mOnDismissListener.onDismiss(this);
+            }
+        }
     }
 
     /** AOSP Dialog.dismissDialog is package-private; kept for API parity. */
@@ -141,7 +205,7 @@ public class Dialog implements DialogInterface {
     }
 
     public boolean isShowing() {
-        return mShowing;
+        return mShowing && mWindow.getDecorView().getVisibility() == View.VISIBLE;
     }
 
     public void setOnCancelListener(DialogInterface.OnCancelListener listener) {
@@ -157,15 +221,15 @@ public class Dialog implements DialogInterface {
         mOnShowListener = listener;
     }
 
-    /** AOSP Dialog.cancel(): only a cancelable dialog may be canceled. */
+    /** AOSP Dialog.cancel(): notify once, then dismiss even without a listener. */
     public void cancel() {
-        if (!mCanceled && mOnCancelListener != null) {
+        if (!mCanceled) {
             mCanceled = true;
-            mOnCancelListener.onCancel(this);
+            if (mOnCancelListener != null) {
+                mOnCancelListener.onCancel(this);
+            }
         }
-        if (mCanceled) {
-            dismiss();
-        }
+        dismiss();
     }
 
     protected void onCancel() {
@@ -184,8 +248,96 @@ public class Dialog implements DialogInterface {
     }
 
     private boolean dispatchBack() {
-        onBackPressed();
+        if (mOnBackInvokedDispatcher.hasCallback()) {
+            mOnBackInvokedDispatcher.onBackInvoked();
+        } else {
+            onBackPressed();
+        }
         return true;
+    }
+
+    public boolean dispatchKeyShortcutEvent(KeyEvent event) {
+        return false;
+    }
+
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return mWindow.superDispatchTouchEvent(event);
+    }
+
+    public boolean dispatchTrackballEvent(MotionEvent event) {
+        return mWindow.superDispatchTrackballEvent(event);
+    }
+
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        return mWindow.superDispatchGenericMotionEvent(event);
+    }
+
+    public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) {
+        return false;
+    }
+
+    public View onCreatePanelView(int featureId) {
+        return null;
+    }
+
+    public boolean onCreatePanelMenu(int featureId, Menu menu) {
+        return false;
+    }
+
+    public boolean onPreparePanel(int featureId, View view, Menu menu) {
+        return true;
+    }
+
+    public boolean onMenuOpened(int featureId, Menu menu) {
+        return true;
+    }
+
+    public boolean onMenuItemSelected(int featureId, MenuItem item) {
+        return false;
+    }
+
+    public void onWindowAttributesChanged(WindowManager.LayoutParams attrs) {
+        if (mShowing && mWindowManager != null) {
+            mWindowManager.updateViewLayout(mWindow.getDecorView(), attrs);
+        }
+    }
+
+    public void onContentChanged() {
+    }
+
+    public void onWindowFocusChanged(boolean hasFocus) {
+    }
+
+    public void onAttachedToWindow() {
+    }
+
+    public void onDetachedFromWindow() {
+    }
+
+    public void onPanelClosed(int featureId, Menu menu) {
+    }
+
+    public boolean onSearchRequested() {
+        return false;
+    }
+
+    public boolean onSearchRequested(SearchEvent searchEvent) {
+        return false;
+    }
+
+    public ActionMode onWindowStartingActionMode(ActionMode.Callback callback) {
+        return null;
+    }
+
+    public ActionMode onWindowStartingActionMode(ActionMode.Callback callback,
+            int type) {
+        return null;
+    }
+
+    public void onActionModeStarted(ActionMode mode) {
+    }
+
+    public void onActionModeFinished(ActionMode mode) {
     }
 
     public boolean onKeyDown(int keyCode, KeyEvent event) {

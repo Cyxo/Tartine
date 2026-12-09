@@ -42,6 +42,8 @@ public class Build {
     public static class VERSION {
         /** API level Tartine implements. */
         public static final int SDK_INT = 36;
+        /** Full major/minor API encoding: Android 16.0 (API 36). */
+        public static final int SDK_INT_FULL = 3_600_000;
         /** User-visible release version (Android 16 == API 36). */
         public static final String RELEASE = "16";
         public static final String CODENAME = "REL";
@@ -49,6 +51,14 @@ public class Build {
         public static final String SECURITY_PATCH = "2025-01-01";
 
         private VERSION() {
+        }
+    }
+
+    /** AOSP Build.VERSION_CODES_FULL: major/minor release constants. */
+    public static class VERSION_CODES_FULL {
+        public static final int BAKLAVA = 3_600_000;
+
+        private VERSION_CODES_FULL() {
         }
     }
 

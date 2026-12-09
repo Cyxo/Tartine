@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.app.Activity;
 import android.content.Context;
 import android.util.AttributeSet;
 import java.util.List;
@@ -53,6 +54,15 @@ class LayoutInflaterTest {
         assertEquals(1, group.getChildCount());
         assertTrue(group.getChildAt(0) instanceof FakeLeaf);
         assertSame(group.getChildAt(0), group.attached.get(0));
+    }
+
+    @Test
+    void viewInflateDelegatesToTheLayoutInflater() {
+        host.putDocument(LAYOUT, leaf());
+
+        View inflated = View.inflate(new Context(), LAYOUT, null);
+
+        assertTrue(inflated instanceof FakeLeaf);
     }
 
     @Test
@@ -111,6 +121,38 @@ class LayoutInflaterTest {
         });
 
         assertSame(replacement, inflater.inflate(LAYOUT, null));
+    }
+
+    @Test
+    void privateActivityFactorySurvivesFragmentFactoryAndThemeCloning() {
+        Activity activity = new Activity() {
+            @Override
+            public View onCreateView(View parent, String name, Context context,
+                    AttributeSet attrs) {
+                return "Button".equals(name) ? new View(context) : null;
+            }
+        };
+        activity.getWindow();
+        Context themed = new ContextThemeWrapper(activity, 0);
+        LayoutInflater inflater = LayoutInflater.from(themed);
+        inflater.setFactory2(new LayoutInflater.Factory2() {
+            @Override
+            public View onCreateView(View parent, String name, Context context,
+                    AttributeSet attrs) {
+                return null;
+            }
+
+            @Override
+            public View onCreateView(String name, Context context,
+                    AttributeSet attrs) {
+                return null;
+            }
+        });
+
+        View button = inflater.createView("Button", null, null);
+
+        assertTrue(button != null);
+        assertSame(themed, button.getContext());
     }
 
     @Test

@@ -376,6 +376,22 @@ final class XmlResourceParserImpl implements XmlResourceParser {
         return 0;
     }
 
+    /** Raw element-style value, including a possible {@code ?attr} indirection. */
+    tartine.fw.ResValue styleValue() {
+        if (current == null) {
+            return null;
+        }
+        for (XmlNode.Attribute attr : current.attributes) {
+            if ("style".equals(attr.name)) {
+                int sourceId = attr.type == 0x01 || attr.type == 0x02
+                        ? attr.data : 0;
+                return new tartine.fw.ResValue(attr.type, attr.data, attr.string,
+                        sourceId);
+            }
+        }
+        return null;
+    }
+
     @Override
     public String getPositionDescription() {
         return "XmlResourceParser{" + (current == null ? "end" : current.name) + "}";

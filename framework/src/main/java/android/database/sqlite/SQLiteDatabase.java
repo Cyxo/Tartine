@@ -63,10 +63,27 @@ import tartine.fw.JdbcSQLite;
     private Connection connection;
     private String path;
     private boolean readOnly;
-    private boolean inTransaction;
-    private boolean transactionSuccessful;
+    private TransactionFrame transactionStack;
     private Thread transactionThread;
-    private SQLiteTransactionListener transactionListener;
+
+    /**
+     * AOSP {@code SQLiteSession.Transaction}: one nesting level. Android
+     * allows nested transactions on the same thread - only the outermost one
+     * talks to SQLite, and a nested frame that ends without being marked
+     * successful fails its parent ({@code mChildFailed}).
+     */
+    private static final class TransactionFrame {
+        final TransactionFrame parent;
+        final SQLiteTransactionListener listener;
+        boolean markedSuccessful;
+        boolean childFailed;
+
+        TransactionFrame(TransactionFrame parent,
+                SQLiteTransactionListener listener) {
+            this.parent = parent;
+            this.listener = listener;
+        }
+    }
 
     private SQLiteDatabase() {
     }
@@ -83,21 +100,25 @@ import tartine.fw.JdbcSQLite;
         beginTransactionWithListener(null);
     }
 
+    /**
+     * AOSP {@code SQLiteSession.beginTransaction}: nested begins are legal.
+     * Only the outermost frame switches the connection out of auto-commit;
+     * inner frames share it, exactly like SQLite's single BEGIN with the
+     * session's own frame stack on top. Room nests transactions through its
+     * {@code withTransaction} blocks, so rejecting the inner begin aborts
+     * otherwise valid writes.
+     */
     public void beginTransactionWithListener(SQLiteTransactionListener arg0) {
         synchronized (connectionLock) {
-            if (inTransaction) {
-                throw new IllegalStateException(
-                        "Cannot start a transaction within a transaction");
+            if (transactionStack == null) {
+                try {
+                    connection.setAutoCommit(false);
+                } catch (SQLException e) {
+                    throw mapException(e, "BEGIN");
+                }
+                transactionThread = Thread.currentThread();
             }
-            try {
-                connection.setAutoCommit(false);
-            } catch (SQLException e) {
-                throw mapException(e, "BEGIN");
-            }
-            inTransaction = true;
-            transactionSuccessful = false;
-            transactionThread = Thread.currentThread();
-            transactionListener = arg0;
+            transactionStack = new TransactionFrame(transactionStack, arg0);
         }
         if (arg0 != null) {
             arg0.onBegin();
@@ -160,30 +181,43 @@ import tartine.fw.JdbcSQLite;
         return true;
     }
 
+    /**
+     * AOSP {@code SQLiteSession.endTransaction}: pop one frame. The JDBC
+     * commit/rollback happens only when the outermost frame closes, and only
+     * when it was marked successful with no failed child; an unsuccessful
+     * nested frame poisons its parent instead of touching the connection.
+     */
     public void endTransaction() {
         final SQLiteTransactionListener listener;
         final boolean commit;
         synchronized (connectionLock) {
-            if (!inTransaction) {
+            TransactionFrame frame = transactionStack;
+            if (frame == null) {
                 throw new IllegalStateException(
                         "Cannot end a transaction when none is active");
             }
-            commit = transactionSuccessful;
+            listener = frame.listener;
+            commit = frame.markedSuccessful && !frame.childFailed;
             try {
-                if (commit) {
-                    connection.commit();
-                } else {
-                    connection.rollback();
+                if (frame.parent == null) {
+                    if (commit) {
+                        connection.commit();
+                    } else {
+                        connection.rollback();
+                    }
+                    connection.setAutoCommit(true);
                 }
-                connection.setAutoCommit(true);
             } catch (SQLException e) {
                 throw mapException(e, commit ? "COMMIT" : "ROLLBACK");
             } finally {
-                listener = transactionListener;
-                inTransaction = false;
-                transactionSuccessful = false;
-                transactionThread = null;
-                transactionListener = null;
+                transactionStack = frame.parent;
+                if (frame.parent != null) {
+                    if (!commit) {
+                        frame.parent.childFailed = true;
+                    }
+                } else {
+                    transactionThread = null;
+                }
             }
         }
         if (listener != null) {
@@ -279,7 +313,7 @@ import tartine.fw.JdbcSQLite;
     }
 
     public boolean inTransaction() {
-        return inTransaction;
+        return transactionStack != null;
     }
 
     public long insert(String arg0, String arg1, ContentValues arg2) {
@@ -324,11 +358,13 @@ import tartine.fw.JdbcSQLite;
     }
 
     public boolean isDbLockedByCurrentThread() {
-        return inTransaction && transactionThread == Thread.currentThread();
+        return transactionStack != null
+                && transactionThread == Thread.currentThread();
     }
 
     public boolean isDbLockedByOtherThreads() {
-        return inTransaction && transactionThread != Thread.currentThread();
+        return transactionStack != null
+                && transactionThread != Thread.currentThread();
     }
 
     public boolean isOpen() {
@@ -546,12 +582,13 @@ import tartine.fw.JdbcSQLite;
         executeSql("PRAGMA page_size = " + arg0, null);
     }
 
+    /** AOSP SQLiteSession.setTransactionSuccessful: marks the innermost frame. */
     public void setTransactionSuccessful() {
-        if (!inTransaction) {
+        if (transactionStack == null) {
             throw new IllegalStateException(
                     "setTransactionSuccessful called outside a transaction");
         }
-        transactionSuccessful = true;
+        transactionStack.markedSuccessful = true;
     }
 
     public void setVersion(int arg0) {

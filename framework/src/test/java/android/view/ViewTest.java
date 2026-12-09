@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.os.Parcelable;
+import android.util.SparseArray;
 import org.junit.jupiter.api.Test;
 
 /** Render-loop seam pins: the dirty surrogate and the layout offset cluster. */
@@ -33,6 +36,26 @@ class ViewTest {
         @Override
         public void setBackgroundDrawable(Drawable background) {
             super.setBackgroundDrawable(background);
+        }
+    }
+
+    private static final class StatefulView extends View {
+        private int value;
+
+        StatefulView() {
+            super(null);
+        }
+
+        @Override
+        protected Parcelable onSaveInstanceState() {
+            Bundle state = (Bundle) super.onSaveInstanceState();
+            state.putInt("value", value);
+            return state;
+        }
+
+        @Override
+        protected void onRestoreInstanceState(Parcelable state) {
+            value = ((Bundle) state).getInt("value");
         }
     }
 
@@ -75,6 +98,52 @@ class ViewTest {
         assertFalse(view.tartineConsumeDirty());
         assertEquals(0, view.getLeft());
         assertEquals(0, view.getTop());
+    }
+
+    @Test
+    void fitsSystemWindowsRetainsTheDeclaredPolicy() {
+        View view = new View(null);
+
+        assertFalse(view.getFitsSystemWindows());
+
+        view.setFitsSystemWindows(true);
+
+        assertTrue(view.getFitsSystemWindows());
+    }
+
+    @Test
+    void instanceStateSaveFlagsDefaultOnAndRetainUpdates() {
+        View view = new View(null);
+
+        assertTrue(view.isSaveEnabled());
+        assertTrue(view.isSaveFromParentEnabled());
+
+        view.setSaveEnabled(false);
+        view.setSaveFromParentEnabled(false);
+
+        assertFalse(view.isSaveEnabled());
+        assertFalse(view.isSaveFromParentEnabled());
+    }
+
+    @Test
+    void hierarchyStateRoundTripsThroughChildrenAndHonorsOptOut() {
+        ViewGroup parent = new ViewGroup(null);
+        StatefulView child = new StatefulView();
+        child.setId(42);
+        child.value = 17;
+        parent.addView(child);
+        SparseArray<Parcelable> state = new SparseArray<>();
+
+        parent.saveHierarchyState(state);
+        child.value = 0;
+        parent.restoreHierarchyState(state);
+
+        assertEquals(17, child.value);
+
+        child.setSaveFromParentEnabled(false);
+        SparseArray<Parcelable> disabled = new SparseArray<>();
+        parent.saveHierarchyState(disabled);
+        assertFalse(disabled.contains(42));
     }
 
     @Test

@@ -58,6 +58,24 @@ class LayerDrawableTest {
     }
 
     @Test
+    void individualLayerInsetsUpdateOnlyTheirEdge() {
+        LayerDrawable layers = new LayerDrawable(new Drawable[] {
+                new ColorDrawable(0xFF000000),
+        });
+        layers.setLayerInset(0, 1, 2, 3, 4);
+
+        layers.setLayerInsetLeft(0, 5);
+        layers.setLayerInsetTop(0, 6);
+        layers.setLayerInsetRight(0, 7);
+        layers.setLayerInsetBottom(0, 8);
+
+        assertEquals(5, layers.getLayerInsetLeft(0));
+        assertEquals(6, layers.getLayerInsetTop(0));
+        assertEquals(7, layers.getLayerInsetRight(0));
+        assertEquals(8, layers.getLayerInsetBottom(0));
+    }
+
+    @Test
     void setDrawableByLayerIdReportsMissingId() {
         LayerDrawable layers = new LayerDrawable(new Drawable[] {
                 new ColorDrawable(0xFF000000),

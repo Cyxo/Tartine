@@ -1,10 +1,12 @@
 package android.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import android.content.Context;
+import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,20 @@ class ViewGroupAddViewTest {
     }
 
     @Test
+    void readingUnsetParamsDoesNotOverrideParentDefaults() {
+        FrameLayout group = new FrameLayout(context);
+        View child = new View(context);
+
+        assertNull(child.getLayoutParams());
+        group.addView(child);
+
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT,
+                child.getLayoutParams().width);
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT,
+                child.getLayoutParams().height);
+    }
+
+    @Test
     void indexOverloadKeepsTheRequestedPosition() {
         RecordingGroup group = new RecordingGroup(context);
         View first = new View(context);
@@ -86,6 +102,34 @@ class ViewGroupAddViewTest {
         assertEquals(List.of(child), group.virtualAdds);
         assertEquals(11, child.getLayoutParams().width);
         assertEquals(13, child.getLayoutParams().height);
+    }
+
+    @Test
+    void hierarchyListenerObservesAddsAndRemovals() {
+        ViewGroup group = new ViewGroup(context);
+        View child = new View(context);
+        List<View> added = new ArrayList<>();
+        List<View> removed = new ArrayList<>();
+        group.setOnHierarchyChangeListener(
+                new ViewGroup.OnHierarchyChangeListener() {
+                    @Override
+                    public void onChildViewAdded(View parent, View child) {
+                        assertSame(group, parent);
+                        added.add(child);
+                    }
+
+                    @Override
+                    public void onChildViewRemoved(View parent, View child) {
+                        assertSame(group, parent);
+                        removed.add(child);
+                    }
+                });
+
+        group.addView(child);
+        group.removeView(child);
+
+        assertEquals(List.of(child), added);
+        assertEquals(List.of(child), removed);
     }
 
     @Test

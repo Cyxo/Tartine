@@ -33,7 +33,15 @@ public class LayoutInflater {
     private Context mConstructorContext;
     private LayoutInflater.Factory mFactory;
     private LayoutInflater.Factory2 mFactory2;
+    private LayoutInflater.Factory2 mPrivateFactory;
     private LayoutInflater.Filter mFilter;
+    /**
+     * AOSP {@code mFactorySet}: a factory may be installed once per
+     * inflater. Clones do not inherit the flag, which is what lets a
+     * Fragment install its factory on {@code getLayoutInflater()} even
+     * though the activity inflater already carries AppCompat's.
+     */
+    private boolean mFactorySet;
 
     /**
      * The shell's inflater is the PhoneLayoutInflater equivalent (it carries
@@ -50,7 +58,10 @@ public class LayoutInflater {
         mContext = newContext;
         mFactory = original.mFactory;
         mFactory2 = original.mFactory2;
+        mPrivateFactory = original.mPrivateFactory;
         mFilter = original.mFilter;
+        // AOSP deliberately does not copy mFactorySet: a cloned inflater
+        // may merge one more factory on top of the inherited ones.
     }
 
     public static LayoutInflater from(Context context) {
@@ -83,17 +94,40 @@ public class LayoutInflater {
     }
 
     public void setFactory(LayoutInflater.Factory factory) {
-        if (mFactory2 != null) {
+        if (mFactorySet) {
             throw new IllegalStateException(
                     "A factory has already been set on this LayoutInflater");
         }
-        mFactory2 = null;
-        mFactory = factory;
+        if (factory == null) {
+            throw new NullPointerException("Given factory can not be null");
+        }
+        mFactorySet = true;
+        if (mFactory == null) {
+            mFactory = factory;
+        } else {
+            mFactory = new FactoryMerger(factory, null, mFactory, mFactory2);
+        }
     }
 
     public void setFactory2(LayoutInflater.Factory2 factory) {
-        mFactory2 = factory;
-        mFactory = null;
+        if (mFactorySet) {
+            throw new IllegalStateException(
+                    "A factory has already been set on this LayoutInflater");
+        }
+        if (factory == null) {
+            throw new NullPointerException("Given factory can not be null");
+        }
+        mFactorySet = true;
+        if (mFactory == null) {
+            mFactory = mFactory2 = factory;
+        } else {
+            mFactory = mFactory2 = new FactoryMerger(factory, factory, mFactory, mFactory2);
+        }
+    }
+
+    /** AOSP's activity-owned fallback, preserved when Fragment installs its factory. */
+    public void setPrivateFactory(LayoutInflater.Factory2 factory) {
+        mPrivateFactory = factory;
     }
 
     public void setFilter(LayoutInflater.Filter filter) {
@@ -277,19 +311,19 @@ public class LayoutInflater {
         Context previous = mConstructorContext;
         mConstructorContext = context;
         try {
+            View view = null;
             if (mFactory2 != null) {
-                View view = mFactory2.onCreateView(parent, viewName, context, attrs);
-                if (view != null) {
-                    return view;
-                }
+                view = mFactory2.onCreateView(parent, viewName, context, attrs);
+            } else if (mFactory != null) {
+                view = mFactory.onCreateView(viewName, context, attrs);
             }
-            if (mFactory != null) {
-                View view = mFactory.onCreateView(viewName, context, attrs);
-                if (view != null) {
-                    return view;
-                }
+            if (view == null && mPrivateFactory != null) {
+                view = mPrivateFactory.onCreateView(parent, viewName, context, attrs);
             }
-            return onCreateView(parent, viewName, attrs);
+            if (view == null) {
+                view = onCreateView(parent, viewName, attrs);
+            }
+            return view;
         } finally {
             mConstructorContext = previous;
         }
@@ -301,20 +335,17 @@ public class LayoutInflater {
 
     public final View createView(Context context, String name, String prefix,
             AttributeSet attrs) {
-        // A factory gets first refusal.
+        // A factory gets first refusal, then the activity's private factory.
+        View view = null;
         if (mFactory2 != null) {
-            View view = mFactory2.onCreateView(null, name, context, attrs);
-            if (view != null) {
-                return view;
-            }
+            view = mFactory2.onCreateView(null, name, context, attrs);
+        } else if (mFactory != null) {
+            view = mFactory.onCreateView(name, context, attrs);
         }
-        if (mFactory != null) {
-            View view = mFactory.onCreateView(name, context, attrs);
-            if (view != null) {
-                return view;
-            }
+        if (view == null && mPrivateFactory != null) {
+            view = mPrivateFactory.onCreateView(null, name, context, attrs);
         }
-        return onCreateView(null, name, attrs);
+        return view == null ? onCreateView(null, name, attrs) : view;
     }
 
     /**
@@ -400,6 +431,52 @@ public class LayoutInflater {
     /** Scratch mirror constructor (SkeletonGen). */
     public LayoutInflater() {
         this(null);
+    }
+
+    /**
+     * AOSP {@code FactoryMerger}: consults the newly installed factory
+     * first and the previously installed one second, so a later factory
+     * (the fragment manager's) does not displace the earlier one
+     * (AppCompat's view inflater). Each side is tried through its
+     * {@link Factory2} overload when available.
+     */
+    private static class FactoryMerger implements LayoutInflater.Factory2 {
+
+        private final LayoutInflater.Factory mF1;
+        private final LayoutInflater.Factory2 mF12;
+        private final LayoutInflater.Factory mF2;
+        private final LayoutInflater.Factory2 mF22;
+
+        FactoryMerger(LayoutInflater.Factory f1, LayoutInflater.Factory2 f12,
+                LayoutInflater.Factory f2, LayoutInflater.Factory2 f22) {
+            mF1 = f1;
+            mF12 = f12;
+            mF2 = f2;
+            mF22 = f22;
+        }
+
+        @Override
+        public View onCreateView(String name, Context context, AttributeSet attrs) {
+            View view = mF1.onCreateView(name, context, attrs);
+            if (view != null) {
+                return view;
+            }
+            return mF2.onCreateView(name, context, attrs);
+        }
+
+        @Override
+        public View onCreateView(View parent, String name, Context context,
+                AttributeSet attrs) {
+            View view = mF12 != null
+                    ? mF12.onCreateView(parent, name, context, attrs)
+                    : mF1.onCreateView(name, context, attrs);
+            if (view != null) {
+                return view;
+            }
+            return mF22 != null
+                    ? mF22.onCreateView(parent, name, context, attrs)
+                    : mF2.onCreateView(name, context, attrs);
+        }
     }
 
     public static interface Factory2 extends LayoutInflater.Factory {
