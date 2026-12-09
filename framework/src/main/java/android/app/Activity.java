@@ -215,9 +215,9 @@ public class Activity extends ContextThemeWrapper
     }
 
     /**
-     * AOSP Activity.dispatchKeyEvent: the window's decor gets the first
-     * chance, then the activity's {@code onKeyDown}/{@code onKeyUp} run. The
-     * shell's decor consumes nothing yet, so the events fall through.
+     * AOSP Activity.dispatchKeyEvent: the window's decor view tree gets the
+     * first chance, then the activity's {@code onKeyDown}/{@code onKeyUp}
+     * callbacks run.
      */
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (getWindow().superDispatchKeyEvent(event)) {
@@ -230,14 +230,36 @@ public class Activity extends ContextThemeWrapper
         return onKeyUp(keyCode, event);
     }
 
-    /** AOSP Activity.onKeyDown default: not handled by the activity. */
+    /** AOSP Activity.onKeyDown: consume Back until its key-up delivery. */
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        return keyCode == KeyEvent.KEYCODE_BACK;
+    }
+
+    /** AOSP Activity.onKeyUp: deliver an uncanceled Back. */
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && !event.isCanceled()) {
+            onBackPressed();
+            return true;
+        }
         return false;
     }
 
-    /** AOSP Activity.onKeyUp default: not handled by the activity. */
-    public boolean onKeyUp(int keyCode, KeyEvent event) {
-        return false;
+    /**
+     * AOSP Activity.onBackPressed: predictive-back registrations win;
+     * otherwise the activity finishes. Subclasses such as ComponentActivity
+     * override this to run their legacy OnBackPressedDispatcher first.
+     */
+    @Deprecated
+    public void onBackPressed() {
+        android.window.WindowOnBackInvokedDispatcher dispatcher =
+                mOnBackInvokedDispatcher;
+        if (dispatcher != null && dispatcher.hasCallback()) {
+            dispatcher.onBackInvoked();
+        } else {
+            // The desktop shell has no activity transition animator, so
+            // finishAfterTransition's observable behavior is finish().
+            finish();
+        }
     }
 
     /** AOSP Activity.dispatchKeyShortcutEvent: no shortcut layer yet. */

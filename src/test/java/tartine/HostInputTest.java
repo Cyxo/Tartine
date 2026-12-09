@@ -3,6 +3,7 @@ package tartine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewRootImpl;
@@ -12,7 +13,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import tartine.graphics.HostDisplay;
 
-/** Pins the host-side hover session edges translated by {@link HostInput}. */
+/** Pins host-side keyboard and hover translation by {@link HostInput}. */
 class HostInputTest {
 
     /** Attaching a tree needs the process main looper, as on a device. */
@@ -21,6 +22,11 @@ class HostInputTest {
         if (Looper.getMainLooper() == null) {
             Looper.prepareMainLooper();
         }
+    }
+
+    @Test
+    void escapeMapsToAndroidBack() {
+        assertEquals(KeyEvent.KEYCODE_BACK, HostInput.keyCode(256));
     }
 
     @Test

@@ -289,7 +289,9 @@ final class HostInput {
             case 96:
                 return KeyEvent.KEYCODE_GRAVE;
             case 256:
-                return KeyEvent.KEYCODE_ESCAPE;
+                // Desktop Escape is the window's Back affordance, matching
+                // Android's default Escape-to-back key mapping.
+                return KeyEvent.KEYCODE_BACK;
             case 257:
                 return KeyEvent.KEYCODE_ENTER;
             case 258:

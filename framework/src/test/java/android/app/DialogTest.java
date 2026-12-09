@@ -95,6 +95,24 @@ class DialogTest {
     }
 
     @Test
+    void presentedDialogReceivesBackBeforeItsOwnerActivity() {
+        Activity activity = new Activity();
+        ViewGroup activityDecor = (ViewGroup) activity.getWindow().getDecorView();
+        ViewRootImpl root = new ViewRootImpl(activity);
+        root.setView(activityDecor);
+        activity.setContentView(new View(activity));
+        Dialog dialog = new Dialog(activity);
+        dialog.setContentView(new View(activity));
+        dialog.show();
+
+        assertTrue(root.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)));
+
+        assertFalse(dialog.isShowing());
+        assertFalse(activity.isFinishing());
+    }
+
+    @Test
     void showAttachesAndDismissDetachesTheDialogDecor() {
         Activity activity = new Activity();
         ViewGroup activityDecor = (ViewGroup) activity.getWindow().getDecorView();

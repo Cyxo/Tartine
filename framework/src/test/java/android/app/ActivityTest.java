@@ -1,16 +1,21 @@
 package android.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.Intent;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.MenuInflater;
+import android.window.OnBackInvokedDispatcher;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +34,33 @@ class ActivityTest {
         assertNotNull(first);
 
         assertSame(first, activity.getMenuInflater());
+    }
+
+    @Test
+    void backKeyFinishesOnKeyUp() {
+        Activity activity = new Activity();
+
+        assertTrue(activity.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)));
+        assertFalse(activity.isFinishing());
+        assertTrue(activity.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)));
+
+        assertTrue(activity.isFinishing());
+    }
+
+    @Test
+    void backKeyPrefersTheInvokedCallbackQueue() {
+        Activity activity = new Activity();
+        AtomicInteger calls = new AtomicInteger();
+        activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, calls::incrementAndGet);
+
+        activity.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+
+        assertEquals(1, calls.get());
+        assertFalse(activity.isFinishing());
     }
 
     @Test

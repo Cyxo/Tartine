@@ -24,8 +24,41 @@ public class DecorView extends ViewGroup {
      * and assumes the content id (Window.ID_ANDROID_CONTENT).
      */
     public DecorView(Context context) {
+        this(context, null);
+    }
+
+    DecorView(Context context, Window window) {
         super(context);
+        mWindow = window;
         setId(WINDOW_CONTENT_ID);
+    }
+
+    private final Window mWindow;
+
+    /**
+     * AOSP DecorView.dispatchKeyEvent: offer the event to the window callback,
+     * then to the view hierarchy. Application panels are separate windows on
+     * a device; because the desktop shell overlays them in this decor, the
+     * top-most panel gets the same first chance before its owner activity.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        for (int i = getChildCount() - 1; i >= 0; i--) {
+            View child = getChildAt(i);
+            if (child instanceof DecorView && child.getVisibility() == VISIBLE
+                    && child.getLayoutParams() instanceof WindowManager.LayoutParams
+                    && child.dispatchKeyEvent(event)) {
+                return true;
+            }
+        }
+        Window.Callback callback = mWindow == null ? null : mWindow.getCallback();
+        return callback != null && callback.dispatchKeyEvent(event)
+                || superDispatchKeyEvent(event);
+    }
+
+    /** AOSP DecorView.superDispatchKeyEvent: direct view-tree dispatch. */
+    final boolean superDispatchKeyEvent(KeyEvent event) {
+        return super.dispatchKeyEvent(event);
     }
 
     /**

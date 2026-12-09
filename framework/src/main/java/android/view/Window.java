@@ -33,7 +33,7 @@ public class Window {
      * shell's flattened content holder ({@link DecorView}).
      */
     public Window(Context context) {
-        mDecor = new DecorView(context);
+        mDecor = new DecorView(context, this);
         // AOSP PhoneWindow.generateLayout applies the theme's
         // android:windowBackground to the decor. The shell reads the same
         // theme value; a color resource becomes a ColorDrawable, so a
@@ -164,9 +164,13 @@ public class Window {
 
     private Drawable mBackgroundDrawable;
 
-    /** AOSP Window.superDispatchKeyEvent: the decor's dispatch (false: inert). */
+    /**
+     * AOSP Window.superDispatchKeyEvent: bypass the decor's window-callback
+     * hand-off and dispatch directly into its view tree, avoiding recursion
+     * through Activity.dispatchKeyEvent.
+     */
     public boolean superDispatchKeyEvent(KeyEvent event) {
-        return false;
+        return ((DecorView) mDecor).superDispatchKeyEvent(event);
     }
 
     /** AOSP Window.superDispatchTouchEvent (false: inert). */
