@@ -360,6 +360,7 @@ public final class FixtureDex {
                     demos.get("mixedLoopFloatDemo"), demos.get("mixedShortDemo"),
                     demos.get("loopZeroKillDemo"),
                     demos.get("switchPastBackEdgeDemo"),
+                    demos.get("loopRefPastBackEdgeDemo"),
                     demos.get("sysServiceDemo"), demos.get("a11yDemo"),
                     demos.get("a11yEnabledDemo"), demos.get("sortDemo"), demos.get("autofillDemo"),
                     demos.get("autofillCbDemo"), demos.get("importantDemo"),
@@ -4358,6 +4359,46 @@ public final class FixtureDex {
                 AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
                 Collections.emptySet(), Collections.emptySet(), pastBackEdgeImpl);
         demos.put("switchPastBackEdgeDemo", switchPastBackEdgeDemo);
+
+        // loopRefPastBackEdgeDemo(): the same far-arm shape as
+        // switchPastBackEdgeDemo but with a pure-reference accumulator (a
+        // String, never an int), matching Lottie's stroke color. Its entry
+        // const/4 #0 is typed OBJ by the return-object consumer, so the slot
+        // parks null and the object read must load it, not fold the stale
+        // zero fact to null. Expects "ok" — folding it returns null.
+        MutableMethodImplementation loopRefPastImpl =
+                new MutableMethodImplementation(5);
+        loopRefPastImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 0));
+        loopRefPastImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 1, 0));
+        loopRefPastImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 2, 3));
+        loopRefPastImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 3, 1));
+        loopRefPastImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 4, 0));
+        loopRefPastImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 0,
+                builder.internStringReference("x")));
+        loopRefPastImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT, 0));
+        loopRefPastImpl.addInstruction(new BuilderInstruction22b(Opcode.ADD_INT_LIT8, 1, 1, 1));
+        loopRefPastImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT, 4));
+        loopRefPastImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 4,
+                builder.internStringReference("ok")));
+        Label loopRefPastHead = loopRefPastImpl.newLabelForIndex(7);
+        Label loopRefPastExit = loopRefPastImpl.newLabelForIndex(8);
+        Label loopRefPastFar = loopRefPastImpl.newLabelForIndex(9);
+        loopRefPastImpl.addInstruction(5, new BuilderInstruction21t(Opcode.IF_EQZ, 1,
+                loopRefPastHead));
+        loopRefPastImpl.addInstruction(9, new BuilderInstruction22t(Opcode.IF_GE, 1, 2,
+                loopRefPastExit));
+        loopRefPastImpl.addInstruction(10, new BuilderInstruction21t(Opcode.IF_NEZ, 3,
+                loopRefPastFar));
+        loopRefPastImpl.addInstruction(11, new BuilderInstruction10t(Opcode.GOTO,
+                loopRefPastHead));
+        loopRefPastImpl.addInstruction(14, new BuilderInstruction10t(Opcode.GOTO,
+                loopRefPastHead));
+        BuilderMethod loopRefPastBackEdgeDemo = builder.internMethod(HELLO,
+                "loopRefPastBackEdgeDemo",
+                Collections.<ImmutableMethodParameter>emptyList(), "Ljava/lang/Object;",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), loopRefPastImpl);
+        demos.put("loopRefPastBackEdgeDemo", loopRefPastBackEdgeDemo);
 
         // runtimeDemo(): Runtime.getRuntime().maxMemory() is positive.
         MutableMethodImplementation runtimeImpl = new MutableMethodImplementation(1);

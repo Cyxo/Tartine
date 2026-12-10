@@ -237,6 +237,10 @@ final class TranslatedVmTest {
         // zero fact for the mixed accumulator the far arm writes, or the
         // post-loop read folds to 0 instead of 7 (Lottie's parser).
         assertEquals(7, (int) (Integer) call("switchPastBackEdgeDemo"));
+        // A pure-reference accumulator written by a far loop arm must load its
+        // value instead of folding the stale entry zero to null (Lottie's
+        // stroke color parser).
+        assertEquals("ok", (String) call("loopRefPastBackEdgeDemo"));
         // A protected superclass method invoked on a base-typed receiver:
         // the receiver cast must narrow to the accessing class, not to the
         // ref's owner (Compose's View.setMeasuredDimension on this).

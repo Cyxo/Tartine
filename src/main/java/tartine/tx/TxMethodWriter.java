@@ -480,57 +480,10 @@ final class TxMethodWriter implements Opcodes {
      * {@link #preRegisterBranchTargets()}. The header merge kills regZero
      * for those registers — the back edge re-enters with body-written
      * values, so entry-edge constants are stale across the join.
-     *
-     * <p>The body is the set of instructions <em>reachable from the header
-     * that can also reach the back-edge source</em> — not the {@code
-     * [head, source]} text range. A {@code switch} dispatches its case
-     * bodies to code that follows the back-edge goto (Lottie's composition
-     * parser jumps from the header loop to its {@code op}/{@code ip}/{@code
-     * h}/{@code w} handlers, all located after the goto that returns to the
-     * header), so a text range misses the registers those cases write and
-     * leaves their entry-edge zeros stale across the join — a mixed slot
-     * then folds its real value to a literal zero at the tail.
      */
     private void preScanLoops() {
-        int n = insns.size();
-        Map<Integer, Integer> indexOf = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            indexOf.put(insns.get(i).codeOffset, i);
-        }
-        List<List<Integer>> successors = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            successors.add(new ArrayList<>());
-        }
-        for (int i = 0; i < n; i++) {
-            Insn in = insns.get(i);
-            String op = in.opcode;
-            List<Integer> succ = successors.get(i);
-            if (op.startsWith("goto")) {
-                addEdge(succ, indexOf, in.codeOffset + in.branchOffset);
-            } else if (op.startsWith("if-")) {
-                if (i + 1 < n) {
-                    succ.add(i + 1);
-                }
-                addEdge(succ, indexOf, in.codeOffset + in.branchOffset);
-            } else if (op.equals("packed-switch") || op.equals("sparse-switch")) {
-                if (i + 1 < n) {
-                    succ.add(i + 1);
-                }
-                Insn payload = payloadOf(in);
-                if (payload != null) {
-                    for (int target : payload.payloadTargets) {
-                        addEdge(succ, indexOf, in.codeOffset + target);
-                    }
-                }
-            } else if (isPayloadOp(in) || op.startsWith("return")
-                    || op.equals("throw")) {
-                // Data or a dead end: no control-flow successor.
-            } else if (i + 1 < n) {
-                succ.add(i + 1);
-            }
-        }
         Map<Integer, List<Integer>> arcs = new HashMap<>();
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < insns.size(); i++) {
             Insn in = insns.get(i);
             String op = in.opcode;
             if (op.startsWith("goto") || op.startsWith("if-")) {
@@ -549,31 +502,23 @@ final class TxMethodWriter implements Opcodes {
             }
         }
         loopWritten = new HashMap<>();
-        List<List<Integer>> predecessors = backwardEdges(successors);
         for (Map.Entry<Integer, List<Integer>> e : arcs.entrySet()) {
             int head = e.getKey();
-            Integer headIdx = indexOf.get(head);
-            if (headIdx == null) {
-                continue;
-            }
             for (int source : e.getValue()) {
                 if (head >= source) {
                     // forward arc (or a branch to its own offset) — not a loop
                     continue;
                 }
-                Integer sourceIdx = indexOf.get(source);
-                if (sourceIdx == null) {
-                    continue;
+                // backward edge: the body spans [head, source]
+                Set<Integer> regs = loopWritten.get(head);
+                if (regs == null) {
+                    regs = new HashSet<>();
+                    loopWritten.put(head, regs);
                 }
-                boolean[] forward = reachable(successors, headIdx);
-                boolean[] backward = reachable(predecessors, sourceIdx);
-                Set<Integer> regs = loopWritten.computeIfAbsent(head,
-                        x -> new HashSet<>());
-                for (int idx = 0; idx < n; idx++) {
-                    if (!forward[idx] || !backward[idx]) {
+                for (Insn in : insns) {
+                    if (in.codeOffset < head || in.codeOffset > source) {
                         continue;
                     }
-                    Insn in = insns.get(idx);
                     if (!storesRegister(in.opcode) || in.registers == null
                             || in.registers.isEmpty()) {
                         continue;
@@ -587,45 +532,6 @@ final class TxMethodWriter implements Opcodes {
                 }
             }
         }
-    }
-
-    private void addEdge(List<Integer> succ, Map<Integer, Integer> indexOf, int target) {
-        Integer idx = indexOf.get(target);
-        if (idx != null && !succ.contains(idx)) {
-            succ.add(idx);
-        }
-    }
-
-    private List<List<Integer>> backwardEdges(List<List<Integer>> successors) {
-        List<List<Integer>> predecessors = new ArrayList<>(successors.size());
-        for (int i = 0; i < successors.size(); i++) {
-            predecessors.add(new ArrayList<>());
-        }
-        for (int i = 0; i < successors.size(); i++) {
-            for (int next : successors.get(i)) {
-                predecessors.get(next).add(i);
-            }
-        }
-        return predecessors;
-    }
-
-    /** Instruction indices reachable from {@code start}, inclusive. */
-    private static boolean[] reachable(List<List<Integer>> edges, int start) {
-        boolean[] seen = new boolean[edges.size()];
-        int[] stack = new int[edges.size()];
-        int top = 0;
-        seen[start] = true;
-        stack[top++] = start;
-        while (top > 0) {
-            int cur = stack[--top];
-            for (int next : edges.get(cur)) {
-                if (!seen[next]) {
-                    seen[next] = true;
-                    stack[top++] = next;
-                }
-            }
-        }
-        return seen;
     }
 
     /** DEX opcodes whose first register is a value destination. */
@@ -1838,68 +1744,56 @@ final class TxMethodWriter implements Opcodes {
             // bridge fits, never a raw-typed local access (ILOAD would read
             // the box).
             int slot = slotOf(reg);
-            if (regZero[reg]) {
-                switch (want) {
-                    case OBJ:
-                        mv.visitInsn(ACONST_NULL);
-                        return;
-                    case LONG:
-                        mv.visitInsn(LCONST_0);
-                        return;
-                    case DOUBLE:
-                        mv.visitInsn(DCONST_0);
-                        return;
-                    case FLOAT:
-                        mv.visitInsn(FCONST_0);
-                        return;
-                    default:
-                        mv.visitInsn(ICONST_0);
-                        return;
-                }
+            if (want == OBJ) {
+                // Unified slot: the zero lane parks the null reference here
+                // (const 0, the pre-init null and null moves), so a reference
+                // read just loads the slot. Folding the zero fact to null
+                // instead erased a layer-type enum a switch arm had written
+                // before the join (Lottie's layer parser).
+                mv.visitVarInsn(ALOAD, slot);
+                return;
             }
-            switch (want) {
-                case OBJ:
-                    mv.visitVarInsn(ALOAD, slot);
-                    return;
-                default:
-                    if (linearFlow && have != OBJ && have != UNKNOWN) {
-                        // With no incoming control-flow edge, the store kind
-                        // above is the exact runtime box family. Avoid the
-                        // full null/instanceof dispatcher: large factory
-                        // methods reuse registers for references and numbers
-                        // thousands of times, and repeating that dispatcher
-                        // alone can push their JVM body past the 64-KiB limit.
-                        emitKnownMixedNumericLoad(slot, want, have);
-                        return;
-                    }
-                    // Cross-family demand must dispatch on the runtime box
-                    // family, never on the statically tracked kind alone: the
-                    // slot is polymorphic, its last store can be a different
-                    // numeric family (a joined label), and a universal-zero
-                    // const stored ACONST_NULL there (the loop accumulator in
-                    // ViewUtils.getParentAbsoluteElevation, read by
-                    // add-float/2addr after the loop header cleared the
-                    // zero fact). A raw CHECKCAST Integer;intValue on that
-                    // null NPEs, so every numeric demand goes through the
-                    // null-aware dispatcher (bit-mate families still
-                    // reinterpret through floatToRawIntBits etc.).
-                    // The box family is only known per path: a const that
-                    // scanned INT (a fork stopped narrowScan) stores raw bit
-                    // ints, while the demand at a joined label may be FLOAT.
-                    // Dispatch on the runtime box family so bit reinterpret
-                    // still happens (AppCompatTextHelper's const/high16
-                    // -1.0f compared as float after an int/float join).
-                    emitMixedNumericLoad(slot, want);
-                    return;
+            // Numeric demand on a unified slot: always read the slot, never
+            // fold the zero fact to a literal. A genuinely zero register holds
+            // null here, which the null-aware dispatcher reads as 0; but a
+            // register the entry-edge zero fact still marks zero yet a loop
+            // body has written (Lottie's composition parser crosses its
+            // switch arms before the tail reads height/start/end) now yields
+            // its real boxed value. Folding it would collapse the read to 0.
+            if (linearFlow && !regZero[reg] && have != OBJ && have != UNKNOWN) {
+                // With no incoming control-flow edge, the store kind above is
+                // the exact runtime box family. Avoid the full dispatcher:
+                // large factory methods reuse registers for references and
+                // numbers thousands of times, and repeating that dispatcher
+                // alone can push their JVM body past the 64-KiB limit.
+                emitKnownMixedNumericLoad(slot, want, have);
+                return;
             }
+            // Cross-family demand must dispatch on the runtime box family,
+            // never on the statically tracked kind alone: the slot is
+            // polymorphic, its last store can be a different numeric family (a
+            // joined label), and a universal-zero const stored ACONST_NULL
+            // there (the loop accumulator in
+            // ViewUtils.getParentAbsoluteElevation, read by add-float/2addr
+            // after the loop header cleared the zero fact). A raw CHECKCAST
+            // Integer;intValue on that null NPEs, so every numeric demand goes
+            // through the null-aware dispatcher (bit-mate families still
+            // reinterpret through floatToRawIntBits etc.). The box family is
+            // only known per path: a const that scanned INT (a fork stopped
+            // narrowScan) stores raw bit ints, while the demand at a joined
+            // label may be FLOAT. Dispatch on the runtime box family so bit
+            // reinterpret still happens (AppCompatTextHelper's const/high16
+            // -1.0f compared as float after an int/float join).
+            emitMixedNumericLoad(slot, want);
+            return;
         }
-        if (want == OBJ && regZero[reg]) {
-            // DEX's universal zero (const 0) on this register: a reference
-            // demand reads null. load() consulted this lane only for
-            // numeric-typed slots before; {obj,int}-unified slots make
-            // regKind OBJ up front, so it must gate the plain ALOAD too —
-            // otherwise the boxed zero flows into typed fields
-            // (SafeIterableMap.remove zeroing Entry.mNext/mPrevious).
+        if (want == OBJ && regZero[reg] && k != OBJ) {
+            // A NUMERIC register read as a reference: DEX's universal zero is
+            // null here (the invoke-arg bridge would otherwise box the
+            // number). An object-typed slot must NOT fold: it parks the null
+            // reference for a genuine zero, so loading it preserves a value a
+            // loop wrote before the join (Lottie's stroke color) while still
+            // yielding null when nothing was written.
             mv.visitInsn(ACONST_NULL);
             return;
         }
@@ -2620,15 +2514,24 @@ final class TxMethodWriter implements Opcodes {
         }
         regKind[src] = k;
         if (k == OBJ && regZero[src]) {
-            // d8 never emits a narrow move for a reference (move-object
-            // carries those; the dex verifier types move's source as a
-            // 4-byte value) — a narrow move of the null-or-zero lane
-            // copies the NUMERIC zero. Storing the null here gave the dst
-            // slot an object type across an int-typed join, the JVM merged
-            // the arms to UNINITIALIZED ("."), and the load blew up
-            // (CollectionsKt__MutableCollectionsKt.removeAll flag move).
-            mv.visitInsn(ICONST_0);
-            store(dst, INT);
+            if (mixedSlots != null && mixedSlots.contains(dst)) {
+                // A unified slot keeps the null reference for the universal
+                // zero, matching const/4 #0 and the pre-init null lane: a
+                // later reference read must see null, never a boxed Integer
+                // (Compose's modifier-chain walker handed one to a cast).
+                mv.visitInsn(ACONST_NULL);
+                store(dst, OBJ);
+            } else {
+                // d8 never emits a narrow move for a reference (move-object
+                // carries those; the dex verifier types move's source as a
+                // 4-byte value) - a narrow move of the null-or-zero lane
+                // copies the NUMERIC zero. Storing the null here gave the dst
+                // slot an object type across an int-typed join, the JVM merged
+                // the arms to UNINITIALIZED ("."), and the load blew up
+                // (CollectionsKt__MutableCollectionsKt.removeAll flag move).
+                mv.visitInsn(ICONST_0);
+                store(dst, INT);
+            }
             regZero[dst] = true;
             regArray[dst] = regArray[src];
             return;
