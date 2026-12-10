@@ -3,21 +3,30 @@ package android.text.style;
 import android.text.TextPaint;
 import android.view.View;
 
-    public class ClickableSpan extends CharacterStyle implements UpdateAppearance {
+/**
+ * AOSP ClickableSpan: a character style whose attached range reacts to taps.
+ * Ported from frameworks/base core/java/android/text/style/ClickableSpan.java.
+ */
+public abstract class ClickableSpan extends CharacterStyle
+        implements UpdateAppearance {
 
     public ClickableSpan() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/style/ClickableSpan;-><init>()V");
     }
 
-    public void onClick(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/style/ClickableSpan;->onClick(Landroid/view/View;)V");
-    }
+    /** AOSP: a widget's movement method calls this for the tapped range. */
+    public abstract void onClick(View widget);
 
+    @Override
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/style/ClickableSpan;->toString()Ljava/lang/String;");
+        return "ClickableSpan";
     }
 
-    public void updateDrawState(TextPaint arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/text/style/ClickableSpan;->updateDrawState(Landroid/text/TextPaint;)V");
+    /** AOSP: links are underlined and use the paint's link color when set. */
+    @Override
+    public void updateDrawState(TextPaint textPaint) {
+        textPaint.setUnderlineText(true);
+        if (textPaint.linkColor != 0) {
+            textPaint.setColor(textPaint.linkColor);
+        }
     }
-    }
+}
