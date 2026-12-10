@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
-import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewRootImpl;
 import java.lang.reflect.Method;
@@ -215,21 +214,29 @@ final class GuestActivities implements ActivityTaskManager.Host {
     }
 
     /**
-     * Runs lifecycle work on the guest main looper. Guest code calls these
-     * entry points from arbitrary threads (Retrofit callbacks finish the
-     * loading activity), while ActivityThread always performs lifecycle
-     * transitions on the main thread; posting here matches that. Without a
-     * prepared main looper (framework-only tests) the action runs inline.
+     * Schedules lifecycle work on the guest main looper. Guest code calls
+     * these entry points from arbitrary threads (Retrofit callbacks finish
+     * the loading activity), while ActivityThread always delivers lifecycle
+     * transitions on the main thread as messages.
+     *
+     * <p>A start/finish requested by an event callback must not tear down the
+     * caller inside that callback: dialogs still running their click handler
+     * expect their fragment manager to survive until they return. The pumped
+     * main queue gives the same message boundary as ActivityThread; without a
+     * driver (framework-only tests) the action stays inline.
      */
     // Looper identity, not value equality, decides whether posting is needed.
     @SuppressWarnings("PMD.CompareObjectsWithEquals")
     private void onMain(Runnable action) {
         Looper main = Looper.getMainLooper();
-        if (main == null || Looper.myLooper() == main) {
+        if (main == null || !main.isPumping() || lifecycleBusy) {
+            // No desktop driver: inline as before. Inside a lifecycle
+            // transaction, keep the established queue ordering so redirects
+            // and nested finishes resolve before the outer callback resumes.
             runLifecycle(action);
             return;
         }
-        new Handler(main).post(() -> runLifecycle(action));
+        main.getQueue().post(() -> runLifecycle(action));
     }
 
     /**

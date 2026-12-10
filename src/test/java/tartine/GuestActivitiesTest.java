@@ -100,6 +100,45 @@ class GuestActivitiesTest {
     }
 
     @Test
+    void navigationRunsAfterTheCurrentMainCallbackReturns() {
+        Looper main = Looper.getMainLooper();
+        main.setDriverPumped(true);
+        try {
+            first.startActivity(new Intent(first, SecondActivity.class));
+
+            assertEquals(1, activities.depth(),
+                    "the launch is a main-queue message, not inline teardown");
+            assertSame(first, activities.current());
+            assertTrue(events.isEmpty(),
+                    "the caller remains untouched during its callback");
+
+            drainMainQueue();
+            assertEquals(2, activities.depth());
+            Activity second = activities.current();
+            assertTrue(second instanceof SecondActivity);
+            events.clear();
+
+            second.finish();
+            assertSame(second, activities.current(),
+                    "finish also waits for the callback boundary");
+
+            drainMainQueue();
+            assertEquals(1, activities.depth());
+            assertSame(first, activities.current());
+        } finally {
+            drainMainQueue();
+            main.setDriverPumped(false);
+        }
+    }
+
+    private static void drainMainQueue() {
+        Runnable action;
+        while ((action = Looper.getMainLooper().getQueue().poll()) != null) {
+            action.run();
+        }
+    }
+
+    @Test
     void launchPausesTheTopAndSwapsTheDecorOnTheSameRoot() {
         first.startActivity(new Intent(first, SecondActivity.class));
 
