@@ -23,6 +23,64 @@ public class Window {
      */
     public static final int ID_ANDROID_CONTENT = 16908290;
 
+    /** AOSP Window.FEATURE_OPTIONS_PANEL (API 1). */
+    public static final int FEATURE_OPTIONS_PANEL = 0;
+    /** AOSP Window.FEATURE_NO_TITLE (API 1). */
+    public static final int FEATURE_NO_TITLE = 1;
+    /** AOSP Window.FEATURE_PROGRESS (API 1). */
+    public static final int FEATURE_PROGRESS = 2;
+    /** AOSP Window.FEATURE_LEFT_ICON (API 1). */
+    public static final int FEATURE_LEFT_ICON = 3;
+    /** AOSP Window.FEATURE_RIGHT_ICON (API 1). */
+    public static final int FEATURE_RIGHT_ICON = 4;
+    /** AOSP Window.FEATURE_INDETERMINATE_PROGRESS (API 1). */
+    public static final int FEATURE_INDETERMINATE_PROGRESS = 5;
+    /** AOSP Window.FEATURE_CONTEXT_MENU (API 1). */
+    public static final int FEATURE_CONTEXT_MENU = 6;
+    /** AOSP Window.FEATURE_CUSTOM_TITLE (API 1). */
+    public static final int FEATURE_CUSTOM_TITLE = 7;
+    /** AOSP Window.FEATURE_ACTION_BAR (API 11). */
+    public static final int FEATURE_ACTION_BAR = 8;
+    /** AOSP Window.FEATURE_ACTION_BAR_OVERLAY (API 11). */
+    public static final int FEATURE_ACTION_BAR_OVERLAY = 9;
+    /** AOSP Window.FEATURE_ACTION_MODE_OVERLAY (API 11). */
+    public static final int FEATURE_ACTION_MODE_OVERLAY = 10;
+    /** AOSP Window.FEATURE_SWIPE_TO_DISMISS (API 21). */
+    public static final int FEATURE_SWIPE_TO_DISMISS = 11;
+    /** AOSP Window.FEATURE_CONTENT_TRANSITIONS (API 21). */
+    public static final int FEATURE_CONTENT_TRANSITIONS = 12;
+    /** AOSP Window.FEATURE_ACTIVITY_TRANSITIONS (API 21). */
+    public static final int FEATURE_ACTIVITY_TRANSITIONS = 13;
+
+    /** AOSP PhoneWindow.mFeatures: the bitmask of requested features. */
+    private int mFeatures;
+
+    /**
+     * AOSP PhoneWindow.requestFeature: record the request and report it
+     * honored. The shell decor is a flat content holder with no title bar,
+     * action bar or progress strip, so the decoration features are already
+     * satisfied; keeping the mask means {@code hasFeature}/{@code getFeatures}
+     * answer exactly what the caller asked for, as on a device.
+     */
+    public boolean requestFeature(int featureId) {
+        if (featureId < 0 || featureId > FEATURE_ACTIVITY_TRANSITIONS) {
+            return false;
+        }
+        mFeatures |= 1 << featureId;
+        return true;
+    }
+
+    /** AOSP Window.getFeatures: the bitmask of features requested so far. */
+    public int getFeatures() {
+        return mFeatures;
+    }
+
+    /** AOSP Window.hasFeature: whether {@code featureId} was requested. */
+    public boolean hasFeature(int featureId) {
+        return featureId >= 0 && featureId <= FEATURE_ACTIVITY_TRANSITIONS
+                && (mFeatures & (1 << featureId)) != 0;
+    }
+
     private final ViewGroup mDecor;
 
     /**
@@ -60,6 +118,16 @@ public class Window {
     /** AOSP Window.getDecorView(). */
     public View getDecorView() {
         return mDecor;
+    }
+
+    /**
+     * AOSP PhoneWindow.getCurrentFocus(): the focused view inside the decor
+     * hierarchy ({@code getDecorView().findFocus()}), or null when the decor
+     * holds no focus. Dialogs and activity panels ask this to clear focus
+     * before showing their own content.
+     */
+    public View getCurrentFocus() {
+        return mDecor == null ? null : mDecor.findFocus();
     }
 
     /** AOSP PhoneWindow.getLayoutInflater: the window context's inflater. */
@@ -318,6 +386,20 @@ public class Window {
         WindowManager.LayoutParams attrs = getAttributes();
         attrs.width = width;
         attrs.height = height;
+        if (mCallback != null) {
+            mCallback.onWindowAttributesChanged(attrs);
+        }
+    }
+
+    /**
+     * AOSP Window.setWindowAnimations: store the animation style resource on
+     * this window's attributes and publish the change. Dialogs use it for
+     * their fade-in/out style; the desktop shell does not animate window
+     * transitions, but the attribute must round-trip like on a device.
+     */
+    public void setWindowAnimations(int resId) {
+        WindowManager.LayoutParams attrs = getAttributes();
+        attrs.windowAnimations = resId;
         if (mCallback != null) {
             mCallback.onWindowAttributesChanged(attrs);
         }

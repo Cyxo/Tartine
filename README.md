@@ -158,7 +158,9 @@ manifest launcher; the mise tasks take it as the trailing `[activity]`
 argument. Non-exported probe activities are reached this way when the real
 launcher trips an unrelated wall first; the fixture's
 `DebugConsoleActivity` remains a useful target for isolating layout work from
-its launcher's background OkHttp request.
+its launcher's background OkHttp request. Both also accept `--data <uri>`
+(`-d`), which turns the launch intent into an explicit `ACTION_VIEW` carrying
+that URI - the desktop twin of a browser deep link into the chosen activity.
 
 `gui` also accepts `--frames-dir <dir>`: every presented frame is written as
 `frame-00000.png`, `frame-00001.png`, ... in presentation order, encoded from
@@ -322,6 +324,8 @@ Command-line flags (host-side, anywhere on the command line):
 - `--activity <name>` / `-a <name>` - launch this activity class instead of
   the manifest launcher (`run`/`gui`, including the `txrun`/`txgui`
   aliases).
+- `--data <uri>` / `-d <uri>` - launch the activity with an explicit
+  `ACTION_VIEW` intent carrying this URI, for deep links (`run`/`gui`).
 - `--no-progress` - hide installation progress for `run`/`gui` (the same
   as `install.progress = false`).
 

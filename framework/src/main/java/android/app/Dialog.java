@@ -120,8 +120,18 @@ public class Dialog implements DialogInterface, Window.Callback {
         return mOnBackInvokedDispatcher;
     }
 
+    /**
+     * AOSP Dialog.getCurrentFocus: the focused view inside this dialog's
+     * window, not the decor itself ({@code mWindow != null ?
+     * mWindow.getCurrentFocus() : null}).
+     */
     public View getCurrentFocus() {
-        return mWindow.getDecorView();
+        return mWindow != null ? mWindow.getCurrentFocus() : null;
+    }
+
+    /** AOSP Dialog.requestWindowFeature: forwarded to this dialog's window. */
+    public boolean requestWindowFeature(int featureId) {
+        return mWindow != null && mWindow.requestFeature(featureId);
     }
 
     public Bundle onSaveInstanceState() {

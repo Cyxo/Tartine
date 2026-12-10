@@ -10,6 +10,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.ProviderInfo;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.net.Uri;
 import android.os.Looper;
 import android.view.Choreographer;
 import android.view.View;
@@ -106,6 +107,9 @@ public final class Main {
     /** Optional {@code --activity <name>} override, resolved in txLaunch. */
     private static String activityOverrideName;
 
+    /** Optional {@code --data <uri>} deep-link data for the launch intent. */
+    private static String launchDataUri;
+
     /** Optional {@code --frames-dir <dir>} PNG dump of presented frames. */
     private static Path framesDirectory;
 
@@ -119,6 +123,7 @@ public final class Main {
     public static void main(String[] args) {
         final String cliLogLevel = parseLogLevelArg(args);
         final String activityOverride = parseActivityArg(args);
+        final String dataUri = parseDataArg(args);
         final String framesDir = parseFramesDirArg(args);
         final boolean noProgress = parseNoProgressArg(args);
         java.util.List<String> kept = new java.util.ArrayList<>();
@@ -131,6 +136,10 @@ public final class Main {
             } else if (arg.equals("--activity") || arg.equals("-a")) {
                 i++; // skip the value already captured
             } else if (arg.startsWith("--activity=")) {
+                // value attached; already captured
+            } else if (arg.equals("--data") || arg.equals("-d")) {
+                i++; // skip the value already captured
+            } else if (arg.startsWith("--data=")) {
                 // value attached; already captured
             } else if (arg.equals("--frames-dir")) {
                 i++; // skip the value already captured
@@ -145,6 +154,7 @@ public final class Main {
         String[] parsed = kept.toArray(new String[0]);
         args = parsed;
         activityOverrideName = activityOverride;
+        launchDataUri = dataUri;
         framesDirectory = framesDir == null ? null : Path.of(framesDir);
         if (args.length == 0) {
             usage();
@@ -332,6 +342,25 @@ public final class Main {
         return null;
     }
 
+    /**
+     * Pulls {@code --data/-d <uri>} from argv before command dispatch. The
+     * launch intent becomes an explicit ACTION_VIEW carrying the URI, the
+     * desktop twin of a browser deep link for the chosen activity.
+     */
+    private static String parseDataArg(String[] args) {
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            if (arg.equals("--data") || arg.equals("-d")) {
+                if (i + 1 < args.length) {
+                    return args[i + 1];
+                }
+            } else if (arg.startsWith("--data=")) {
+                return arg.substring("--data=".length());
+            }
+        }
+        return null;
+    }
+
     /** Pulls {@code --frames-dir <dir>} from argv before command dispatch. */
     private static String parseFramesDirArg(String[] args) {
         for (int i = 0; i < args.length; i++) {
@@ -359,7 +388,8 @@ public final class Main {
 
     private static void usage() {
         printResult("Usage: tartine.Main (apk|run|gui|strict|dump|refs) <file>"
-                + " [--activity <name>] [--no-progress] [--frames-dir <dir>]");
+                + " [--activity <name>] [--data <uri>] [--no-progress]"
+                + " [--frames-dir <dir>]");
     }
 
     /**
@@ -1216,10 +1246,18 @@ public final class Main {
 
     /** The launcher intent the activity sees through {@code getIntent()}. */
     private static Intent launcherIntent(Activity activity) {
-        return new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(ActivityTaskManager.packageName(),
-                        activity.getClass().getName());
+        Intent intent;
+        if (launchDataUri == null) {
+            intent = new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER);
+        } else {
+            // Browser deep link parity: ACTION_VIEW with the data URI, still
+            // explicit to the chosen activity so no filter scan is needed.
+            intent = new Intent(Intent.ACTION_VIEW)
+                    .setData(Uri.parse(launchDataUri));
+        }
+        return intent.setClassName(ActivityTaskManager.packageName(),
+                activity.getClass().getName());
     }
 
     /**

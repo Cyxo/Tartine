@@ -829,6 +829,16 @@ public class Activity extends ContextThemeWrapper
 
     private Window mWindow;
 
+    /**
+     * AOSP Activity.getCurrentFocus(): the view holding input focus in this
+     * activity's window, or null when no window is attached yet or nothing
+     * is focused (Activity.java {@code return mWindow != null ?
+     * mWindow.getCurrentFocus() : null;}).
+     */
+    public View getCurrentFocus() {
+        return mWindow != null ? mWindow.getCurrentFocus() : null;
+    }
+
     /** AOSP Activity.getWindowManager: the manager scoped to this window. */
     public WindowManager getWindowManager() {
         return getWindow().getWindowManager();
