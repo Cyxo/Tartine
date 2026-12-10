@@ -156,11 +156,17 @@ import org.xmlpull.v1.XmlPullParser;
             drawable = new BitmapDrawable();
         } else if ("vector".equals(name)) {
             drawable = new VectorDrawable();
-        } else if ("animated-vector".equals(name)
-                || "animated-selector".equals(name)
-                || "level-list".equals(name)
-                || "transition".equals(name)
-                || "rotate".equals(name)
+        } else if ("animated-vector".equals(name)) {
+            drawable = new AnimatedVectorDrawable();
+        } else if ("animated-selector".equals(name)) {
+            drawable = new AnimatedStateListDrawable();
+        } else if ("transition".equals(name)) {
+            drawable = new TransitionDrawable();
+        } else if ("rotate".equals(name)) {
+            drawable = new RotateDrawable();
+        } else if ("adaptive-icon".equals(name)) {
+            drawable = new AdaptiveIconDrawable();
+        } else if ("level-list".equals(name)
                 || "scale".equals(name)
                 || "clip".equals(name)
                 || "nine-patch".equals(name)) {
