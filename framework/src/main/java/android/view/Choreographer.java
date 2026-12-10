@@ -23,6 +23,14 @@ public class Choreographer {
      */
     private final List<FrameCallback> mFrameCallbacks = new ArrayList<>();
 
+    /**
+     * AOSP Choreographer.java (field {@code mLastFrameTimeNanos}): the frame
+     * time of the most recent {@code doFrame}. Compose's AndroidUiDispatcher
+     * reads it reflectively for its frame clock, so the desktop updates it in
+     * {@link #pumpFrameCallbacks(long)} where AOSP updates it in doFrame.
+     */
+    private long mLastFrameTimeNanos;
+
     private Choreographer() {
     }
 
@@ -84,6 +92,8 @@ public class Choreographer {
      */
     public static int pumpFrameCallbacks(long frameTimeNanos) {
         Choreographer choreographer = sThreadInstance.get();
+        // AOSP sets this in doFrame before dispatching the callback queues.
+        choreographer.mLastFrameTimeNanos = frameTimeNanos;
         List<FrameCallback> due;
         synchronized (choreographer.mFrameCallbacks) {
             due = new ArrayList<>(choreographer.mFrameCallbacks);
