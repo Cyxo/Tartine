@@ -108,6 +108,35 @@ class VectorDrawableTest {
         assertEquals(new RectF(1.0f, 2.0f, 6.0f, 6.0f), bounds);
     }
 
+    @Test
+    void ellipticalArcIsApproximatedByCubicSegments() {
+        // Relative semicircle from (10,10) to (20,10), radii 5. In the
+        // y-down path space sweep=1 runs clockwise, so the arc bulges up to
+        // y=5 and the bounds end at (10,5)-(20,10).
+        android.graphics.Path path = VectorPathParser.parse("M10,10a5,5 0 0 1 10,0");
+
+        RectF bounds = new RectF();
+        path.computeBounds(bounds);
+        assertEquals(10.0f, bounds.left, 0.01f);
+        assertEquals(20.0f, bounds.right, 0.01f);
+        assertEquals(5.0f, bounds.top, 0.01f);
+        assertEquals(10.0f, bounds.bottom, 0.01f);
+    }
+
+    @Test
+    void packedArcFlagsAndOversizedRadiiParse() {
+        // "01" packs both flags with no separator; the 10-unit chord exceeds
+        // the 3-unit radii, which the parser must scale up to a semicircle.
+        android.graphics.Path path = VectorPathParser.parse("M2,2a3,3 0 0110,0");
+
+        RectF bounds = new RectF();
+        path.computeBounds(bounds);
+        assertEquals(2.0f, bounds.left, 0.01f);
+        assertEquals(12.0f, bounds.right, 0.01f);
+        assertEquals(-3.0f, bounds.top, 0.01f);
+        assertEquals(2.0f, bounds.bottom, 0.01f);
+    }
+
     private VectorDrawable inflateCloseIcon(String pathData) {
         XmlNode root = new XmlNode(null, "vector", List.of(
                 dimension("width", ATTR_WIDTH, 24),
