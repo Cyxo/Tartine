@@ -217,6 +217,29 @@ class ResourcesTest {
     }
 
     @Test
+    void systemResourcesShareLiveMetricsWithoutAppResourceLeakage() {
+        DisplayConfig.set(1080, 1920, 2.0f);
+        int appColor = 0x7F020000;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(appColor, new ResValue(TypedValue.TYPE_INT_COLOR_ARGB8,
+                0xFF123456, null, appColor));
+        AppResources.install(host);
+
+        Resources system = Resources.getSystem();
+
+        assertSame(system, Resources.getSystem());
+        assertEquals(2.0f, system.getDisplayMetrics().density);
+        assertEquals(320, system.getDisplayMetrics().densityDpi);
+        assertSame(system.getDisplayMetrics(), system.getDisplayMetrics());
+        // The app table remains visible to app Resources, never to getSystem.
+        assertEquals(0xFF123456, new Resources().getColor(appColor));
+        assertThrows(UnsupportedOperationException.class,
+                () -> system.getColor(appColor));
+        // The generated framework baseline is still available.
+        assertEquals(0xFFFFFFFF, system.getColor(17170461));
+    }
+
+    @Test
     void rawResourceValueCarriesSelectedConfigurationDensity()
             throws Exception {
         int icon = 0x7F040000;

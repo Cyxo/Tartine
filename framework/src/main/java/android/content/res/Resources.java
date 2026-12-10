@@ -303,7 +303,7 @@ import tartine.fw.ThemeMode;
     }
 
     public int getIdentifier(String arg0, String arg1, String arg2) {
-        AppResourceHost host = AppResources.host();
+        AppResourceHost host = appHost();
         int id = host == null ? 0 : host.identifier(arg0, arg1, arg2);
         return id != 0 ? id : SystemBitmaps.identifier(arg0, arg1, arg2);
     }
@@ -367,7 +367,7 @@ import tartine.fw.ThemeMode;
     }
 
     private String resourceNamePart(int arg0, int part) {
-        AppResourceHost host = AppResources.host();
+        AppResourceHost host = appHost();
         String name = host == null ? null : host.resourceName(arg0, part);
         if (name == null) {
             name = SystemBitmaps.resourceName(arg0, part);
@@ -403,9 +403,25 @@ import tartine.fw.ThemeMode;
         return result;
     }
 
+    private static volatile Resources mSystem;
+
+    /**
+     * AOSP Resources.getSystem: the shared, application-independent resource
+     * table. Library code uses its display metrics when decoding packaged
+     * animations; app resource tables must not leak into that shared object.
+     */
     public static Resources getSystem() {
-        throw new UnsupportedOperationException(
-                "Tartine: not implemented: Resources.getSystem");
+        Resources resources = mSystem;
+        if (resources == null) {
+            synchronized (Resources.class) {
+                resources = mSystem;
+                if (resources == null) {
+                    resources = new Resources(true);
+                    mSystem = resources;
+                }
+            }
+        }
+        return resources;
     }
 
     public CharSequence getText(int arg0) {
@@ -464,7 +480,7 @@ import tartine.fw.ThemeMode;
      * shell replays it.
      */
     public XmlResourceParser getXml(int arg0) {
-        AppResourceHost host = AppResources.host();
+        AppResourceHost host = appHost();
         if (host != null) {
             tartine.fw.XmlNode node = host.xml(arg0);
             if (node != null) {
@@ -513,7 +529,7 @@ import tartine.fw.ThemeMode;
     }
 
     private InputStream openAsset(ResValue value) {
-        AppResourceHost host = AppResources.host();
+        AppResourceHost host = appHost();
         byte[] bytes = host == null ? null : host.asset(value.string);
         return bytes == null ? SystemBitmaps.open(value.string)
                 : new ByteArrayInputStream(bytes);
@@ -577,12 +593,20 @@ import tartine.fw.ThemeMode;
 
     // ---- host value helpers ---------------------------------------------
 
+    /** Whether this is the application-independent {@link #getSystem()} table. */
+    private final boolean mSystemOnly;
+
+    /** The installed app table, except on the shared system Resources. */
+    private AppResourceHost appHost() {
+        return mSystemOnly ? null : AppResources.host();
+    }
+
     private ResValue hostValue(int resId) {
         return hostValue(resId, 0);
     }
 
     private ResValue hostValue(int resId, int densityDpi) {
-        AppResourceHost host = AppResources.host();
+        AppResourceHost host = appHost();
         ResValue value = host == null ? null : host.value(resId, densityDpi);
         int targetDensity = densityDpi > 0 ? densityDpi : mMetrics.densityDpi;
         return value != null ? value : SystemBitmaps.value(resId, targetDensity);
@@ -603,7 +627,7 @@ import tartine.fw.ThemeMode;
 
     /** Bag values (arrays, plurals) as an ordered value list, or null. */
     private List<ResValue> hostArray(int resId) {
-        AppResourceHost host = AppResources.host();
+        AppResourceHost host = appHost();
         return host == null ? null : host.arrayValues(resId);
     }
 
@@ -706,8 +730,13 @@ import tartine.fw.ThemeMode;
         return config;
     }
 
-    /** Scratch mirror constructor (SkeletonGen). */
+    /** Scratch mirror constructor (SkeletonGen): application resources. */
         public Resources() {
+            this(false);
+        }
+
+        private Resources(boolean systemOnly) {
+            mSystemOnly = systemOnly;
         }
 
         /**
@@ -810,7 +839,8 @@ import tartine.fw.ThemeMode;
         }
 
         private ResValue resolve(int attrId) {
-            AppResourceHost host = AppResources.host();
+            AppResourceHost host = mResources == null
+                    ? AppResources.host() : mResources.appHost();
             return host == null ? null : host.attribute(attrId, styleIds());
         }
 
@@ -868,7 +898,8 @@ import tartine.fw.ThemeMode;
          */
         static TypedArray readAttributes(Resources resources, Resources.Theme theme,
                 AttributeSet set, int[] attrs, int defStyleAttr, int defStyleRes) {
-            AppResourceHost host = AppResources.host();
+            AppResourceHost host = resources == null
+                    ? AppResources.host() : resources.appHost();
             List<Integer> styles = new ArrayList<>();
             if (theme != null) {
                 styles.addAll(theme.styles());

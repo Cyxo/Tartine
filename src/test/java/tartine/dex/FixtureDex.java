@@ -359,6 +359,7 @@ public final class FixtureDex {
                     demos.get("netDemo"),
                     demos.get("mixedLoopFloatDemo"), demos.get("mixedShortDemo"),
                     demos.get("loopZeroKillDemo"),
+                    demos.get("switchPastBackEdgeDemo"),
                     demos.get("sysServiceDemo"), demos.get("a11yDemo"),
                     demos.get("a11yEnabledDemo"), demos.get("sortDemo"), demos.get("autofillDemo"),
                     demos.get("autofillCbDemo"), demos.get("importantDemo"),
@@ -4317,6 +4318,46 @@ public final class FixtureDex {
                 AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
                 Collections.emptySet(), Collections.emptySet(), loopZeroKillImpl);
         demos.put("loopZeroKillDemo", loopZeroKillDemo);
+
+        // switchPastBackEdgeDemo(): the Lottie composition-parser shape. A
+        // packed switch inside a loop dispatches arms that live textually
+        // past the back-edge goto, so the header..back-edge text range the
+        // loop-zero scan used to cover misses the accumulator store those
+        // arms make. The accumulator is a mixed slot (a dead arm stores a
+        // String into it) whose entry-edge const/4 #0 must be killed at the
+        // header, so the post-loop read returns 7 — a stale zero fact folds
+        // the mixed load to iconst_0 and returns 0 instead.
+        MutableMethodImplementation pastBackEdgeImpl =
+                new MutableMethodImplementation(4);
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 0));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 1, 0));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 2, 3));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 3, 1));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING, 0,
+                builder.internStringReference("x")));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT, 0));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction22b(Opcode.ADD_INT_LIT8, 1, 1, 1));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11x(Opcode.RETURN, 0));
+        pastBackEdgeImpl.addInstruction(new BuilderInstruction11n(Opcode.CONST_4, 0, 7));
+        Label pastBackEdgeHead = pastBackEdgeImpl.newLabelForIndex(6);
+        Label pastBackEdgeExit = pastBackEdgeImpl.newLabelForIndex(7);
+        Label pastBackEdgeFar = pastBackEdgeImpl.newLabelForIndex(8);
+        pastBackEdgeImpl.addInstruction(4, new BuilderInstruction21t(Opcode.IF_EQZ, 1,
+                pastBackEdgeHead));
+        pastBackEdgeImpl.addInstruction(8, new BuilderInstruction22t(Opcode.IF_GE, 1, 2,
+                pastBackEdgeExit));
+        pastBackEdgeImpl.addInstruction(9, new BuilderInstruction21t(Opcode.IF_NEZ, 3,
+                pastBackEdgeFar));
+        pastBackEdgeImpl.addInstruction(10, new BuilderInstruction10t(Opcode.GOTO,
+                pastBackEdgeHead));
+        pastBackEdgeImpl.addInstruction(13, new BuilderInstruction10t(Opcode.GOTO,
+                pastBackEdgeHead));
+        BuilderMethod switchPastBackEdgeDemo = builder.internMethod(HELLO,
+                "switchPastBackEdgeDemo",
+                Collections.<ImmutableMethodParameter>emptyList(), "I",
+                AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(),
+                Collections.emptySet(), Collections.emptySet(), pastBackEdgeImpl);
+        demos.put("switchPastBackEdgeDemo", switchPastBackEdgeDemo);
 
         // runtimeDemo(): Runtime.getRuntime().maxMemory() is positive.
         MutableMethodImplementation runtimeImpl = new MutableMethodImplementation(1);

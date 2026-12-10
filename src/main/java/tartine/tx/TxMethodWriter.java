@@ -480,10 +480,57 @@ final class TxMethodWriter implements Opcodes {
      * {@link #preRegisterBranchTargets()}. The header merge kills regZero
      * for those registers — the back edge re-enters with body-written
      * values, so entry-edge constants are stale across the join.
+     *
+     * <p>The body is the set of instructions <em>reachable from the header
+     * that can also reach the back-edge source</em> — not the {@code
+     * [head, source]} text range. A {@code switch} dispatches its case
+     * bodies to code that follows the back-edge goto (Lottie's composition
+     * parser jumps from the header loop to its {@code op}/{@code ip}/{@code
+     * h}/{@code w} handlers, all located after the goto that returns to the
+     * header), so a text range misses the registers those cases write and
+     * leaves their entry-edge zeros stale across the join — a mixed slot
+     * then folds its real value to a literal zero at the tail.
      */
     private void preScanLoops() {
+        int n = insns.size();
+        Map<Integer, Integer> indexOf = new HashMap<>();
+        for (int i = 0; i < n; i++) {
+            indexOf.put(insns.get(i).codeOffset, i);
+        }
+        List<List<Integer>> successors = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            successors.add(new ArrayList<>());
+        }
+        for (int i = 0; i < n; i++) {
+            Insn in = insns.get(i);
+            String op = in.opcode;
+            List<Integer> succ = successors.get(i);
+            if (op.startsWith("goto")) {
+                addEdge(succ, indexOf, in.codeOffset + in.branchOffset);
+            } else if (op.startsWith("if-")) {
+                if (i + 1 < n) {
+                    succ.add(i + 1);
+                }
+                addEdge(succ, indexOf, in.codeOffset + in.branchOffset);
+            } else if (op.equals("packed-switch") || op.equals("sparse-switch")) {
+                if (i + 1 < n) {
+                    succ.add(i + 1);
+                }
+                Insn payload = payloadOf(in);
+                if (payload != null) {
+                    for (int target : payload.payloadTargets) {
+                        addEdge(succ, indexOf, in.codeOffset + target);
+                    }
+                }
+            } else if (isPayloadOp(in) || op.startsWith("return")
+                    || op.equals("throw")) {
+                // Data or a dead end: no control-flow successor.
+            } else if (i + 1 < n) {
+                succ.add(i + 1);
+            }
+        }
         Map<Integer, List<Integer>> arcs = new HashMap<>();
-        for (int i = 0; i < insns.size(); i++) {
+        for (int i = 0; i < n; i++) {
             Insn in = insns.get(i);
             String op = in.opcode;
             if (op.startsWith("goto") || op.startsWith("if-")) {
@@ -502,23 +549,31 @@ final class TxMethodWriter implements Opcodes {
             }
         }
         loopWritten = new HashMap<>();
+        List<List<Integer>> predecessors = backwardEdges(successors);
         for (Map.Entry<Integer, List<Integer>> e : arcs.entrySet()) {
             int head = e.getKey();
+            Integer headIdx = indexOf.get(head);
+            if (headIdx == null) {
+                continue;
+            }
             for (int source : e.getValue()) {
                 if (head >= source) {
                     // forward arc (or a branch to its own offset) — not a loop
                     continue;
                 }
-                // backward edge: the body spans [head, source]
-                Set<Integer> regs = loopWritten.get(head);
-                if (regs == null) {
-                    regs = new HashSet<>();
-                    loopWritten.put(head, regs);
+                Integer sourceIdx = indexOf.get(source);
+                if (sourceIdx == null) {
+                    continue;
                 }
-                for (Insn in : insns) {
-                    if (in.codeOffset < head || in.codeOffset > source) {
+                boolean[] forward = reachable(successors, headIdx);
+                boolean[] backward = reachable(predecessors, sourceIdx);
+                Set<Integer> regs = loopWritten.computeIfAbsent(head,
+                        x -> new HashSet<>());
+                for (int idx = 0; idx < n; idx++) {
+                    if (!forward[idx] || !backward[idx]) {
                         continue;
                     }
+                    Insn in = insns.get(idx);
                     if (!storesRegister(in.opcode) || in.registers == null
                             || in.registers.isEmpty()) {
                         continue;
@@ -532,6 +587,45 @@ final class TxMethodWriter implements Opcodes {
                 }
             }
         }
+    }
+
+    private void addEdge(List<Integer> succ, Map<Integer, Integer> indexOf, int target) {
+        Integer idx = indexOf.get(target);
+        if (idx != null && !succ.contains(idx)) {
+            succ.add(idx);
+        }
+    }
+
+    private List<List<Integer>> backwardEdges(List<List<Integer>> successors) {
+        List<List<Integer>> predecessors = new ArrayList<>(successors.size());
+        for (int i = 0; i < successors.size(); i++) {
+            predecessors.add(new ArrayList<>());
+        }
+        for (int i = 0; i < successors.size(); i++) {
+            for (int next : successors.get(i)) {
+                predecessors.get(next).add(i);
+            }
+        }
+        return predecessors;
+    }
+
+    /** Instruction indices reachable from {@code start}, inclusive. */
+    private static boolean[] reachable(List<List<Integer>> edges, int start) {
+        boolean[] seen = new boolean[edges.size()];
+        int[] stack = new int[edges.size()];
+        int top = 0;
+        seen[start] = true;
+        stack[top++] = start;
+        while (top > 0) {
+            int cur = stack[--top];
+            for (int next : edges.get(cur)) {
+                if (!seen[next]) {
+                    seen[next] = true;
+                    stack[top++] = next;
+                }
+            }
+        }
+        return seen;
     }
 
     /** DEX opcodes whose first register is a value destination. */

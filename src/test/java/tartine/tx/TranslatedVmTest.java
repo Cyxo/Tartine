@@ -232,6 +232,11 @@ final class TranslatedVmTest {
         // #0 of the accumulator; the header merge must not resurrect that
         // zero fact after the loop-body store kill (qun.<clinit>).
         assertEquals(3, (int) (Integer) call("loopZeroKillDemo"));
+        // A loop whose switch-dispatched arms live past the back-edge goto:
+        // the reachability-based loop-body scan must still kill the entry
+        // zero fact for the mixed accumulator the far arm writes, or the
+        // post-loop read folds to 0 instead of 7 (Lottie's parser).
+        assertEquals(7, (int) (Integer) call("switchPastBackEdgeDemo"));
         // A protected superclass method invoked on a base-typed receiver:
         // the receiver cast must narrow to the accessing class, not to the
         // ref's owner (Compose's View.setMeasuredDimension on this).
