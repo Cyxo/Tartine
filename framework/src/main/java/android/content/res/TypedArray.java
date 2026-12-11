@@ -275,6 +275,41 @@ public class TypedArray implements AutoCloseable {
         return value.data;
     }
 
+    /**
+     * AOSP {@code TypedArray#getComplexColor}: resolves an inline color, a
+     * color/list reference, or a {@code <selector>}/{@code <gradient>} XML
+     * resource into its complex-color model. Vector path fills and strokes
+     * use this to reach a gradient's shader; callers that only need an ARGB
+     * value keep using {@link #getColor(int, int)}.
+     */
+    public ComplexColor getComplexColor(int at) {
+        ResValue value = valueAt(at);
+        if (value == null) {
+            return null;
+        }
+        if (value.type == TypedValue.TYPE_ATTRIBUTE) {
+            if (mResources == null || mTheme == null) {
+                throw new UnsupportedOperationException(
+                        "Failed to resolve attribute at index " + at
+                                + ", theme=" + mTheme);
+            }
+            TypedValue resolved = new TypedValue();
+            if (!mTheme.resolveAttribute(value.data, resolved, true)) {
+                return null;
+            }
+            return mResources.loadComplexColor(resolved,
+                    resolved.resourceId, mTheme);
+        }
+        if (mResources == null) {
+            return ColorStateList.valueOf(value.data);
+        }
+        if (value.type == TypedValue.TYPE_REFERENCE) {
+            return mResources.loadComplexColor(value.data, mTheme);
+        }
+        return mResources.loadComplexColor(toTypedValue(value),
+                value.sourceId, mTheme);
+    }
+
     public ColorStateList getColorStateList(int at) {
         ResValue value = valueAt(at);
         if (value == null) {

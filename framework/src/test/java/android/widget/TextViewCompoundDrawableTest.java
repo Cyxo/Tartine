@@ -113,7 +113,9 @@ class TextViewCompoundDrawableTest {
         List<String> ops = draw(view, 40, 40);
 
         assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
-                && op.contains("color=0x991d1b20")), ops::toString);
+                && op.contains("color=0x99ffffff")
+                && op.contains("colorFilter=GfxColorFilter[color=0xff1d1b20, "
+                        + "mode=SRC_IN]")), ops::toString);
     }
 
     @Test
@@ -129,17 +131,19 @@ class TextViewCompoundDrawableTest {
         view.layout(0, 0, 40, 40);
 
         assertArrayEquals(view.getDrawableState(), icon.getState());
-        assertFillColor(view, 0x99FFFFFF);
+        assertTint(view, 0xFFFFFFFF);
         view.setPressed(true);
-        assertFillColor(view, 0x99FFFFFF);
+        assertTint(view, 0xFFFFFFFF);
         view.setEnabled(false);
-        assertFillColor(view, 0x3A1D1B20);
+        assertTint(view, 0x611D1B20);
     }
 
-    private void assertFillColor(TextView view, int color) {
-        String expected = String.format("color=0x%08x", color);
+    private void assertTint(TextView view, int color) {
+        String expected = String.format(
+                "colorFilter=GfxColorFilter[color=0x%08x, mode=SRC_IN]", color);
         List<String> ops = draw(view, 40, 40);
         assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
+                && op.contains("color=0x99ffffff")
                 && op.contains(expected)), ops::toString);
     }
 

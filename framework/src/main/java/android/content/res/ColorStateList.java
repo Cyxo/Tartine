@@ -17,7 +17,7 @@ import org.xmlpull.v1.XmlPullParser;
  * only need one color (the common case for enabled views) get the selector's
  * default item.
  */
-public class ColorStateList implements Parcelable {
+public class ColorStateList extends ComplexColor implements Parcelable {
 
     /** {@code android.R.attr.color}. */
     private static final int ATTR_COLOR = 0x010100d0;
@@ -302,6 +302,15 @@ public class ColorStateList implements Parcelable {
     public boolean isStateful() {
         return mStateSpecs != null && mStateSpecs.length >= 1
                 && mStateSpecs[0].length > 0;
+    }
+
+    /**
+     * The shell resolves {@code ?attr} color references through the caller's
+     * theme while inflating, so a list never keeps unresolved theme attrs.
+     */
+    @Override
+    public boolean canApplyTheme() {
+        return false;
     }
 
     public String toString() {

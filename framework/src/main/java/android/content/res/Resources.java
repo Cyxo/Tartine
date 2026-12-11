@@ -9,12 +9,15 @@ import android.os.Bundle;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.util.Xml;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserException;
 import tartine.fw.AppResourceHost;
 import tartine.fw.AppResources;
 import tartine.fw.DisplayConfig;
@@ -85,9 +88,10 @@ import tartine.fw.ThemeMode;
     /**
      * AOSP: {@code Resources.getColor(int, Theme)} resolves through theme-based
      * getValue; the installed table already resolves references, so both
-     * overloads read the same value. A color-state-list XML resource answers
-     * its default item, matching AOSP's
-     * {@code getColorStateList(id).getDefaultColor()} route.
+     * overloads read the same value. A complex-color XML resource answers its
+     * default color, matching AOSP's
+     * {@code loadComplexColor(value, id, theme).getDefaultColor()} route
+     * (a selector's default item or a gradient's first stop).
      */
     public int getColor(int arg0, Resources.Theme arg1) {
         ResValue value = hostValue(arg0);
@@ -98,7 +102,9 @@ import tartine.fw.ThemeMode;
             }
             if (value.type == TypedValue.TYPE_STRING && value.string != null) {
                 if (value.string.endsWith(".xml")) {
-                    return getColorStateList(arg0, arg1).getDefaultColor();
+                    ComplexColor color = loadComplexColor(typedValue(value),
+                            arg0, arg1);
+                    return color == null ? 0 : color.getDefaultColor();
                 }
                 return parseColorText(value.string);
             }
@@ -119,19 +125,95 @@ import tartine.fw.ThemeMode;
      * AOSP {@code Resources.getColorStateList}: a flat color answers a
      * one-entry list; a {@code <selector>} file (the compiled value is the
      * XML path string) parses through {@link ColorStateList#createFromXml}.
+     * A gradient resource is not a state list, so it reports the AOSP
+     * {@code NotFoundException} instead of being flattened into its stops.
      */
     public ColorStateList getColorStateList(int arg0, Resources.Theme arg1) {
         ResValue value = hostValue(arg0);
         if (value != null && value.type == TypedValue.TYPE_STRING
                 && value.string != null && value.string.endsWith(".xml")) {
-            try (XmlResourceParser parser = getXml(arg0)) {
-                return ColorStateList.createFromXml(this, parser, arg1);
-            } catch (RuntimeException ignored) {
-                // Fall through to the flat value (AOSP would report the
-                // malformed selector; the shell keeps drawing a default).
+            ComplexColor color = loadComplexColor(typedValue(value), arg0, arg1);
+            if (color instanceof ColorStateList) {
+                return (ColorStateList) color;
+            }
+            if (color != null) {
+                throw new NotFoundException("Can't find ColorStateList from "
+                        + "drawable resource ID #0x"
+                        + Integer.toHexString(arg0));
             }
         }
         return ColorStateList.valueOf(getColor(arg0, arg1));
+    }
+
+    /**
+     * AOSP {@code Resources.loadComplexColor}: resolves an inline color, a
+     * {@code #rrggbb} string, or a {@code <selector>}/{@code <gradient>} XML
+     * resource. The returned color keeps the parsed state or shader.
+     */
+    public ComplexColor loadComplexColor(TypedValue value, int id,
+            Resources.Theme theme) {
+        if (value == null) {
+            return null;
+        }
+        if (value.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            return ColorStateList.valueOf(value.data);
+        }
+        if (value.type == TypedValue.TYPE_ATTRIBUTE && theme != null) {
+            TypedValue resolved = new TypedValue();
+            if (!theme.resolveAttribute(value.data, resolved, true)) {
+                return null;
+            }
+            return loadComplexColor(resolved,
+                    resolved.resourceId != 0 ? resolved.resourceId : id, theme);
+        }
+        if (value.type != TypedValue.TYPE_STRING || value.string == null) {
+            return null;
+        }
+        String file = value.string.toString();
+        if (!file.endsWith(".xml")) {
+            return ColorStateList.valueOf(parseColorText(file));
+        }
+        int resourceId = id != 0 ? id : value.resourceId;
+        if (resourceId == 0) {
+            return null;
+        }
+        try (XmlResourceParser parser = getXml(resourceId)) {
+            int event = parser.getEventType();
+            while (event != XmlPullParser.START_TAG
+                    && event != XmlPullParser.END_DOCUMENT) {
+                event = parser.next();
+            }
+            if (event != XmlPullParser.START_TAG) {
+                throw new NotFoundException("No start tag in " + file);
+            }
+            String name = parser.getName();
+            if ("gradient".equals(name)) {
+                return GradientColor.createFromXmlInner(this, parser,
+                        Xml.asAttributeSet(parser), theme);
+            }
+            if ("selector".equals(name)) {
+                return ColorStateList.createFromXml(this, parser, theme);
+            }
+            throw new NotFoundException("File " + file
+                    + " is not a complex color");
+        } catch (XmlPullParserException | IOException e) {
+            NotFoundException failure = new NotFoundException("File " + file
+                    + " from complex color resource ID #0x"
+                    + Integer.toHexString(resourceId));
+            failure.initCause(e);
+            throw failure;
+        }
+    }
+
+    /**
+     * Package view of {@link #loadComplexColor(TypedValue, int, Theme)} for a
+     * resource id, used by {@link TypedArray#getComplexColor(int)}.
+     */
+    ComplexColor loadComplexColor(int resId, Resources.Theme theme) {
+        ResValue value = hostValue(resId);
+        return value == null ? null
+                : loadComplexColor(typedValue(value), resId, theme);
     }
 
     /** Parses {@code #rgb}/{@code #argb}/{@code #rrggbb}/{@code #aarrggbb}. */

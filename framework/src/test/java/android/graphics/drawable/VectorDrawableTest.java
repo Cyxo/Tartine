@@ -83,7 +83,7 @@ class VectorDrawableTest {
     }
 
     @Test
-    void tintMultipliesRatherThanReplacesArtworkAlpha() {
+    void tintAppliesAnSrcInColorFilterOverArtworkAlpha() {
         VectorDrawable drawable = VectorDrawable.fromPathData(24, 24, 24, 24,
                 0x99FFFFFF, "M0,0L24,0L24,24L0,24z");
         drawable.setBounds(0, 0, 24, 24);
@@ -96,7 +96,60 @@ class VectorDrawableTest {
         List<String> ops = ((RecordingBackend.FakeCanvas)
                 backend.lastSurface.getCanvas()).ops();
         assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
-                && op.contains("color=0x4d6750a4")), ops::toString);
+                && op.contains("color=0x99ffffff")
+                && op.contains("colorFilter=GfxColorFilter[color=0x806750a4, "
+                        + "mode=SRC_IN]")), ops::toString);
+    }
+
+    @Test
+    void gradientFillColorUsesTheReferencedGradientShader() {
+        int gradientId = 0x7F070010;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putDocument(VECTOR_ID, new XmlNode(null, "vector", List.of(
+                dimension("width", ATTR_WIDTH, 24),
+                dimension("height", ATTR_HEIGHT, 24),
+                number("viewportWidth", ATTR_VIEWPORT_WIDTH, 24.0f),
+                number("viewportHeight", ATTR_VIEWPORT_HEIGHT, 24.0f)),
+                List.of(new XmlNode(null, "path", List.of(
+                        new XmlNode.Attribute(ANDROID_NS, "fillColor",
+                                ATTR_FILL_COLOR, TypedValue.TYPE_REFERENCE,
+                                gradientId, null),
+                        new XmlNode.Attribute(ANDROID_NS, "pathData",
+                                ATTR_PATH_DATA, TypedValue.TYPE_STRING,
+                                0, "M0,0L24,0L24,24L0,24z")), List.of()))));
+        host.putValue(gradientId, FakeAppResourceHost.text(
+                "res/color/line_gradient.xml"));
+        host.putDocument(gradientId, new XmlNode(null, "gradient", List.of(
+                number("startX", 0x01010510, 0.0f),
+                number("startY", 0x01010511, 0.0f),
+                number("endX", 0x01010512, 24.0f),
+                number("endY", 0x01010513, 0.0f),
+                color("startColor", 0x0101019D, 0xFFFF0000),
+                color("endColor", 0x0101019E, 0xFF0000FF)), List.of()));
+        AppResources.install(host);
+        Resources resources = new Resources();
+        VectorDrawable drawable;
+        try (XmlResourceParser parser = resources.getXml(VECTOR_ID)) {
+            drawable = assertInstanceOf(VectorDrawable.class,
+                    Drawable.createFromXml(resources, parser));
+        }
+
+        backend.createSurface(24, 24);
+        Canvas canvas = Canvas.tartineCreate(backend.lastSurface.getCanvas());
+        drawable.setBounds(0, 0, 24, 24);
+        drawable.draw(canvas);
+
+        tartine.gfx.GfxPaint paint = ((RecordingBackend.FakeCanvas)
+                backend.lastSurface.getCanvas()).lastPaint;
+        tartine.gfx.GfxLinearGradient gradient = assertInstanceOf(
+                tartine.gfx.GfxLinearGradient.class, paint.shader);
+        assertEquals(0.0f, gradient.x0);
+        assertEquals(24.0f, gradient.x1);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(
+                new int[] {0xFFFF0000, 0xFF0000FF}, gradient.colors);
+        assertTrue(((RecordingBackend.FakeCanvas)
+                backend.lastSurface.getCanvas()).ops().stream()
+                .anyMatch(op -> op.startsWith("drawPath(")), "gradient path drew");
     }
 
     @Test
@@ -171,5 +224,10 @@ class VectorDrawableTest {
     private static XmlNode.Attribute number(String name, int id, float value) {
         return new XmlNode.Attribute(ANDROID_NS, name, id,
                 TypedValue.TYPE_FLOAT, Float.floatToIntBits(value), null);
+    }
+
+    private static XmlNode.Attribute color(String name, int id, int value) {
+        return new XmlNode.Attribute(ANDROID_NS, name, id,
+                TypedValue.TYPE_INT_COLOR_ARGB8, value, null);
     }
 }
