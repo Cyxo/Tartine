@@ -734,6 +734,15 @@ import tartine.fw.ThemeMode;
     }
 
     /**
+     * Package view of the resolved value for {@link TypedArray#getValue}: a
+     * reference to a flat color resolves to its final ARGB value, matching the
+     * value AOSP's typed array hands color/vector readers.
+     */
+    ResValue resolveHostValue(int resId) {
+        return hostValue(resId);
+    }
+
+    /**
      * App host first, then the framework resource host, for an attribute lookup.
      * Used by {@link Theme} so styled values can come from compiled framework
      * resources (styles/themes) as well as the installed app table.

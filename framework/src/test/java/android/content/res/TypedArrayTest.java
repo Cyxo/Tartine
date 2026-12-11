@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.util.TypedValue;
 import org.junit.jupiter.api.Test;
+import tartine.fw.AppResources;
+import tartine.fw.FakeAppResourceHost;
 import tartine.fw.ResValue;
 
 /**
@@ -26,6 +28,38 @@ class TypedArrayTest {
     private static TypedArray array(ResValue... values) {
         int[] attrs = {ATTR_A, ATTR_B, ATTR_C, ATTR_D};
         return new TypedArray(null, null, attrs, values);
+    }
+
+    @Test
+    void getValueResolvesFlatColorReferenceButKeepsComplexReferences() {
+        int flat = 0x7F060001;
+        int selector = 0x7F060002;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(flat, new ResValue(TypedValue.TYPE_INT_COLOR_ARGB8,
+                0xFFFFFFFF, null, flat));
+        host.putValue(selector, FakeAppResourceHost.text("res/color/sel.xml"));
+        AppResources.install(host);
+        try {
+            Resources resources = new Resources();
+            TypedArray array = new TypedArray(resources, null,
+                    new int[] {ATTR_A, ATTR_B}, new ResValue[] {
+                            new ResValue(TypedValue.TYPE_REFERENCE, flat, null, flat),
+                            new ResValue(TypedValue.TYPE_REFERENCE, selector,
+                                    null, selector)});
+
+            TypedValue out = new TypedValue();
+            assertTrue(array.getValue(0, out));
+            assertEquals(TypedValue.TYPE_INT_COLOR_ARGB8, out.type,
+                    "a flat-color reference resolves to its ARGB value");
+            assertEquals(0xFFFFFFFF, out.data);
+
+            assertTrue(array.getValue(1, out));
+            assertEquals(TypedValue.TYPE_REFERENCE, out.type,
+                    "an XML/complex color reference stays a reference");
+            assertEquals(selector, out.data);
+        } finally {
+            AppResources.install(null);
+        }
     }
 
     @Test

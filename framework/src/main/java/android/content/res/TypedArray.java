@@ -117,8 +117,28 @@ public class TypedArray implements AutoCloseable {
         if (value == null) {
             return false;
         }
-        out.setTo(toTypedValue(value));
+        out.setTo(toTypedValue(resolveColorReference(value)));
         return true;
+    }
+
+    /**
+     * A reference to a flat color resolves to its final ARGB value here, the
+     * way AOSP's typed array presents it to color/vector readers. A reference
+     * to a selector/gradient XML (or any non-color resource) stays a reference
+     * so callers can still load it by id.
+     */
+    private ResValue resolveColorReference(ResValue value) {
+        if (value.type != TypedValue.TYPE_REFERENCE || value.data == 0
+                || mResources == null) {
+            return value;
+        }
+        ResValue resolved = mResources.resolveHostValue(value.data);
+        if (resolved != null
+                && resolved.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                && resolved.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            return resolved;
+        }
+        return value;
     }
 
     private static TypedValue toTypedValue(ResValue value) {
