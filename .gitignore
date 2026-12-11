@@ -14,3 +14,5 @@ apks/*
 tools/
 hs_err_pid*.log
 .opencode/
+taste.md
+settings.json
