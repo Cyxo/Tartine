@@ -998,11 +998,10 @@ import tartine.gfx.GfxTypeface;
     }
 
     public void setBlendMode(BlendMode arg0) {
-        // AOSP Paint.java:1439-1444 rejects null and writes the native mode.
-        if (arg0 == null) {
-            throw new IllegalArgumentException("blendMode cannot be null");
-        }
-        mBlendMode = arg0;
+        // AOSP Paint.setBlendMode accepts null to clear the previous mode,
+        // restoring the default compositing behavior. PaintCompat relies on
+        // this for BlendModeCompat values without an API 29 equivalent.
+        mBlendMode = arg0 == null ? BlendMode.SRC_OVER : arg0;
         mXfermode = null;
     }
 

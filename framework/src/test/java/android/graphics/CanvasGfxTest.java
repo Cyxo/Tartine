@@ -173,8 +173,15 @@ class CanvasGfxTest {
 
         paint.setBlendMode(BlendMode.CLEAR);
         assertNull(paint.getXfermode());
-        assertThrows(IllegalArgumentException.class,
-                () -> paint.setBlendMode(null));
+
+        // Null clears the mode instead of throwing (PaintCompat passes null
+        // for the default BlendModeCompat on API 29+).
+        paint.setBlendMode(null);
+        assertEquals(BlendMode.SRC_OVER, paint.getBlendMode());
+        assertNull(paint.getXfermode());
+        canvas.drawRect(0, 0, 10, 10, paint);
+        assertTrue(backend.calls.stream().anyMatch(call -> call.contains(
+                "blendMode=SRC_OVER")));
     }
 
     @Test
