@@ -3,7 +3,6 @@ package tartine.apk;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -568,7 +567,10 @@ public final class ResourceTable {
             if (byteLen < 0 || cursor[0] + byteLen > data.length) {
                 throw new IOException("utf8 string overruns pool data");
             }
-            return new String(data, cursor[0], byteLen, StandardCharsets.UTF_8);
+            // AOSP UTF-8 string pools encode surrogate pairs as two 3-byte
+            // sequences (CESU-8/modified UTF-8); Java's UTF_8 decoder rejects
+            // those halves as malformed, so decode them explicitly.
+            return BinaryXml.decodeMutF8(data, cursor[0], byteLen);
         }
         int len = u16(data, pos);
         pos += 2;

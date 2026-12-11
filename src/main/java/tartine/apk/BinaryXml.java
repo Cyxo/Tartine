@@ -264,7 +264,7 @@ public final class BinaryXml {
         return ((first & 0x7F) << 8) | (data[pos + 1] & 0xFF);
     }
 
-    private static String decodeMutF8(byte[] data, int pos, int byteLen) throws IOException {
+    static String decodeMutF8(byte[] data, int pos, int byteLen) throws IOException {
         StringBuilder out = new StringBuilder();
         int end = pos + byteLen;
         if (pos < 0 || end > data.length) {
@@ -287,6 +287,19 @@ public final class BinaryXml {
                 int b2 = data[pos++] & 0xFF;
                 int b3 = data[pos++] & 0xFF;
                 out.append((char) (((b & 0x0F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)));
+            } else if ((b & 0xF8) == 0xF0) {
+                // Standard 4-byte UTF-8 supplementary code point (pools may
+                // use either this or the two 3-byte CESU-8 halves above).
+                if (pos + 2 >= end) {
+                    throw new IOException("bad MUTF-8");
+                }
+                int b2 = data[pos++] & 0xFF;
+                int b3 = data[pos++] & 0xFF;
+                int b4 = data[pos++] & 0xFF;
+                int cp = ((b & 0x07) << 18) | ((b2 & 0x3F) << 12)
+                        | ((b3 & 0x3F) << 6) | (b4 & 0x3F);
+                out.append(Character.highSurrogate(cp));
+                out.append(Character.lowSurrogate(cp));
             } else {
                 throw new IOException("bad MUTF-8");
             }
