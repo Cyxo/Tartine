@@ -330,6 +330,20 @@ import tartine.fw.ThemeMode;
         }
         if (value.type == TypedValue.TYPE_STRING && value.string != null) {
             if (value.string.endsWith(".xml")) {
+                if (isSystemResource(arg0)) {
+                    // A shipped framework drawable whose XML root the shell
+                    // does not implement degrades to a logged gap, never an
+                    // app crash (framework resources are not app code).
+                    try {
+                        return Drawable.createFromXml(this, getXml(arg0), arg1);
+                    } catch (RuntimeException unfinished) {
+                        android.util.Log.w(Resources.class.getName(),
+                                "framework drawable 0x"
+                                + Integer.toHexString(arg0) + ": "
+                                + unfinished.getMessage());
+                        return null;
+                    }
+                }
                 return Drawable.createFromXml(this, getXml(arg0), arg1);
             }
             try (InputStream stream = openAsset(value)) {
@@ -387,6 +401,12 @@ import tartine.fw.ThemeMode;
     public int getIdentifier(String arg0, String arg1, String arg2) {
         AppResourceHost host = appHost();
         int id = host == null ? 0 : host.identifier(arg0, arg1, arg2);
+        if (id == 0) {
+            AppResourceHost framework = AppResources.frameworkHost();
+            if (framework != null) {
+                id = framework.identifier(arg0, arg1, arg2);
+            }
+        }
         return id != 0 ? id : SystemBitmaps.identifier(arg0, arg1, arg2);
     }
 
@@ -451,6 +471,12 @@ import tartine.fw.ThemeMode;
     private String resourceNamePart(int arg0, int part) {
         AppResourceHost host = appHost();
         String name = host == null ? null : host.resourceName(arg0, part);
+        if (name == null) {
+            AppResourceHost framework = AppResources.frameworkHost();
+            if (framework != null) {
+                name = framework.resourceName(arg0, part);
+            }
+        }
         if (name == null) {
             name = SystemBitmaps.resourceName(arg0, part);
         }
@@ -565,6 +591,13 @@ import tartine.fw.ThemeMode;
         AppResourceHost host = appHost();
         if (host != null) {
             tartine.fw.XmlNode node = host.xml(arg0);
+            if (node != null) {
+                return new XmlResourceParserImpl(node);
+            }
+        }
+        AppResourceHost framework = AppResources.frameworkHost();
+        if (framework != null) {
+            tartine.fw.XmlNode node = framework.xml(arg0);
             if (node != null) {
                 return new XmlResourceParserImpl(node);
             }
@@ -690,8 +723,31 @@ import tartine.fw.ThemeMode;
     private ResValue hostValue(int resId, int densityDpi) {
         AppResourceHost host = appHost();
         ResValue value = host == null ? null : host.value(resId, densityDpi);
+        if (value == null) {
+            AppResourceHost framework = AppResources.frameworkHost();
+            if (framework != null) {
+                value = framework.value(resId, densityDpi);
+            }
+        }
         int targetDensity = densityDpi > 0 ? densityDpi : mMetrics.densityDpi;
         return value != null ? value : SystemBitmaps.value(resId, targetDensity);
+    }
+
+    /**
+     * App host first, then the framework resource host, for an attribute lookup.
+     * Used by {@link Theme} so styled values can come from compiled framework
+     * resources (styles/themes) as well as the installed app table.
+     */
+    private static ResValue lookupAttribute(AppResourceHost host, int attrId,
+            int[] styles) {
+        ResValue value = host == null ? null : host.attribute(attrId, styles);
+        if (value == null) {
+            AppResourceHost framework = AppResources.frameworkHost();
+            if (framework != null) {
+                value = framework.attribute(attrId, styles);
+            }
+        }
+        return value;
     }
 
     /** Package {@code 0x01} ids are framework resources ({@code android.R}). */
@@ -710,7 +766,14 @@ import tartine.fw.ThemeMode;
     /** Bag values (arrays, plurals) as an ordered value list, or null. */
     private List<ResValue> hostArray(int resId) {
         AppResourceHost host = appHost();
-        return host == null ? null : host.arrayValues(resId);
+        List<ResValue> values = host == null ? null : host.arrayValues(resId);
+        if (values == null) {
+            AppResourceHost framework = AppResources.frameworkHost();
+            if (framework != null) {
+                values = framework.arrayValues(resId);
+            }
+        }
+        return values;
     }
 
     private UnsupportedOperationException gap(String signature, int resId) {
@@ -923,7 +986,7 @@ import tartine.fw.ThemeMode;
         private ResValue resolve(int attrId) {
             AppResourceHost host = mResources == null
                     ? AppResources.host() : mResources.appHost();
-            return host == null ? null : host.attribute(attrId, styleIds());
+            return Resources.lookupAttribute(host, attrId, styleIds());
         }
 
         /** Follows {@code ?attr} chains, bounded against a malformed theme. */
@@ -989,9 +1052,9 @@ import tartine.fw.ThemeMode;
             if (defStyleRes != 0) {
                 styles.add(defStyleRes);
             }
-            if (defStyleAttr != 0 && host != null) {
+            if (defStyleAttr != 0) {
                 ResValue defStyle = theme == null
-                        ? host.attribute(defStyleAttr, new int[0])
+                        ? lookupAttribute(host, defStyleAttr, new int[0])
                         : theme.resolveIndirection(defStyleAttr, 0);
                 if (defStyle != null && defStyle.type == TypedValue.TYPE_REFERENCE) {
                     styles.add(defStyle.data);
@@ -1032,8 +1095,8 @@ import tartine.fw.ThemeMode;
             if (set instanceof XmlResourceParserImpl) {
                 value = ((XmlResourceParserImpl) set).valueForAttribute(attrId);
             }
-            if (value == null && host != null) {
-                value = host.attribute(attrId, styleIds);
+            if (value == null) {
+                value = lookupAttribute(host, attrId, styleIds);
             }
             // AOSP's AssetManager resolves ?attr values written in the
             // element's own attribute set against the theme before they
@@ -1042,8 +1105,8 @@ import tartine.fw.ThemeMode;
             // same indirection for set-derived and style-derived values.
             int depth = 0;
             while (value != null && value.type == TypedValue.TYPE_ATTRIBUTE
-                    && host != null && depth++ < 20) {
-                value = host.attribute(value.data, styleIds);
+                    && depth++ < 20) {
+                value = lookupAttribute(host, value.data, styleIds);
             }
             return value;
         }

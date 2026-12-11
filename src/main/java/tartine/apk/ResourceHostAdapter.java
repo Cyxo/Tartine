@@ -31,7 +31,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
     private static final int MAX_DEPTH = 20;
 
     private final ResourceTable table;
-    private final ApkReader apk;
+    private final ResourceSource source;
     private final ResourceTable.DeviceConfig device;
 
     /**
@@ -43,8 +43,14 @@ public final class ResourceHostAdapter implements AppResourceHost {
      */
     public ResourceHostAdapter(ResourceTable table, ApkReader apk,
             ResourceTable.DeviceConfig device) {
+        this(table, ResourceSource.of(apk), device);
+    }
+
+    /** Binds a parsed table to an arbitrary entry source (framework archive). */
+    public ResourceHostAdapter(ResourceTable table, ResourceSource source,
+            ResourceTable.DeviceConfig device) {
         this.table = table;
-        this.apk = apk;
+        this.source = source;
         this.device = device;
     }
 
@@ -60,7 +66,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
         }
         ResourceTable.DeviceConfig densityDevice = new ResourceTable.DeviceConfig(
                 densityDpi, device.sdkVersion(), device.night());
-        return new ResourceHostAdapter(table, apk, densityDevice).resolve(resId, 0);
+        return new ResourceHostAdapter(table, source, densityDevice).resolve(resId, 0);
     }
 
     private ResValue resolve(int resId, int depth) {
@@ -207,7 +213,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
             return null;
         }
         try {
-            byte[] bytes = apk.readEntry(path);
+            byte[] bytes = source.read(path);
             return bytes == null ? null : convert(BinaryXml.parse(bytes));
         } catch (IOException e) {
             return null;
@@ -234,7 +240,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
             return null;
         }
         try {
-            return apk.readEntry(path);
+            return source.read(path);
         } catch (IOException e) {
             return null;
         }
@@ -247,7 +253,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
         }
         String prefix = dir.isEmpty() || dir.endsWith("/") ? dir : dir + "/";
         TreeSet<String> names = new TreeSet<>();
-        for (String entry : apk.entries()) {
+        for (String entry : source.entries()) {
             if (!entry.startsWith(prefix)) {
                 continue;
             }

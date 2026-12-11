@@ -43,6 +43,7 @@ import tartine.apk.AppIcon;
 import tartine.apk.AppMetadata;
 import tartine.apk.AppName;
 import tartine.apk.BinaryXml;
+import tartine.apk.FrameworkResourceHost;
 import tartine.apk.ResourceHostAdapter;
 import tartine.apk.ResourceTable;
 import tartine.config.HostConfig;
@@ -602,6 +603,9 @@ public final class Main {
         String packageName = manifest.attr("package");
         int targetSdk = reader.targetSdk();
         configurePermissions(reader, packageName, targetSdk);
+        if (AppResources.frameworkHost() == null) {
+            AppResources.installFrameworkHost(FrameworkResourceHost.load());
+        }
         installAppResources(reader);
         installPackageConfig(manifest, packageName, targetSdk);
         // Manifest <meta-data> feeds ApplicationInfo.metaData. AOSP has the

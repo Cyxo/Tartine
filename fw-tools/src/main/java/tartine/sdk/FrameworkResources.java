@@ -2,6 +2,7 @@ package tartine.sdk;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -9,7 +10,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -20,28 +23,51 @@ import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import tartine.apk.ResourceTable;
 
-/** Imports every AOSP framework bitmap and its stable resource id. */
-public final class FrameworkBitmaps {
+/**
+ * Imports AOSP framework resources for the runtime.
+ *
+ * <p>Two committed outputs come from one aapt2 compile+link of the local API 36
+ * SDK {@code data/res}:
+ *
+ * <ul>
+ *   <li>{@code framework-bitmaps/}: every original bitmap asset plus the
+ *       deterministic runtime index (the historical baseline), and</li>
+ *   <li>{@code framework-res/framework-res.zip}: the linked
+ *       {@code resources.arsc} plus every non-bitmap compiled resource entry
+ *       (drawable/color/layout/xml/menu/anim/animator/interpolator/transition
+ *       XML and {@code res/raw}). Bitmaps are omitted because the bitmap
+ *       catalog already ships their bytes, so the archive does not duplicate
+ *       ~14 MB of PNGs.</li>
+ * </ul>
+ *
+ * <p>The SDK and aapt2 stay dev-time inputs; only the generated files ship.
+ */
+public final class FrameworkResources {
 
     private static final String INDEX_NAME = "index.txt";
+    private static final String ARCHIVE_NAME = "framework-res.zip";
+    private static final String RESOURCES_ARSC = "resources.arsc";
     private static final int TYPE_REFERENCE = 0x01;
     private static final String FEATURE_FLAGS =
             "android.appwidget.flags.use_smaller_app_widget_system_radius:ro=false";
     private static final Set<String> BITMAP_EXTENSIONS = Set.of(
             ".png", ".webp", ".jpg", ".jpeg", ".gif");
 
-    private FrameworkBitmaps() {
+    private FrameworkResources() {
     }
 
     /**
-     * Runs {@code FrameworkBitmaps <outDir> <workDir> [androidJar] [aapt2]}.
-     * The two optional paths default to the local API 36 SDK installation.
+     * Runs {@code FrameworkResources <outDir> <workDir> [androidJar] [aapt2]}.
+     * The two optional paths default to the local API 36 SDK installation. The
+     * compiled resource archive is written to a {@code framework-res} sibling
+     * of {@code outDir}.
      */
     public static void main(String[] args) throws IOException, InterruptedException {
         if (args.length < 2 || args.length > 4) {
-            throw new IllegalArgumentException("usage: FrameworkBitmaps "
+            throw new IllegalArgumentException("usage: FrameworkResources "
                     + "<outDir> <workDir> [androidJarPath] [aapt2Path]");
         }
         Path outDir = Paths.get(args[0]);
@@ -58,8 +84,11 @@ public final class FrameworkBitmaps {
                     + "aapt2 (or pass its path)");
         }
         ImportStats stats = generate(jar, aapt2, outDir, workDir);
-        System.out.println("AOSP framework bitmaps: " + stats.resourceCount()
-                + " resources, " + stats.assetCount() + " assets -> " + outDir);
+        System.out.println("AOSP framework resources: " + stats.resourceCount()
+                + " resources, " + stats.assetCount() + " bitmap assets -> " + outDir);
+        System.out.println("AOSP framework archive: " + stats.archiveEntries()
+                + " entries, " + stats.archiveBytes() + " bytes -> "
+                + archivePath(outDir));
     }
 
     private static ImportStats generate(Path jar, Path aapt2, Path outDir,
@@ -89,12 +118,17 @@ public final class FrameworkBitmaps {
                 "--private-symbols", "com.android.internal",
                 "--no-resource-removal", "-x", compiled.toString()));
         ResourceTable table = readResourceTable(linked);
-        return importTable(resourceDir, outDir, table);
+        ImportStats bitmaps = importBitmaps(resourceDir, outDir, table::idFor, table);
+        ArchiveStats archive = importArchive(linked, archivePath(outDir));
+        return new ImportStats(bitmaps.resourceCount(), bitmaps.assetCount(),
+                archive.entries(), archive.bytes());
     }
 
-    private static ImportStats importTable(Path resourceDir, Path outDir,
-            ResourceTable table) throws IOException {
-        return importBitmaps(resourceDir, outDir, table::idFor, table);
+    /** The committed compiled-resource archive beside the bitmap baseline. */
+    static Path archivePath(Path bitmapDir) {
+        Path root = bitmapDir.getParent();
+        Path parent = root == null ? bitmapDir : root;
+        return parent.resolve("framework-res").resolve(ARCHIVE_NAME);
     }
 
     private static void run(List<String> command) throws IOException, InterruptedException {
@@ -113,7 +147,7 @@ public final class FrameworkBitmaps {
 
     private static ResourceTable readResourceTable(Path apk) throws IOException {
         try (ZipFile zip = new ZipFile(apk.toFile())) {
-            ZipEntry entry = zip.getEntry("resources.arsc");
+            ZipEntry entry = zip.getEntry(RESOURCES_ARSC);
             if (entry == null) {
                 throw new IOException("linked framework has no resources.arsc");
             }
@@ -123,12 +157,70 @@ public final class FrameworkBitmaps {
         }
     }
 
+    /**
+     * Copies the linked {@code resources.arsc} and every non-bitmap resource
+     * entry into a deterministic archive (sorted, fixed timestamps).
+     */
+    static ArchiveStats importArchive(Path linkedApk, Path archivePath)
+            throws IOException {
+        Path directory = archivePath.getParent();
+        if (directory != null) {
+            Files.createDirectories(directory);
+        }
+        Path temp = archivePath.resolveSibling(ARCHIVE_NAME + ".tmp");
+        List<String> names = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(linkedApk.toFile())) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (entry.isDirectory() || isBitmap(name)) {
+                    continue;
+                }
+                if (RESOURCES_ARSC.equals(name) || name.startsWith("res/")) {
+                    names.add(name);
+                }
+            }
+            Collections.sort(names);
+            long bytes = 0;
+            try (ZipOutputStream out = new ZipOutputStream(
+                    Files.newOutputStream(temp))) {
+                for (String name : names) {
+                    ZipEntry entry = new ZipEntry(name);
+                    entry.setTime(0L);
+                    out.putNextEntry(entry);
+                    try (InputStream in = zip.getInputStream(zip.getEntry(name))) {
+                        bytes += in.transferTo((OutputStream) out);
+                    }
+                    out.closeEntry();
+                }
+            }
+            Files.move(temp, archivePath, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+            return new ArchiveStats(names.size(), bytes);
+        }
+    }
+
+    private static boolean isBitmap(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        for (String extension : BITMAP_EXTENSIONS) {
+            if (lower.endsWith(extension)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @FunctionalInterface
     interface IdLookup {
         long find(String type, String name);
     }
 
-    record ImportStats(int resourceCount, int assetCount) {
+    record ImportStats(int resourceCount, int assetCount, int archiveEntries,
+            long archiveBytes) {
+    }
+
+    record ArchiveStats(int entries, long bytes) {
     }
 
     /** Copies original bitmap files and writes the deterministic runtime index. */
@@ -206,7 +298,8 @@ public final class FrameworkBitmaps {
                 Files.deleteIfExists(outDir.resolve(oldPath));
             }
         }
-        return new ImportStats(resourceIds.size() + aliases.size(), assets.size());
+        return new ImportStats(resourceIds.size() + aliases.size(), assets.size(),
+                0, 0L);
     }
 
     /** Exact references to indexed bitmaps; XML bitmap wrappers stay behavioral. */

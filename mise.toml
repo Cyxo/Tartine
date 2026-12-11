@@ -83,7 +83,7 @@ depends = ["build"]
 run = "gradle :fw-tools:fwGen"
 
 [tasks.'fw-bitmaps']
-description = "Regenerate the complete AOSP API 36 framework bitmap assets and index"
+description = "Regenerate the complete AOSP API 36 framework bitmap and compiled resource baseline"
 depends = ["build"]
 run = "gradle :fw-tools:fwBitmaps"
 

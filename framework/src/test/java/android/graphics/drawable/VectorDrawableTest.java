@@ -190,6 +190,98 @@ class VectorDrawableTest {
         assertEquals(2.0f, bounds.bottom, 0.01f);
     }
 
+    @Test
+    void rootTintAppliesAsSrcInFilter() {
+        XmlNode.Attribute tint = color("tint", 0x01010121, 0xFFFFFFFF);
+        XmlNode root = new XmlNode(null, "vector", List.of(
+                dimension("width", ATTR_WIDTH, 24),
+                dimension("height", ATTR_HEIGHT, 24),
+                number("viewportWidth", ATTR_VIEWPORT_WIDTH, 24.0f),
+                number("viewportHeight", ATTR_VIEWPORT_HEIGHT, 24.0f),
+                tint),
+                List.of(path("M0,0L24,0L24,24L0,24z", 0xFF000000)));
+        VectorDrawable drawable = prepare(root);
+
+        drawable.setBounds(0, 0, 24, 24);
+        backend.createSurface(24, 24);
+        drawable.draw(Canvas.tartineCreate(backend.lastSurface.getCanvas()));
+
+        List<String> ops = ((RecordingBackend.FakeCanvas)
+                backend.lastSurface.getCanvas()).ops();
+        assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
+                && op.contains("color=0xff000000")
+                && op.contains("colorFilter=GfxColorFilter[color=0xffffffff, "
+                        + "mode=SRC_IN]")), ops::toString);
+    }
+
+    @Test
+    void groupTransformScalesChildPath() {
+        XmlNode group = new XmlNode(null, "group", List.of(
+                number("scaleX", 0x01010324, 2.0f),
+                number("scaleY", 0x01010325, 2.0f)),
+                List.of(path("M0,0L1,0L1,1L0,1z", 0xFFFFFFFF)));
+        XmlNode root = new XmlNode(null, "vector", List.of(
+                dimension("width", ATTR_WIDTH, 24),
+                dimension("height", ATTR_HEIGHT, 24),
+                number("viewportWidth", ATTR_VIEWPORT_WIDTH, 24.0f),
+                number("viewportHeight", ATTR_VIEWPORT_HEIGHT, 24.0f)),
+                List.of(group));
+        VectorDrawable drawable = prepare(root);
+
+        drawable.setBounds(0, 0, 24, 24);
+        backend.createSurface(24, 24);
+        drawable.draw(Canvas.tartineCreate(backend.lastSurface.getCanvas()));
+
+        List<String> ops = ((RecordingBackend.FakeCanvas)
+                backend.lastSurface.getCanvas()).ops();
+        assertTrue(ops.contains("scale(2.0,2.0)"), ops::toString);
+        assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")),
+                ops::toString);
+    }
+
+    @Test
+    void clipPathClipsFollowingPaths() {
+        XmlNode clip = new XmlNode(null, "clip-path", List.of(
+                new XmlNode.Attribute(ANDROID_NS, "pathData", ATTR_PATH_DATA,
+                        TypedValue.TYPE_STRING, 0, "M0,0L12,0L12,12L0,12z")),
+                List.of());
+        XmlNode root = new XmlNode(null, "vector", List.of(
+                dimension("width", ATTR_WIDTH, 24),
+                dimension("height", ATTR_HEIGHT, 24),
+                number("viewportWidth", ATTR_VIEWPORT_WIDTH, 24.0f),
+                number("viewportHeight", ATTR_VIEWPORT_HEIGHT, 24.0f)),
+                List.of(clip, path("M0,0L24,0L24,24L0,24z", 0xFFFFFFFF)));
+        VectorDrawable drawable = prepare(root);
+
+        drawable.setBounds(0, 0, 24, 24);
+        backend.createSurface(24, 24);
+        drawable.draw(Canvas.tartineCreate(backend.lastSurface.getCanvas()));
+
+        List<String> ops = ((RecordingBackend.FakeCanvas)
+                backend.lastSurface.getCanvas()).ops();
+        assertTrue(ops.stream().anyMatch(op -> op.startsWith("clipPath(")),
+                ops::toString);
+    }
+
+    private static XmlNode path(String data, int fill) {
+        return new XmlNode(null, "path", List.of(
+                new XmlNode.Attribute(ANDROID_NS, "fillColor", ATTR_FILL_COLOR,
+                        TypedValue.TYPE_INT_COLOR_ARGB8, fill, null),
+                new XmlNode.Attribute(ANDROID_NS, "pathData", ATTR_PATH_DATA,
+                        TypedValue.TYPE_STRING, 0, data)), List.of());
+    }
+
+    private VectorDrawable prepare(XmlNode root) {
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putDocument(VECTOR_ID, root);
+        AppResources.install(host);
+        Resources resources = new Resources();
+        try (XmlResourceParser parser = resources.getXml(VECTOR_ID)) {
+            return assertInstanceOf(VectorDrawable.class,
+                    Drawable.createFromXml(resources, parser));
+        }
+    }
+
     private VectorDrawable inflateCloseIcon(String pathData) {
         XmlNode root = new XmlNode(null, "vector", List.of(
                 dimension("width", ATTR_WIDTH, 24),

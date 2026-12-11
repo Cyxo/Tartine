@@ -10,6 +10,7 @@ package tartine.fw;
 public final class AppResources {
 
     private static volatile AppResourceHost host;
+    private static volatile AppResourceHost frameworkHost;
 
     private AppResources() {
     }
@@ -22,5 +23,19 @@ public final class AppResources {
     /** The installed host table, or {@code null} when none is installed. */
     public static AppResourceHost host() {
         return host;
+    }
+
+    /**
+     * Installs the AOSP framework resource host (compiled framework resources),
+     * or {@code null} to clear it. Consulted for {@code android} package ids
+     * after the installed app table and before the bitmap/color baselines.
+     */
+    public static void installFrameworkHost(AppResourceHost newHost) {
+        frameworkHost = newHost;
+    }
+
+    /** The framework resource host, or {@code null} when none is installed. */
+    public static AppResourceHost frameworkHost() {
+        return frameworkHost;
     }
 }

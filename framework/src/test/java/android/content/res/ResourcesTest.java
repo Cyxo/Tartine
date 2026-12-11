@@ -32,6 +32,7 @@ class ResourcesTest {
     void resetDisplayConfig() {
         DisplayConfig.reset();
         AppResources.install(null);
+        AppResources.installFrameworkHost(null);
     }
 
     @Test
@@ -69,6 +70,49 @@ class ResourcesTest {
 
         // The Resources owns one stable configuration per instance.
         assertSame(config, resources.getConfiguration());
+    }
+
+    @Test
+    void frameworkHostServesSystemValuesWhenNoAppHostHasThem() {
+        int colorId = 0x0106000B;
+        FakeAppResourceHost framework = new FakeAppResourceHost();
+        framework.putValue(colorId, new ResValue(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0x11223344, null, colorId));
+        AppResources.installFrameworkHost(framework);
+
+        assertEquals(0x11223344, new Resources().getColor(colorId));
+    }
+
+    @Test
+    void appResourcesTakePrecedenceOverTheFrameworkHost() {
+        int colorId = 0x0106000B;
+        FakeAppResourceHost app = new FakeAppResourceHost();
+        app.putValue(colorId, new ResValue(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xAAAAAAAA, null, colorId));
+        FakeAppResourceHost framework = new FakeAppResourceHost();
+        framework.putValue(colorId, new ResValue(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xBBBBBBBB, null, colorId));
+        AppResources.install(app);
+        AppResources.installFrameworkHost(framework);
+
+        assertEquals(0xAAAAAAAA, new Resources().getColor(colorId));
+    }
+
+    @Test
+    void frameworkHostServesSystemXmlDocuments() {
+        int xmlId = 0x01090001;
+        FakeAppResourceHost framework = new FakeAppResourceHost();
+        framework.putDocument(xmlId, new tartine.fw.XmlNode(null, "vector",
+                java.util.List.of(), java.util.List.of()));
+        AppResources.installFrameworkHost(framework);
+
+        XmlResourceParser parser = new Resources().getXml(xmlId);
+        int event = parser.getEventType();
+        while (event != org.xmlpull.v1.XmlPullParser.START_TAG
+                && event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            event = parser.next();
+        }
+        assertEquals("vector", parser.getName());
     }
 
     @Test
