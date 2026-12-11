@@ -7,7 +7,7 @@ import java.util.Arrays;
  * {@code android.graphics.LinearGradient}): two end points, the color stops
  * and the tiling rule outside the gradient axis.
  */
-public final class GfxLinearGradient {
+public final class GfxLinearGradient implements GfxShader {
 
     public final float x0;
     public final float y0;

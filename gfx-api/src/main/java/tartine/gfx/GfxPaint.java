@@ -18,7 +18,7 @@ public final class GfxPaint {
     /** Compositing operator; {@link GfxBlendMode#SRC_OVER} when unset. */
     public final GfxBlendMode blendMode;
     /** Shader override for the solid color, or null for solid drawing. */
-    public final GfxLinearGradient shader;
+    public final GfxShader shader;
     /** Stroke end shape; BUTT by default, like AOSP Paint. */
     public final GfxStrokeCap strokeCap;
     /** Stroke corner shape; MITER by default, like AOSP Paint. */
@@ -59,7 +59,7 @@ public final class GfxPaint {
     public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
             float strokeWidth, GfxColorFilter colorFilter,
             boolean filterBitmap, GfxBlendMode blendMode,
-            GfxLinearGradient shader) {
+            GfxShader shader) {
         this(color, antiAlias, style, strokeWidth, colorFilter, filterBitmap,
                 blendMode, shader, GfxStrokeCap.BUTT, GfxStrokeJoin.MITER);
     }
@@ -68,7 +68,7 @@ public final class GfxPaint {
     public GfxPaint(int color, boolean antiAlias, GfxPaintStyle style,
             float strokeWidth, GfxColorFilter colorFilter,
             boolean filterBitmap, GfxBlendMode blendMode,
-            GfxLinearGradient shader, GfxStrokeCap strokeCap,
+            GfxShader shader, GfxStrokeCap strokeCap,
             GfxStrokeJoin strokeJoin) {
         this.color = color;
         this.antiAlias = antiAlias;

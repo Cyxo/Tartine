@@ -12,6 +12,10 @@ import tartine.gfx.GfxColorFilter;
 import tartine.gfx.GfxLinearGradient;
 import tartine.gfx.GfxPaint;
 import tartine.gfx.GfxPaintStyle;
+import tartine.gfx.GfxRadialGradient;
+import tartine.gfx.GfxShader;
+import tartine.gfx.GfxSweepGradient;
+import tartine.gfx.GfxTileMode;
 
 /**
  * Transient Skija paint built from an immutable seam snapshot. Closed after
@@ -70,18 +74,42 @@ final class SkijaPaint implements AutoCloseable {
             paint.setColorFilter(colorFilter);
         }
         if (source.shader != null) {
-            GfxLinearGradient gradient = source.shader;
-            shader = Shader.makeLinearGradient(gradient.x0, gradient.y0,
-                    gradient.x1, gradient.y1, gradient.colors,
-                    gradient.positions,
-                    new GradientStyle(tileMode(gradient), true, null));
+            shader = makeShader(source.shader);
             paint.setShader(shader);
         }
     }
 
+    /** Builds the Skija shader matching a seam description. */
+    private static Shader makeShader(GfxShader description) {
+        if (description instanceof GfxLinearGradient) {
+            GfxLinearGradient gradient = (GfxLinearGradient) description;
+            return Shader.makeLinearGradient(gradient.x0, gradient.y0,
+                    gradient.x1, gradient.y1, gradient.colors,
+                    gradient.positions, style(gradient.tileMode));
+        }
+        if (description instanceof GfxRadialGradient) {
+            GfxRadialGradient gradient = (GfxRadialGradient) description;
+            return Shader.makeRadialGradient(gradient.centerX,
+                    gradient.centerY, gradient.radius, gradient.colors,
+                    gradient.positions, style(gradient.tileMode));
+        }
+        if (description instanceof GfxSweepGradient) {
+            GfxSweepGradient gradient = (GfxSweepGradient) description;
+            return Shader.makeSweepGradient(gradient.centerX,
+                    gradient.centerY, gradient.colors, gradient.positions,
+                    style(GfxTileMode.CLAMP));
+        }
+        throw new IllegalArgumentException("unknown shader: " + description);
+    }
+
+    /** Wraps a seam tile rule in the Skia gradient style. */
+    private static GradientStyle style(GfxTileMode mode) {
+        return new GradientStyle(tileMode(mode), true, null);
+    }
+
     /** Maps the seam tile rule onto Skia's filter tile mode. */
-    private static FilterTileMode tileMode(GfxLinearGradient gradient) {
-        switch (gradient.tileMode) {
+    private static FilterTileMode tileMode(GfxTileMode mode) {
+        switch (mode) {
             case REPEAT:
                 return FilterTileMode.REPEAT;
             case MIRROR:

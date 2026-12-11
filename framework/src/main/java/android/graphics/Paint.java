@@ -443,29 +443,43 @@ import tartine.gfx.GfxTypeface;
      * shader kinds stay unrepresented (solid color), like the color-filter
      * fallback below.
      */
-    private tartine.gfx.GfxLinearGradient tartineShader() {
-        if (!(mShader instanceof LinearGradient)) {
-            return null;
+    private tartine.gfx.GfxShader tartineShader() {
+        if (mShader instanceof LinearGradient) {
+            LinearGradient gradient = (LinearGradient) mShader;
+            return new tartine.gfx.GfxLinearGradient(gradient.x0(),
+                    gradient.y0(), gradient.x1(), gradient.y1(),
+                    gradient.colors(), gradient.positions(),
+                    tartineTileMode(gradient.tileMode()));
         }
-        LinearGradient gradient = (LinearGradient) mShader;
-        tartine.gfx.GfxTileMode tile;
-        switch (gradient.tileMode()) {
+        if (mShader instanceof RadialGradient) {
+            RadialGradient gradient = (RadialGradient) mShader;
+            return new tartine.gfx.GfxRadialGradient(gradient.centerX(),
+                    gradient.centerY(), gradient.radius(),
+                    gradient.colors(), gradient.positions(),
+                    tartineTileMode(gradient.tileMode()));
+        }
+        if (mShader instanceof SweepGradient) {
+            SweepGradient gradient = (SweepGradient) mShader;
+            return new tartine.gfx.GfxSweepGradient(gradient.centerX(),
+                    gradient.centerY(), gradient.colors(),
+                    gradient.positions());
+        }
+        return null;
+    }
+
+    /** Maps the framework tile rule onto the seam's tile enum. */
+    private static tartine.gfx.GfxTileMode tartineTileMode(
+            Shader.TileMode tileMode) {
+        switch (tileMode) {
             case REPEAT:
-                tile = tartine.gfx.GfxTileMode.REPEAT;
-                break;
+                return tartine.gfx.GfxTileMode.REPEAT;
             case MIRROR:
-                tile = tartine.gfx.GfxTileMode.MIRROR;
-                break;
+                return tartine.gfx.GfxTileMode.MIRROR;
             case DECAL:
-                tile = tartine.gfx.GfxTileMode.DECAL;
-                break;
+                return tartine.gfx.GfxTileMode.DECAL;
             default:
-                tile = tartine.gfx.GfxTileMode.CLAMP;
-                break;
+                return tartine.gfx.GfxTileMode.CLAMP;
         }
-        return new tartine.gfx.GfxLinearGradient(gradient.x0(), gradient.y0(),
-                gradient.x1(), gradient.y1(), gradient.colors(),
-                gradient.positions(), tile);
     }
 
     /**

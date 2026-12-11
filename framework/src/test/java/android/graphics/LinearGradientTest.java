@@ -19,7 +19,8 @@ class LinearGradientTest {
         paint.setShader(new LinearGradient(0, 0, 100, 0, 0xFF0000FF,
                 0xFFFF0000, Shader.TileMode.REPEAT));
 
-        GfxLinearGradient gradient = paint.tartineGfx().shader;
+        GfxLinearGradient gradient =
+                (GfxLinearGradient) paint.tartineGfx().shader;
         assertEquals(0f, gradient.x0);
         assertEquals(100f, gradient.x1);
         assertArrayEquals(new int[] {0xFF0000FF, 0xFFFF0000},
@@ -35,7 +36,8 @@ class LinearGradientTest {
                 new int[] {1, 2, 3}, new float[] {0f, 0.5f, 1f},
                 Shader.TileMode.MIRROR));
 
-        GfxLinearGradient gradient = paint.tartineGfx().shader;
+        GfxLinearGradient gradient =
+                (GfxLinearGradient) paint.tartineGfx().shader;
         assertArrayEquals(new int[] {1, 2, 3}, gradient.colors);
         assertArrayEquals(new float[] {0f, 0.5f, 1f}, gradient.positions);
         assertEquals(GfxTileMode.MIRROR, gradient.tileMode);
@@ -58,7 +60,7 @@ class LinearGradientTest {
                 null, Shader.TileMode.CLAMP));
 
         assertArrayEquals(new int[] {0xFF112233, 0xFF445566},
-                paint.tartineGfx().shader.colors);
+                ((GfxLinearGradient) paint.tartineGfx().shader).colors);
     }
 
     @Test
