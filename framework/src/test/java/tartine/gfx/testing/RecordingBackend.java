@@ -332,6 +332,7 @@ public final class RecordingBackend implements GfxBackend {
         @Override
         public void drawRect(float left, float top, float right, float bottom,
                 GfxPaint paint) {
+            lastPaint = paint;
             record("drawRect(" + left + "," + top + "," + right + "," + bottom
                     + "," + paint + ")");
         }
@@ -339,6 +340,7 @@ public final class RecordingBackend implements GfxBackend {
         @Override
         public void drawRoundRect(float left, float top, float right,
                 float bottom, float rx, float ry, GfxPaint paint) {
+            lastPaint = paint;
             record("drawRoundRect(" + left + "," + top + "," + right + ","
                     + bottom + "," + rx + "," + ry + "," + paint + ")");
         }
@@ -388,6 +390,7 @@ public final class RecordingBackend implements GfxBackend {
 
         @Override
         public void drawPath(GfxPath path, GfxPaint paint) {
+            lastPaint = paint;
             record("drawPath(verbs=" + java.util.Arrays.toString(path.verbs)
                     + ",points=" + java.util.Arrays.toString(path.points)
                     + ",fill=" + path.fillMode + "," + paint + ")");
