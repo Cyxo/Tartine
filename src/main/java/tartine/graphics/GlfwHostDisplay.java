@@ -7,6 +7,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_VISIBLE;
 import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
 import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
 import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
+import static org.lwjgl.glfw.GLFW.glfwGetClipboardString;
 import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowContentScale;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
@@ -14,6 +15,7 @@ import static org.lwjgl.glfw.GLFW.glfwInit;
 import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
 import static org.lwjgl.glfw.GLFW.glfwPollEvents;
 import static org.lwjgl.glfw.GLFW.glfwSetCharCallback;
+import static org.lwjgl.glfw.GLFW.glfwSetClipboardString;
 import static org.lwjgl.glfw.GLFW.glfwSetCursorEnterCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetCursorPosCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetErrorCallback;
@@ -72,7 +74,11 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 import org.lwjgl.BufferUtils;
@@ -111,6 +117,8 @@ final class GlfwHostDisplay implements DisplayLoop {
     private static final Logger log = Logger.getLogger(GlfwHostDisplay.class.getName());
     private static final int WIDTH = 480;
     private static final int HEIGHT = 960;
+    /** Bound on how long a guest waits for the window thread to service a clip. */
+    private static final long CLIPBOARD_TIMEOUT_MILLIS = 5_000;
 
     private final String title;
     private final long timeoutSecs;
@@ -135,8 +143,26 @@ final class GlfwHostDisplay implements DisplayLoop {
     private final CountDownLatch closed = new CountDownLatch(1);
     private final CountDownLatch metricsReady = new CountDownLatch(1);
     private final HostEventChannel events = new HostEventChannel();
+    /**
+     * Clipboard requests wait here for the GLFW loop: GLFW's clipboard
+     * functions run only on the window thread, while the framework calls
+     * them from the guest thread.
+     */
+    private final Deque<ClipboardRequest> clipboardRequests = new ArrayDeque<>();
     private volatile HostDisplay.WindowMetrics metrics;
     private volatile Throwable failure;
+
+    /** One marshalled clipboard read ({@code write == false}) or write. */
+    private static final class ClipboardRequest {
+        final String text;
+        final boolean write;
+        final CompletableFuture<String> result = new CompletableFuture<>();
+
+        ClipboardRequest(String text, boolean write) {
+            this.text = text;
+            this.write = write;
+        }
+    }
 
     GlfwHostDisplay(String title, long timeoutSecs, List<WindowIcon> icons) {
         this.title = title;
@@ -223,6 +249,88 @@ final class GlfwHostDisplay implements DisplayLoop {
     }
 
     @Override
+    public String clipboardText() {
+        ClipboardRequest request = new ClipboardRequest(null, false);
+        if (!submitClipboardRequest(request)) {
+            return null;
+        }
+        try {
+            return request.result.get(CLIPBOARD_TIMEOUT_MILLIS,
+                    TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException | TimeoutException unavailable) {
+            return null;
+        }
+    }
+
+    @Override
+    public void setClipboardText(String text) {
+        ClipboardRequest request = new ClipboardRequest(text, true);
+        if (!submitClipboardRequest(request)) {
+            return;
+        }
+        try {
+            request.result.get(CLIPBOARD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unavailable) {
+            log.fine("display: clipboard write not acknowledged");
+        }
+    }
+
+    /** Queues a request for the window thread; false once the window is gone. */
+    private boolean submitClipboardRequest(ClipboardRequest request) {
+        synchronized (clipboardRequests) {
+            if (closeRequested.get()) {
+                return false;
+            }
+            clipboardRequests.add(request);
+            return true;
+        }
+    }
+
+    /** Runs on the display thread: GLFW clipboard calls stay on that thread. */
+    private void processClipboardRequests(long window) {
+        while (true) {
+            ClipboardRequest request;
+            synchronized (clipboardRequests) {
+                request = clipboardRequests.poll();
+            }
+            if (request == null) {
+                return;
+            }
+            String result = null;
+            try {
+                if (request.write) {
+                    glfwSetClipboardString(window, request.text);
+                    result = request.text;
+                } else {
+                    result = glfwGetClipboardString(window);
+                }
+            } catch (RuntimeException unavailable) {
+                log.fine("display: clipboard request failed");
+            }
+            request.result.complete(result);
+        }
+    }
+
+    /** Releases callers waiting on the clipboard when the window goes away. */
+    private void failClipboardRequests() {
+        while (true) {
+            ClipboardRequest request;
+            synchronized (clipboardRequests) {
+                request = clipboardRequests.poll();
+            }
+            if (request == null) {
+                return;
+            }
+            request.result.complete(null);
+        }
+    }
+
+    @Override
     public void awaitClose() {
         try {
             closed.await();
@@ -284,6 +392,7 @@ final class GlfwHostDisplay implements DisplayLoop {
             if (closePublished.compareAndSet(false, true)) {
                 events.publish(new HostDisplay.Closed());
             }
+            failClipboardRequests();
             // Release a guest blocked on awaitMetrics even when no window
             // was created; the null metrics then surface the failure.
             metricsReady.countDown();
@@ -326,6 +435,7 @@ final class GlfwHostDisplay implements DisplayLoop {
                         && !glfwWindowShouldClose(window)
                         && System.nanoTime() < deadline) {
                     glfwPollEvents();
+                    processClipboardRequests(window);
                     Frame frame = takePendingFrame();
                     if (frame != null) {
                         try {

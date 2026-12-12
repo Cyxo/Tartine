@@ -3,8 +3,16 @@ package android.content;
 import android.os.Parcel;
 import android.os.Parcelable;
 import android.os.PersistableBundle;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
-    public class ClipDescription implements Parcelable {
+/**
+ * AOSP {@code ClipDescription}: the label and MIME types that describe a
+ * {@link ClipData}. Extras and classification metadata are retained for
+ * readback; the desktop clipboard has no equivalent and supplies none.
+ */
+public class ClipDescription implements Parcelable {
 
     public static final int CLASSIFICATION_COMPLETE = 3;
     public static final int CLASSIFICATION_NOT_COMPLETE = 1;
@@ -18,75 +26,127 @@ import android.os.PersistableBundle;
     public static final String MIMETYPE_TEXT_URILIST = "text/uri-list";
     public static final String MIMETYPE_UNKNOWN = "application/octet-stream";
 
-    public ClipDescription(ClipDescription arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;-><init>(Landroid/content/ClipDescription;)V");
+    private final CharSequence mLabel;
+    private final String[] mMimeTypes;
+    private final long mTimestamp;
+    private PersistableBundle mExtras;
+
+    /** AOSP copy constructor. */
+    public ClipDescription(ClipDescription other) {
+        if (other == null) {
+            throw new NullPointerException("other");
+        }
+        mLabel = other.mLabel;
+        mMimeTypes = other.mMimeTypes.clone();
+        mTimestamp = other.mTimestamp;
+        mExtras = other.mExtras;
     }
 
-    public ClipDescription(CharSequence arg0, String[] arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;-><init>(Ljava/lang/CharSequence;[Ljava/lang/String;)V");
+    /** AOSP constructor; null MIME types mean "no declared types". */
+    public ClipDescription(CharSequence label, String[] mimeTypes) {
+        mLabel = label;
+        mMimeTypes = mimeTypes == null ? new String[0] : mimeTypes.clone();
+        mTimestamp = System.currentTimeMillis();
     }
 
-    public static boolean compareMimeTypes(String arg0, String arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->compareMimeTypes(Ljava/lang/String;Ljava/lang/String;)Z");
+    /** AOSP wildcard MIME matching ({@code type/*}, {@code *}{@code /*}). */
+    public static boolean compareMimeTypes(String concrete, String desired) {
+        if (concrete == null || desired == null) {
+            return false;
+        }
+        int concreteSlash = concrete.indexOf('/');
+        int desiredSlash = desired.indexOf('/');
+        if (concreteSlash < 0 || desiredSlash < 0) {
+            return concrete.equals(desired);
+        }
+        String type = concrete.substring(0, concreteSlash);
+        String subtype = concrete.substring(concreteSlash + 1);
+        String desiredType = desired.substring(0, desiredSlash);
+        String desiredSubtype = desired.substring(desiredSlash + 1);
+        if (!"*".equals(type) && !"*".equals(desiredType)
+                && !type.equals(desiredType)) {
+            return false;
+        }
+        return "*".equals(subtype) || "*".equals(desiredSubtype)
+                || subtype.equals(desiredSubtype);
     }
 
+    @Override
     public int describeContents() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->describeContents()I");
+        return 0;
     }
 
-    public String[] filterMimeTypes(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->filterMimeTypes(Ljava/lang/String;)[Ljava/lang/String;");
+    /** The declared MIME types matching {@code mimeType}, or null if none. */
+    public String[] filterMimeTypes(String mimeType) {
+        List<String> matches = new ArrayList<>();
+        for (String candidate : mMimeTypes) {
+            if (compareMimeTypes(candidate, mimeType)) {
+                matches.add(candidate);
+            }
+        }
+        return matches.isEmpty() ? null : matches.toArray(new String[0]);
     }
 
     public int getClassificationStatus() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getClassificationStatus()I");
+        return CLASSIFICATION_NOT_PERFORMED;
     }
 
-    public float getConfidenceScore(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getConfidenceScore(Ljava/lang/String;)F");
+    public float getConfidenceScore(String mimeType) {
+        return 0.0f;
     }
 
     public PersistableBundle getExtras() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getExtras()Landroid/os/PersistableBundle;");
+        return mExtras;
     }
 
     public CharSequence getLabel() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getLabel()Ljava/lang/CharSequence;");
+        return mLabel;
     }
 
-    public String getMimeType(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getMimeType(I)Ljava/lang/String;");
+    public String getMimeType(int index) {
+        return mMimeTypes[index];
     }
 
     public int getMimeTypeCount() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getMimeTypeCount()I");
+        return mMimeTypes.length;
     }
 
     public long getTimestamp() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->getTimestamp()J");
+        return mTimestamp;
     }
 
-    public boolean hasMimeType(String arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->hasMimeType(Ljava/lang/String;)Z");
-    }
-
-    public boolean isStyledText() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->isStyledText()Z");
-    }
-
-    public void setExtras(PersistableBundle arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->setExtras(Landroid/os/PersistableBundle;)V");
-    }
-
-    public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->toString()Ljava/lang/String;");
-    }
-
-    public void writeToParcel(Parcel arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ClipDescription;->writeToParcel(Landroid/os/Parcel;I)V");
-    }
-
-        /** Scratch mirror constructor (SkeletonGen). */
-        public ClipDescription() {
+    public boolean hasMimeType(String mimeType) {
+        for (String candidate : mMimeTypes) {
+            if (compareMimeTypes(candidate, mimeType)) {
+                return true;
+            }
         }
+        return false;
     }
+
+    /** AOSP styled text means a text MIME type beyond plain text. */
+    public boolean isStyledText() {
+        for (String mimeType : mMimeTypes) {
+            if (mimeType.startsWith("text/")
+                    && !MIMETYPE_TEXT_PLAIN.equals(mimeType)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void setExtras(PersistableBundle extras) {
+        mExtras = extras;
+    }
+
+    @Override
+    public String toString() {
+        return "ClipDescription{label=" + mLabel + ", mimeTypes="
+                + Arrays.toString(mMimeTypes) + '}';
+    }
+
+    /** Parceling is process-local: the description is not serialized. */
+    @Override
+    public void writeToParcel(Parcel dest, int flags) {
+    }
+}

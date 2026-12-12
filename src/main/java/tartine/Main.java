@@ -55,6 +55,7 @@ import tartine.fw.ActivityTaskManager;
 import tartine.fw.AppContext;
 import tartine.fw.AppFiles;
 import tartine.fw.AppResources;
+import tartine.fw.Clipboard;
 import tartine.fw.ContentProviders;
 import tartine.fw.DisplayConfig;
 import tartine.fw.InstallationManager;
@@ -1173,6 +1174,19 @@ public final class Main {
         // so Resources (created lazily by the launched activity) sees the
         // real display instead of the fixed 480x960 mdpi default.
         HostDisplay.WindowMetrics metrics = display.awaitMetrics();
+        // The desktop clipboard is the host one; headless runs keep the
+        // framework's in-memory clip because nothing configures this seam.
+        Clipboard.configure(new Clipboard.Host() {
+            @Override
+            public String getText() {
+                return display.clipboardText();
+            }
+
+            @Override
+            public void setText(String text) {
+                display.setClipboardText(text);
+            }
+        });
         DisplayConfig.set(metrics.width(), metrics.height(),
                 metrics.contentScale());
         DisplayConfig.setRefreshHz((float) (1_000_000_000.0

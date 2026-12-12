@@ -156,6 +156,24 @@ public interface HostDisplay extends AutoCloseable {
     }
 
     /**
+     * Reads the desktop clipboard as plain text, or {@code null} when the
+     * clipboard is empty. Callable from the guest thread; implementations
+     * marshal to their own window thread as needed. Fake and headless
+     * displays have no clipboard and answer null.
+     */
+    default String clipboardText() {
+        return null;
+    }
+
+    /**
+     * Replaces the desktop clipboard with plain text. Callable from the guest
+     * thread; implementations marshal to their own window thread as needed.
+     * Fake and headless displays drop the text.
+     */
+    default void setClipboardText(String text) {
+    }
+
+    /**
      * Registers the event listener and replays events that arrived before
      * registration. The listener is called on the display thread for live
      * events and on the registering thread while replaying; it must be

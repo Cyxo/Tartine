@@ -750,6 +750,12 @@ import tartine.fw.PermissionManager;
                 "android.app.NotificationManager")) {
             return NOTIFICATION_SERVICE;
         }
+        if (serviceClass.getName().equals(
+                "android.content.ClipboardManager")
+                || serviceClass.getName().equals(
+                        "android.text.ClipboardManager")) {
+            return CLIPBOARD_SERVICE;
+        }
         if (serviceClass.getName().equals("android.app.ActivityManager")) {
             return ACTIVITY_SERVICE;
         }

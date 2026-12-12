@@ -102,7 +102,13 @@ final class HostInput {
             // On device, typed characters arrive as an IME commit on the
             // focused editor's InputConnection, not as key codes. Serve that
             // channel first; the key-event form is the no-editor fallback.
-            String characters = new String(Character.toChars(text.codepoint()));
+            // Control characters belong to key chords (Ctrl+C, Ctrl+V, ...)
+            // and must never reach the editor as inserted text.
+            int codepoint = text.codepoint();
+            if (codepoint < 0x20 || codepoint == 0x7F) {
+                return;
+            }
+            String characters = new String(Character.toChars(codepoint));
             android.view.inputmethod.InputMethodManager manager =
                     root.getView() == null ? null
                     : (android.view.inputmethod.InputMethodManager)
