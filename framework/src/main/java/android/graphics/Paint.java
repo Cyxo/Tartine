@@ -617,20 +617,18 @@ import tartine.gfx.GfxTypeface;
     }
 
     /**
-     * Host-only renderer font for text draws (staging): the default host
-     * typeface at the paint's text size. The Typeface state model
-     * (paint.mTypeface) is still a placeholder until a Typeface module port
-     * lands; until then every text draw uses a desktop system face (the
-     * configured/built-in families first, then the backend's bundled Roboto
-     * fallback, mirroring the Android default).
+     * Default font family used when a Paint has no explicit typeface: the
+     * configured {@code font.families} list, else Roboto (Android's default
+     * sans face), else the backend's bundled Roboto. Using Roboto by default
+     * keeps text metrics identical to a device; a host config picks different
+     * desktop faces.
      *
      * <p>The backend resolves the face against the host font manager
      * explicitly: Skia's default-family conventions can answer a face with no
      * glyph coverage, which renders zero-extent output.
      */
     private static final String[] TARTINE_DEFAULT_FAMILIES = {
-            "Roboto", "Segoe UI", "Noto Sans", "DejaVu Sans", "Liberation Sans",
-            "Helvetica Neue"
+            "Roboto"
     };
 
     /** Preferred families from host config ({@code font.families}, README
@@ -645,7 +643,7 @@ import tartine.gfx.GfxTypeface;
     public static void tartineSetPreferredFamilies(String[] families) {
         tartinePreferredFamilies =
                 families == null || families.length == 0 ? null : families;
-        tartineDefaultTypeface = null;
+        Typeface.tartineInvalidatePreferred();
     }
 
     /** Current preferred list (host config introspection/tests). */
@@ -654,34 +652,19 @@ import tartine.gfx.GfxTypeface;
                 ? tartinePreferredFamilies : TARTINE_DEFAULT_FAMILIES;
     }
 
-    private static GfxTypeface tartineDefaultTypeface;
-
-    private static GfxTypeface tartineDefaultTypeface() {
-        GfxTypeface found = tartineDefaultTypeface;
-        if (found == null) {
-            found = GfxBackend.get().defaultTypeface(tartinePreferredFamilies());
-            if (found == null) {
-                // Defensive: the Skija backend falls back to its bundled
-                // Roboto, but a backend that cannot resolve any face still
-                // surfaces as the named gap instead of silent zero-extent
-                // output.
-                throw new UnsupportedOperationException(
-                        "Tartine: not implemented: host typeface lookup"
-                                + " (none of "
-                                + Arrays.toString(tartinePreferredFamilies())
-                                + " present)");
-            }
-            tartineDefaultTypeface = found;
-        }
-        return found;
+    /**
+     * The explicitly configured family list, or {@code null} when the host did
+     * not set one. The default/generic face uses the backend's bundled Roboto
+     * in that case (Android's own face, so text metrics match a device); an
+     * explicit config selects desktop faces instead.
+     */
+    public static String[] tartineConfiguredFamilies() {
+        return tartinePreferredFamilies;
     }
 
     /**
-     * Host-only renderer font for text draws (staging): the default host
-     * typeface at the paint's text size. The Typeface state model
-     * (paint.mTypeface) is still a placeholder until a Typeface module port
-     * lands; until then every text draw uses a desktop system face (Roboto
-     * first, mirroring the Android default).
+     * Renderer font for text draws at the paint's text size: the paint's own
+     * {@link Typeface} (or the default face), resolved through the seam.
      *
      * <p>The backend resolves the face against the host font manager
      * explicitly: Skia's default-family conventions can answer a face with no
@@ -694,7 +677,8 @@ import tartine.gfx.GfxTypeface;
      */
     GfxFont tartineGfxFont() {
         float size = mTextSize > 0.0f ? mTextSize : 14.0f;
-        GfxTypeface typeface = tartineDefaultTypeface();
+        Typeface typefaceBean = mTypeface == null ? Typeface.DEFAULT : mTypeface;
+        GfxTypeface typeface = typefaceBean.tartineGfx();
         boolean subpixel = (mFlags & SUBPIXEL_TEXT_FLAG) != 0;
         if (tartineFont == null || tartineFontSize != size
                 || tartineFontTypeface != typeface

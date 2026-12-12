@@ -98,6 +98,25 @@ public interface GfxBackend {
     GfxTypeface defaultTypeface(String[] preferredFamilies);
 
     /**
+     * Resolves a named family and style, mirroring {@code Typeface.create}.
+     * Generic names ({@code sans-serif}, its weight/condensed variants,
+     * {@code serif}, {@code monospace}) and style bits (bit 0 bold, bit 1
+     * italic) map to host faces; {@code fallbackFamilies} seeds the generic
+     * and default resolution so the configured desktop text face still wins.
+     * Falls back to the bundled face rather than returning null when one is
+     * available.
+     */
+    GfxTypeface createTypeface(String familyName, int style,
+            String[] fallbackFamilies);
+
+    /**
+     * Builds a typeface from an embedded font file's bytes (an APK asset, a
+     * {@code res/font} resource or a file), or {@code null} when the bytes are
+     * not a readable font.
+     */
+    GfxTypeface typefaceFromData(byte[] data);
+
+    /**
      * Creates a font for {@code typeface} at {@code size} pixels. The caller
      * owns and closes it.
      *

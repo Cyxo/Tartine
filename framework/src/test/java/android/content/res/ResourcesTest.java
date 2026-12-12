@@ -116,6 +116,20 @@ class ResourcesTest {
     }
 
     @Test
+    void getFontReadsFontResourceThroughHost() {
+        int fontId = 0x7F040001;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(fontId, FakeAppResourceHost.text("res/font/brand.ttf"));
+        host.putAsset("res/font/brand.ttf", new byte[] {1, 2, 3, 4});
+        AppResources.install(host);
+
+        android.graphics.Typeface font = new Resources().getFont(fontId);
+
+        assertTrue(font != null);
+        assertTrue(font != android.graphics.Typeface.DEFAULT);
+    }
+
+    @Test
     void nightModeFollowsTheHostThemeSeam() {
         ThemeMode.setDark(true);
         try {

@@ -21,3 +21,4 @@ Format: [Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/do
 17. [ADR-0017 - Installed whole-app translation cache](0017-installed-translation-cache.md)
 18. [ADR-0018 - APK signature verification and signer pinning at install](0018-apk-signature-verification.md)
 19. [ADR-0019 - Compiled AOSP framework resource archive and host](0019-compiled-framework-resources.md)
+20. [ADR-0020 - Typeface families and bundled font resources](0020-typeface-families-and-fonts.md)

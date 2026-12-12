@@ -3,7 +3,9 @@ package tartine.gfx.skija;
 import io.github.humbleui.skija.Bitmap;
 import io.github.humbleui.skija.Data;
 import io.github.humbleui.skija.FontMgr;
+import io.github.humbleui.skija.FontSlant;
 import io.github.humbleui.skija.FontStyle;
+import io.github.humbleui.skija.FontWidth;
 import io.github.humbleui.skija.Image;
 import io.github.humbleui.skija.Surface;
 import io.github.humbleui.skija.Typeface;
@@ -121,6 +123,104 @@ public final class SkijaBackend implements GfxBackend {
             fallbackTypeface = loaded;
         }
         return fallbackTypeface;
+    }
+
+    @Override
+    public GfxTypeface createTypeface(String familyName, int style,
+            String[] fallbackFamilies) {
+        FontMgr manager = FontMgr.getDefault();
+        String name = familyName == null ? "" : familyName.trim();
+        int weight = weightForName(name, (style & 1) != 0 ? 700 : 400);
+        int width = name.startsWith("sans-serif-condensed")
+                ? FontWidth.CONDENSED : FontWidth.NORMAL;
+        FontStyle fontStyle = new FontStyle(weight, width,
+                (style & 2) != 0 ? FontSlant.ITALIC : FontSlant.UPRIGHT);
+        String family = hostFamily(name);
+        Typeface found = family == null ? null
+                : manager.matchFamilyStyle(family, fontStyle);
+        if (found == null && family == null) {
+            found = matchPreferred(manager, fallbackFamilies, fontStyle);
+        }
+        if (found == null) {
+            found = fallbackTypeface();
+        }
+        return new SkijaTypeface(found);
+    }
+
+    /** First installed family from the configured list, or null. */
+    private static Typeface matchPreferred(FontMgr manager,
+            String[] preferredFamilies, FontStyle style) {
+        if (preferredFamilies != null) {
+            for (String family : preferredFamilies) {
+                if (family == null || family.isBlank()) {
+                    continue;
+                }
+                Typeface found = manager.matchFamilyStyle(family, style);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The host family a name maps to, or null for the generic default
+     * ({@code sans-serif} and its weight/condensed variants), which resolves
+     * through the configured preferred families instead.
+     */
+    private static String hostFamily(String name) {
+        if (name.isEmpty() || name.startsWith("sans-serif")
+                || name.equals("default") || name.equals("system-ui")
+                || name.equals("cursive") || name.equals("casual")) {
+            return null;
+        }
+        if (name.equals("serif")) {
+            return "serif";
+        }
+        if (name.equals("monospace")) {
+            return "monospace";
+        }
+        return name;
+    }
+
+    /** Android's {@code sans-serif-*} weight suffix to a font weight. */
+    private static int weightForName(String name, int fallback) {
+        if (name.contains("thin")) {
+            return 100;
+        }
+        if (name.contains("extralight") || name.contains("extra-light")) {
+            return 200;
+        }
+        if (name.contains("light")) {
+            return 300;
+        }
+        if (name.contains("medium")) {
+            return 500;
+        }
+        if (name.contains("semibold") || name.contains("semi-bold")
+                || name.contains("demibold")) {
+            return 600;
+        }
+        if (name.contains("extrabold") || name.contains("extra-bold")
+                || name.contains("black")) {
+            return 900;
+        }
+        if (name.contains("bold")) {
+            return 700;
+        }
+        return fallback;
+    }
+
+    @Override
+    public GfxTypeface typefaceFromData(byte[] data) {
+        if (data == null || data.length == 0) {
+            return null;
+        }
+        try (Data font = Data.makeFromBytes(data)) {
+            Typeface loaded = FontMgr.getDefault().makeFromData(font);
+            return loaded == null ? null : new SkijaTypeface(loaded);
+        }
     }
 
     @Override

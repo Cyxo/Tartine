@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -99,6 +100,43 @@ class SkijaBackendTest {
                 .getFamilyName());
         assertSame(((SkijaTypeface) forNull).typeface(),
                 ((SkijaTypeface) forEmpty).typeface());
+    }
+
+    @Test
+    void typefaceFromDataLoadsBundledFont() throws Exception {
+        SkijaBackend backend = new SkijaBackend();
+        byte[] bytes;
+        try (var input = SkijaBackend.class.getResourceAsStream(
+                SkijaBackend.FALLBACK_FONT_RESOURCE)) {
+            assertNotNull(input);
+            bytes = input.readAllBytes();
+        }
+
+        GfxTypeface resolved = backend.typefaceFromData(bytes);
+
+        assertNotNull(resolved);
+        assertEquals("Roboto", ((SkijaTypeface) resolved).typeface()
+                .getFamilyName());
+        GfxFont font = backend.newFont(resolved, 16f, false);
+        try {
+            assertTrue(font.measureTextWidth("Tartine") > 0);
+        } finally {
+            font.close();
+        }
+        assertNull(backend.typefaceFromData(null));
+        assertNull(backend.typefaceFromData(new byte[0]));
+    }
+
+    @Test
+    void createTypefaceResolvesGenericFamilies() {
+        SkijaBackend backend = new SkijaBackend();
+
+        GfxTypeface resolved = backend.createTypeface("sans-serif-medium", 0,
+                new String[] {"Tartine No Such Family"});
+
+        assertNotNull(resolved);
+        assertEquals("Roboto", ((SkijaTypeface) resolved).typeface()
+                .getFamilyName());
     }
 
     @Test

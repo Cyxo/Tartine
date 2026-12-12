@@ -101,6 +101,25 @@ public final class RecordingBackend implements GfxBackend {
     }
 
     @Override
+    public GfxTypeface createTypeface(String familyName, int style,
+            String[] fallbackFamilies) {
+        calls.add("createTypeface("
+                + (familyName == null ? "null" : familyName) + "," + style
+                + "," + (fallbackFamilies == null ? "null"
+                        : String.join(",", fallbackFamilies)) + ")");
+        typeface = new FakeTypeface();
+        return typeface;
+    }
+
+    @Override
+    public GfxTypeface typefaceFromData(byte[] data) {
+        calls.add("typefaceFromData(" + (data == null ? -1 : data.length)
+                + ")");
+        typeface = new FakeTypeface();
+        return typeface;
+    }
+
+    @Override
     public GfxFont newFont(GfxTypeface typeface, float size, boolean subpixel) {
         calls.add("newFont(" + size + "," + subpixel + ")");
         FakeFont font = new FakeFont(size, metrics, calls);

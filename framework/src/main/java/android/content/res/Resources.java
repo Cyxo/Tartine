@@ -389,7 +389,31 @@ import tartine.fw.ThemeMode;
         return Float.intBitsToFloat(value.data);
     }
 
+    /**
+     * AOSP {@code Resources.getFont}: reads a {@code res/font} file resource
+     * through the installed host and builds a typeface from its bytes, so an
+     * app's bundled face renders instead of a desktop substitute.
+     */
     public Typeface getFont(int arg0) {
+        return getFont(arg0, null);
+    }
+
+    public Typeface getFont(int arg0, Resources.Theme arg1) {
+        ResValue value = hostValue(arg0);
+        if (value != null && value.type == TypedValue.TYPE_STRING
+                && value.string != null) {
+            try (InputStream stream = openAsset(value)) {
+                if (stream != null) {
+                    Typeface font = Typeface.tartineFromData(
+                            stream.readAllBytes());
+                    if (font != null) {
+                        return font;
+                    }
+                }
+            } catch (IOException ignored) {
+                // Fall through to the named gap below.
+            }
+        }
         throw gap("getFont(I)Landroid/graphics/Typeface;", arg0);
     }
 
