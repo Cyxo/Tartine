@@ -63,6 +63,34 @@ class TypedArrayTest {
     }
 
     @Test
+    void drawableAttributeResolvesThroughTheTheme() {
+        int style = 0x7F150001;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putStyleAttribute(style, ATTR_A,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_COLOR_ARGB8,
+                        0xFF778899));
+        AppResources.install(host);
+        try {
+            android.content.Context context = new android.content.Context();
+            context.getTheme().applyStyle(style, true);
+            TypedArray array = new TypedArray(new Resources(),
+                    context.getTheme(), new int[] {ATTR_A},
+                    new ResValue[] {new ResValue(TypedValue.TYPE_ATTRIBUTE,
+                            ATTR_A, null, 0)});
+
+            android.graphics.drawable.Drawable drawable = array.getDrawable(0);
+
+            assertTrue(drawable
+                    instanceof android.graphics.drawable.ColorDrawable);
+            assertEquals(0xFF778899,
+                    ((android.graphics.drawable.ColorDrawable) drawable)
+                            .getColor());
+        } finally {
+            AppResources.install(null);
+        }
+    }
+
+    @Test
     void unresolvedAttributeHasNoValue() {
         TypedArray array = array(null, null, null, null);
 

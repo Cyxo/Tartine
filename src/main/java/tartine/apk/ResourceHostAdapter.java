@@ -124,9 +124,22 @@ public final class ResourceHostAdapter implements AppResourceHost {
         }
         ResourceTable.Bag bag = table.bag(styleId & 0xFFFFFFFFL, device);
         if (bag == null) {
-            // The android package has no table here; a platform style the APK
-            // inherits (for example the AppCompat navigation button's parent)
-            // is answered from the AOSP baseline instead.
+            // An app style can inherit a platform theme style (for example
+            // Theme.MaterialComponents.Light -> Theme.Material.Light). Those
+            // bags live in the framework archive, not this table, so resolve
+            // the attribute through the installed framework host before the
+            // small generated baseline.
+            if (table.packageId() != 0x01) {
+                tartine.fw.AppResourceHost framework =
+                        tartine.fw.AppResources.frameworkHost();
+                if (framework != null) {
+                    ResValue platform = framework.attribute(attrId,
+                            new int[] {styleId});
+                    if (platform != null) {
+                        return platform;
+                    }
+                }
+            }
             return SystemStyles.get(styleId, attrId);
         }
         for (ResourceTable.MapValue map : bag.values()) {

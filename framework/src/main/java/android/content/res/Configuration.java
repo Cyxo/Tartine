@@ -633,9 +633,17 @@ import java.util.Locale;
             changed |= ActivityInfo.CONFIG_COLOR_MODE;
             colorMode = arg0.colorMode;
         }
-        if (arg0.uiMode != UI_MODE_TYPE_UNDEFINED && uiMode != arg0.uiMode) {
-            changed |= ActivityInfo.CONFIG_UI_MODE;
-            uiMode = arg0.uiMode;
+        if (arg0.uiMode != UI_MODE_TYPE_UNDEFINED) {
+            // AOSP keeps this configuration's UI type (normal/car/...) and
+            // applies only the override's other bits, notably night mode.
+            // Replacing the whole word would drop UI_MODE_TYPE_NORMAL and
+            // make a night-only delta look like an undefined device type.
+            int mergedUiMode = (uiMode & UI_MODE_TYPE_MASK)
+                    | (arg0.uiMode & ~UI_MODE_TYPE_MASK);
+            if (mergedUiMode != uiMode) {
+                changed |= ActivityInfo.CONFIG_UI_MODE;
+                uiMode = mergedUiMode;
+            }
         }
         if (arg0.screenWidthDp != SCREEN_WIDTH_DP_UNDEFINED
                 && screenWidthDp != arg0.screenWidthDp) {

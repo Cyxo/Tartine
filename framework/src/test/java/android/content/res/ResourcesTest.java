@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.content.Context;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import java.io.InputStream;
@@ -31,6 +32,7 @@ class ResourcesTest {
     @AfterEach
     void resetDisplayConfig() {
         DisplayConfig.reset();
+        ThemeMode.setDark(false);
         AppResources.install(null);
         AppResources.installFrameworkHost(null);
     }
@@ -175,12 +177,51 @@ class ResourcesTest {
         resources.updateConfiguration(configuration, metrics);
 
         assertEquals(1.4f, resources.getConfiguration().fontScale);
+        // The host theme owns the night bit: a caller-supplied night mode
+        // does not override it.
         assertEquals(Configuration.UI_MODE_TYPE_NORMAL
-                | Configuration.UI_MODE_NIGHT_YES,
+                | Configuration.UI_MODE_NIGHT_NO,
                 resources.getConfiguration().uiMode);
         assertEquals(2.0f, resources.getDisplayMetrics().density);
         assertEquals(320, resources.getDisplayMetrics().densityDpi);
         assertEquals(2.8f, resources.getDisplayMetrics().scaledDensity);
+    }
+
+    @Test
+    void hostThemeOverridesCallerNightMode() {
+        ThemeMode.setDark(true);
+        try {
+            Resources resources = new Resources();
+            Configuration configuration = new Configuration(
+                    resources.getConfiguration());
+            configuration.uiMode = Configuration.UI_MODE_TYPE_NORMAL
+                    | Configuration.UI_MODE_NIGHT_NO;
+
+            resources.updateConfiguration(configuration, null);
+
+            assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                    | Configuration.UI_MODE_NIGHT_YES,
+                    resources.getConfiguration().uiMode);
+        } finally {
+            ThemeMode.setDark(false);
+        }
+    }
+
+    @Test
+    void configurationContextMergesTheBaseAndIgnoresUndefinedUiMode() {
+        Context base = new Context();
+        Configuration override = new Configuration();
+        override.fontScale = 1.4f;
+        override.uiMode = -1;
+
+        Context derived = base.createConfigurationContext(override);
+
+        Configuration config = derived.getResources().getConfiguration();
+        assertEquals(1.4f, config.fontScale);
+        assertEquals(base.getResources().getConfiguration().screenWidthDp,
+                config.screenWidthDp);
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO, config.uiMode);
     }
 
     @Test
@@ -327,6 +368,54 @@ class ResourcesTest {
         // generated SystemColors baseline.
         assertEquals(0xFFFFFFFF, resources.getColor(17170461));
         assertEquals(0xFFFFFFFF, resources.getColor(17170461, null));
+    }
+
+    @Test
+    void themeAttributeColorResolvesThroughTheTheme() {
+        int attrId = 0x7F040001;
+        int colorId = 0x7F060001;
+        int styleId = 0x7F150001;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(colorId, new ResValue(TypedValue.TYPE_ATTRIBUTE, attrId,
+                null, colorId));
+        host.putStyleAttribute(styleId, attrId,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_COLOR_ARGB8,
+                        0xFF112233));
+        AppResources.install(host);
+        Context context = new Context();
+        context.getTheme().applyStyle(styleId, true);
+        Resources resources = new Resources();
+
+        assertEquals(0xFF112233,
+                resources.getColor(colorId, context.getTheme()));
+        android.graphics.drawable.Drawable drawable =
+                resources.getDrawable(colorId, context.getTheme());
+        assertTrue(drawable instanceof android.graphics.drawable.ColorDrawable);
+        assertEquals(0xFF112233,
+                ((android.graphics.drawable.ColorDrawable) drawable)
+                        .getColor());
+    }
+
+    @Test
+    void themeAttributeReferenceToColorResourceResolves() {
+        int attrId = 0x7F040001;
+        int colorId = 0x7F060001;
+        int referencedColor = 0x7F060002;
+        int styleId = 0x7F150001;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(colorId, new ResValue(TypedValue.TYPE_ATTRIBUTE, attrId,
+                null, colorId));
+        host.putValue(referencedColor, new ResValue(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xFF445566, null,
+                referencedColor));
+        host.putStyleAttribute(styleId, attrId,
+                FakeAppResourceHost.reference(referencedColor));
+        AppResources.install(host);
+        Context context = new Context();
+        context.getTheme().applyStyle(styleId, true);
+
+        assertEquals(0xFF445566, new Resources().getColor(colorId,
+                context.getTheme()));
     }
 
     @Test

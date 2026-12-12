@@ -830,6 +830,25 @@ public class Activity extends ContextThemeWrapper
     private Window mWindow;
 
     /**
+     * AOSP hidden {@code Activity.isChild()}: true for an activity embedded
+     * in another (ActivityGroup). The shell never hosts embedded activities,
+     * so AppCompat's theme/action-bar probe always answers false.
+     */
+    public final boolean isChild() {
+        return false;
+    }
+
+    /**
+     * AOSP Activity.recreate: a configuration-driven recreation. The shell
+     * cannot swap the Activity instance mid-lifecycle yet, so the already
+     * refreshed resources and the next traversal stand in for the new
+     * instance; AppCompat calls this when the day/night configuration
+     * changes.
+     */
+    public void recreate() {
+    }
+
+    /**
      * AOSP Activity.getCurrentFocus(): the view holding input focus in this
      * activity's window, or null when no window is attached yet or nothing
      * is focused (Activity.java {@code return mWindow != null ?

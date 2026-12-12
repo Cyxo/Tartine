@@ -361,6 +361,9 @@ public class TypedArray implements AutoCloseable {
         if (value == null || mResources == null) {
             return null;
         }
+        if (value.type == TypedValue.TYPE_ATTRIBUTE) {
+            return drawableForAttribute(value.data);
+        }
         if (value.type == TypedValue.TYPE_REFERENCE) {
             return mResources.getDrawable(value.data, mTheme);
         }
@@ -370,6 +373,33 @@ public class TypedArray implements AutoCloseable {
         }
         if (value.type == TypedValue.TYPE_STRING && value.sourceId != 0) {
             return mResources.getDrawable(value.sourceId, mTheme);
+        }
+        return null;
+    }
+
+    /**
+     * AOSP resolves a {@code ?attr} value through the caller's theme before
+     * loading the drawable; without this, Material theme backgrounds defined
+     * as {@code ?attr/colorSurface} come back as a missing drawable.
+     */
+    private Drawable drawableForAttribute(int attrId) {
+        if (mTheme == null) {
+            return null;
+        }
+        TypedValue resolved = new TypedValue();
+        if (!mTheme.resolveAttribute(attrId, resolved, true)) {
+            return null;
+        }
+        if (resolved.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                && resolved.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            return new android.graphics.drawable.ColorDrawable(resolved.data);
+        }
+        if (resolved.type == TypedValue.TYPE_REFERENCE) {
+            return mResources.getDrawable(resolved.data, mTheme);
+        }
+        if (resolved.type == TypedValue.TYPE_STRING
+                && resolved.resourceId != 0) {
+            return mResources.getDrawable(resolved.resourceId, mTheme);
         }
         return null;
     }

@@ -44,6 +44,20 @@ class ConfigurationTest {
     }
 
     @Test
+    void updateFromMergesUiModeWithoutDroppingTheType() {
+        Configuration base = new Configuration();
+        base.uiMode = Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO;
+        Configuration delta = new Configuration();
+        delta.uiMode = Configuration.UI_MODE_NIGHT_YES;
+
+        base.updateFrom(delta);
+
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_YES, base.uiMode);
+    }
+
+    @Test
     void noArgConstructorIsCompletelyUndefined() {
         Configuration c = new Configuration();
         assertEquals(0, c.colorMode);

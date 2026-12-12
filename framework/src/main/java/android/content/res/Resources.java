@@ -96,6 +96,11 @@ import tartine.fw.ThemeMode;
     public int getColor(int arg0, Resources.Theme arg1) {
         ResValue value = hostValue(arg0);
         if (value != null) {
+            if (value.type == TypedValue.TYPE_ATTRIBUTE) {
+                ComplexColor color = loadComplexColor(typedValue(value), arg0,
+                        arg1);
+                return color == null ? 0 : color.getDefaultColor();
+            }
             if (value.type >= TypedValue.TYPE_FIRST_COLOR_INT
                     && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
                 return value.data;
@@ -166,6 +171,14 @@ import tartine.fw.ThemeMode;
             }
             return loadComplexColor(resolved,
                     resolved.resourceId != 0 ? resolved.resourceId : id, theme);
+        }
+        if (value.type == TypedValue.TYPE_REFERENCE && theme != null) {
+            ResValue referenced = hostValue(value.data);
+            if (referenced != null) {
+                return loadComplexColor(typedValue(referenced), value.data,
+                        theme);
+            }
+            return null;
         }
         if (value.type != TypedValue.TYPE_STRING || value.string == null) {
             return null;
@@ -323,6 +336,25 @@ import tartine.fw.ThemeMode;
                 return null;
             }
             throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;", arg0);
+        }
+        if (value.type == TypedValue.TYPE_ATTRIBUTE && arg1 != null) {
+            TypedValue resolved = new TypedValue();
+            if (!arg1.resolveAttribute(value.data, resolved, true)) {
+                return null;
+            }
+            if (resolved.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                    && resolved.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                return new android.graphics.drawable.ColorDrawable(
+                        resolved.data);
+            }
+            if (resolved.type == TypedValue.TYPE_REFERENCE) {
+                return getDrawable(resolved.data, arg1, densityDpi);
+            }
+            if (resolved.type == TypedValue.TYPE_STRING
+                    && resolved.resourceId != 0) {
+                return getDrawable(resolved.resourceId, arg1, densityDpi);
+            }
+            return null;
         }
         if (value.type >= TypedValue.TYPE_FIRST_COLOR_INT
                 && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
@@ -721,6 +753,15 @@ import tartine.fw.ThemeMode;
     public void updateConfiguration(Configuration arg0, DisplayMetrics arg1) {
         if (arg0 != null) {
             mConfiguration.setTo(arg0);
+            // The host theme is authoritative: AppCompat can hand a
+            // createConfigurationContext override computed from a stale or
+            // default night mode, which would otherwise flip the whole guest
+            // UI while the host is in light mode.
+            mConfiguration.uiMode = (mConfiguration.uiMode
+                    & ~Configuration.UI_MODE_NIGHT_MASK)
+                    | (ThemeMode.isDark()
+                            ? Configuration.UI_MODE_NIGHT_YES
+                            : Configuration.UI_MODE_NIGHT_NO);
         }
         if (arg1 != null) {
             mMetrics.setTo(arg1);

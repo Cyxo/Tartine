@@ -293,8 +293,18 @@ import tartine.fw.PermissionManager;
         if (arg0 == null) {
             throw new NullPointerException("overrideConfiguration");
         }
+        // AOSP ContextImpl.createConfigurationContext merges the override into
+        // a copy of the current configuration. Replacing it wholesale loses
+        // the device fields (and lets an all-bits AppCompat override poison
+        // the context with a bogus night mode).
+        Configuration merged = new Configuration(getResources().getConfiguration());
+        Configuration override = new Configuration(arg0);
+        if (override.uiMode == -1) {
+            override.uiMode = Configuration.UI_MODE_TYPE_UNDEFINED;
+        }
+        merged.updateFrom(override);
         Context context = new Context();
-        context.getResources().updateConfiguration(arg0,
+        context.getResources().updateConfiguration(merged,
                 getResources().getDisplayMetrics());
         return context;
     }

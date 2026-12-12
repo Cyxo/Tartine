@@ -13,6 +13,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tartine.fw.AppResourceHost;
+import tartine.fw.AppResources;
 import tartine.fw.ResValue;
 import tartine.fw.XmlNode;
 
@@ -28,6 +30,8 @@ class ResourceHostAdapterTest {
     private static final int STYLE_NULL_FALLBACK = 0x7F010002;
     private static final int STYLE_NULL_PARENT = 0x7F010003;
     private static final int STYLE_NULL_OVERRIDE = 0x7F010004;
+    private static final int STYLE_FRAMEWORK_PARENTED = 0x7F010005;
+    private static final int FRAMEWORK_STYLE = 0x01030001;
     private static final int COLOR_PRIMARY = 0x7F020000;
     private static final int LAYOUT_MAIN = 0x7F030000;
     private static final int DRAWABLE_ICON = 0x7F040000;
@@ -69,7 +73,10 @@ class ResourceHostAdapterTest {
                                         Fixtures.MapRow.ref(ATTR_TEXT, COLOR_PRIMARY))))),
                         new Fixtures.ArscEntry("NullOverride", List.of(
                                 Fixtures.Row.bag(0, STYLE_NULL_PARENT, List.of(
-                                        Fixtures.MapRow.ref(ATTR_TEXT, 0))))))),
+                                        Fixtures.MapRow.ref(ATTR_TEXT, 0))))),
+                        new Fixtures.ArscEntry("FrameworkParented", List.of(
+                                Fixtures.Row.bag(0, FRAMEWORK_STYLE,
+                                        List.of()))))),
                 new Fixtures.ArscType("color", List.of(
                         new Fixtures.ArscEntry("primary", List.of(
                                 Fixtures.Row.typed(0, BinaryXml.TYPE_COLOR_ARGB8,
@@ -139,6 +146,67 @@ class ResourceHostAdapterTest {
         assertEquals(0xFF00FF00, value.data);
         assertNull(adapter.attribute(0x01010099, new int[] {STYLE_APP}));
         assertNull(adapter.attribute(ATTR_TEXT, new int[0]));
+    }
+
+    @Test
+    void frameworkStyleParentAnswersThroughTheFrameworkHost() {
+        AppResources.installFrameworkHost(new FrameworkStyles());
+        try {
+            ResValue value = adapter.attribute(ATTR_TEXT,
+                    new int[] {STYLE_FRAMEWORK_PARENTED});
+
+            assertNotNull(value);
+            assertEquals(BinaryXml.TYPE_INT_DEC, value.type);
+            assertEquals(42, value.data);
+        } finally {
+            AppResources.installFrameworkHost(null);
+        }
+    }
+
+    /** Minimal framework host answering one platform-style attribute. */
+    private static final class FrameworkStyles implements AppResourceHost {
+        @Override
+        public ResValue value(int resId) {
+            return null;
+        }
+
+        @Override
+        public ResValue attribute(int attrId, int[] styles) {
+            return attrId == ATTR_TEXT && styles.length == 1
+                    && styles[0] == FRAMEWORK_STYLE
+                            ? new ResValue(BinaryXml.TYPE_INT_DEC, 42, null, 0)
+                            : null;
+        }
+
+        @Override
+        public XmlNode xml(int resId) {
+            return null;
+        }
+
+        @Override
+        public List<ResValue> arrayValues(int resId) {
+            return null;
+        }
+
+        @Override
+        public byte[] asset(String path) {
+            return null;
+        }
+
+        @Override
+        public String[] assetList(String dir) {
+            return null;
+        }
+
+        @Override
+        public String resourceName(int resId, int part) {
+            return null;
+        }
+
+        @Override
+        public int identifier(String name, String type, String pkg) {
+            return 0;
+        }
     }
 
     @Test
