@@ -18,6 +18,7 @@ public class ContextThemeWrapper extends ContextWrapper {
 
     private int mThemeResource;
     private Resources.Theme mTheme;
+    private Resources mOverrideResources;
     private Configuration mOverrideConfiguration;
     private LayoutInflater mInflater;
 
@@ -36,7 +37,7 @@ public class ContextThemeWrapper extends ContextWrapper {
     }
 
     public void applyOverrideConfiguration(Configuration overrideConfiguration) {
-        if (mTheme != null) {
+        if (mTheme != null || mOverrideResources != null) {
             throw new IllegalStateException(
                     "getResources() or getAssets() has already been called");
         }
@@ -45,6 +46,7 @@ public class ContextThemeWrapper extends ContextWrapper {
 
     protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(newBase);
+        mOverrideResources = null;
         if (mThemeResource != 0) {
             initializeTheme();
         }
@@ -56,8 +58,22 @@ public class ContextThemeWrapper extends ContextWrapper {
     }
 
     public Resources getResources() {
-        return getBaseContext() == null
-                ? super.getResources() : getBaseContext().getResources();
+        Context base = getBaseContext();
+        if (base == null) {
+            return super.getResources();
+        }
+        if (mOverrideConfiguration == null) {
+            return base.getResources();
+        }
+        // AOSP ContextThemeWrapper owns separate Resources once AppCompat
+        // applies a night-mode/locale override. Sharing the base Resources
+        // would silently discard that override; updating them in place would
+        // instead leak the app's explicit mode into every other context.
+        if (mOverrideResources == null) {
+            mOverrideResources = base.createConfigurationContext(
+                    mOverrideConfiguration).getResources();
+        }
+        return mOverrideResources;
     }
 
     public Object getSystemService(String name) {

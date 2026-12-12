@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.Looper;
 import android.view.ViewRootImpl;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 import tartine.fw.ActivityTaskManager;
@@ -195,6 +198,89 @@ final class GuestActivities implements ActivityTaskManager.Host {
             log.info("activities: result delivery to "
                     + request.caller().getClass().getName() + " failed: "
                     + e);
+        }
+    }
+
+    /**
+     * ActivityThread relaunch parity for Activity.recreate: replace the
+     * instance at the same stack position, carrying its launch identity,
+     * result linkage and saved state across the configuration change.
+     */
+    @Override
+    public void recreateActivity(Activity activity) {
+        onMain(() -> recreateActivityOnMain(activity));
+    }
+
+    private void recreateActivityOnMain(Activity activity) {
+        if (!stack.contains(activity)) {
+            log.info("activities: recreate ignored (not running): "
+                    + activity.getClass().getName());
+            return;
+        }
+        Activity replacement = instantiate(activity.getClass().getName());
+        if (replacement == null) {
+            return;
+        }
+        replacement.setTheme(activity.getThemeResId());
+        replacement.setIntent(activity.getIntent());
+        boolean top = activity.equals(stack.peek());
+        if (top) {
+            pause(activity);
+        }
+        activity.markChangingConfigurations();
+        Bundle state = new Bundle();
+        try {
+            activity.performSaveInstanceState(state);
+        } catch (RuntimeException | Error e) {
+            log.info("activities: state save before recreate failed: " + e);
+        }
+        replaceActivity(activity, replacement);
+        if (top) {
+            stop(activity);
+        }
+        destroy(activity);
+        try {
+            attachBaseContext(replacement);
+            replacement.performCreate(state);
+            if (top) {
+                replacement.performStart();
+                replacement.performResume();
+            }
+        } catch (RuntimeException | Error e) {
+            log.info("activities: recreate of " + activity.getClass().getName()
+                    + " failed: " + e);
+            stack.remove(replacement);
+            results.remove(replacement);
+            if (top) {
+                resumeTop();
+            }
+            return;
+        }
+        if (top && isCurrent(replacement)) {
+            attach(replacement);
+        }
+        log.info("activities: recreated " + replacement.getClass().getName()
+                + " (depth " + stack.size() + ")");
+    }
+
+    /** Replaces stack and startForResult links without changing task order. */
+    private void replaceActivity(Activity activity, Activity replacement) {
+        List<Activity> ordered = new ArrayList<>(stack);
+        ordered.set(ordered.indexOf(activity), replacement);
+        stack.clear();
+        for (int index = ordered.size() - 1; index >= 0; index--) {
+            stack.push(ordered.get(index));
+        }
+        ResultRequest request = results.remove(activity);
+        if (request != null) {
+            results.put(replacement, request);
+        }
+        for (Map.Entry<Activity, ResultRequest> entry : results.entrySet()) {
+            ResultRequest pending = entry.getValue();
+            if (pending.caller().equals(activity)) {
+                entry.setValue(new ResultRequest(replacement,
+                        pending.requestCode()));
+            }
         }
     }
 

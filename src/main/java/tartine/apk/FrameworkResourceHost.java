@@ -42,11 +42,12 @@ public final class FrameworkResourceHost implements AppResourceHost {
     private final ResourceHostAdapter adapter;
     private final ResourceTable table;
     private final ResourceTable.DeviceConfig device;
+    private volatile FrameworkResourceHost oppositeNight;
 
-    private FrameworkResourceHost(ResourceTable table, ResourceSource source,
+    private FrameworkResourceHost(ResourceTable table, ResourceHostAdapter adapter,
             ResourceTable.DeviceConfig device) {
         this.table = table;
-        this.adapter = new ResourceHostAdapter(table, source, device);
+        this.adapter = adapter;
         this.device = device;
     }
 
@@ -71,8 +72,10 @@ public final class FrameworkResourceHost implements AppResourceHost {
             ResourceTable.DeviceConfig device = new ResourceTable.DeviceConfig(
                     DisplayConfig.densityDpi(), Build.VERSION.SDK_INT,
                     ThemeMode.isDark());
-            FrameworkResourceHost host = new FrameworkResourceHost(table,
+            ResourceHostAdapter adapter = new ResourceHostAdapter(table,
                     ResourceSource.of(entries), device);
+            FrameworkResourceHost host = new FrameworkResourceHost(table,
+                    adapter, device);
             LOG.fine("framework resources: " + entries.size() + " entries, "
                     + table.ids() + " ids");
             return host;
@@ -95,6 +98,23 @@ public final class FrameworkResourceHost implements AppResourceHost {
             }
         }
         return entries;
+    }
+
+    @Override
+    public FrameworkResourceHost forNightMode(boolean night) {
+        if (device.night() == night) {
+            return this;
+        }
+        FrameworkResourceHost result = oppositeNight;
+        if (result == null) {
+            ResourceTable.DeviceConfig override = new ResourceTable.DeviceConfig(
+                    device.densityDpi(), device.sdkVersion(), night);
+            result = new FrameworkResourceHost(table,
+                    adapter.forNightMode(night), override);
+            result.oppositeNight = this;
+            oppositeNight = result;
+        }
+        return result;
     }
 
     @Override

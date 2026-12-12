@@ -644,14 +644,14 @@ import tartine.fw.ThemeMode;
      * shell replays it.
      */
     public XmlResourceParser getXml(int arg0) {
-        AppResourceHost host = appHost();
+        AppResourceHost host = resourceHost();
         if (host != null) {
             tartine.fw.XmlNode node = host.xml(arg0);
             if (node != null) {
                 return new XmlResourceParserImpl(node);
             }
         }
-        AppResourceHost framework = AppResources.frameworkHost();
+        AppResourceHost framework = frameworkResourceHost();
         if (framework != null) {
             tartine.fw.XmlNode node = framework.xml(arg0);
             if (node != null) {
@@ -748,20 +748,13 @@ import tartine.fw.ThemeMode;
      * AOSP Resources.updateConfiguration copies the caller's values into the
      * live ResourcesImpl configuration and metrics. AppCompat uses this when
      * applying a per-app locale or night mode, so keep those overrides until
-     * the host display configuration itself changes.
+     * the host display configuration itself changes. The host theme supplies
+     * the base configuration; an explicit app night-mode override may then
+     * replace its night bit, while FOLLOW_SYSTEM carries the base bit through.
      */
     public void updateConfiguration(Configuration arg0, DisplayMetrics arg1) {
         if (arg0 != null) {
             mConfiguration.setTo(arg0);
-            // The host theme is authoritative: AppCompat can hand a
-            // createConfigurationContext override computed from a stale or
-            // default night mode, which would otherwise flip the whole guest
-            // UI while the host is in light mode.
-            mConfiguration.uiMode = (mConfiguration.uiMode
-                    & ~Configuration.UI_MODE_NIGHT_MASK)
-                    | (ThemeMode.isDark()
-                            ? Configuration.UI_MODE_NIGHT_YES
-                            : Configuration.UI_MODE_NIGHT_NO);
         }
         if (arg1 != null) {
             mMetrics.setTo(arg1);
@@ -781,15 +774,36 @@ import tartine.fw.ThemeMode;
         return mSystemOnly ? null : AppResources.host();
     }
 
+    /** App table configured by this Resources, not by the process startup theme. */
+    private AppResourceHost resourceHost() {
+        AppResourceHost host = appHost();
+        return host == null ? null : host.forNightMode(isNightMode());
+    }
+
+    private AppResourceHost frameworkResourceHost() {
+        AppResourceHost host = AppResources.frameworkHost();
+        return host == null ? null : host.forNightMode(isNightMode());
+    }
+
+    private boolean isNightMode() {
+        refreshFromDisplayConfig();
+        return (mConfiguration.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static boolean isNightMode(Resources resources) {
+        return resources == null ? ThemeMode.isDark() : resources.isNightMode();
+    }
+
     private ResValue hostValue(int resId) {
         return hostValue(resId, 0);
     }
 
     private ResValue hostValue(int resId, int densityDpi) {
-        AppResourceHost host = appHost();
+        AppResourceHost host = resourceHost();
         ResValue value = host == null ? null : host.value(resId, densityDpi);
         if (value == null) {
-            AppResourceHost framework = AppResources.frameworkHost();
+            AppResourceHost framework = frameworkResourceHost();
             if (framework != null) {
                 value = framework.value(resId, densityDpi);
             }
@@ -813,12 +827,13 @@ import tartine.fw.ThemeMode;
      * resources (styles/themes) as well as the installed app table.
      */
     private static ResValue lookupAttribute(AppResourceHost host, int attrId,
-            int[] styles) {
-        ResValue value = host == null ? null : host.attribute(attrId, styles);
+            int[] styles, boolean night) {
+        ResValue value = host == null ? null
+                : host.forNightMode(night).attribute(attrId, styles);
         if (value == null) {
             AppResourceHost framework = AppResources.frameworkHost();
             if (framework != null) {
-                value = framework.attribute(attrId, styles);
+                value = framework.forNightMode(night).attribute(attrId, styles);
             }
         }
         return value;
@@ -839,10 +854,10 @@ import tartine.fw.ThemeMode;
 
     /** Bag values (arrays, plurals) as an ordered value list, or null. */
     private List<ResValue> hostArray(int resId) {
-        AppResourceHost host = appHost();
+        AppResourceHost host = resourceHost();
         List<ResValue> values = host == null ? null : host.arrayValues(resId);
         if (values == null) {
-            AppResourceHost framework = AppResources.frameworkHost();
+            AppResourceHost framework = frameworkResourceHost();
             if (framework != null) {
                 values = framework.arrayValues(resId);
             }
@@ -1060,7 +1075,8 @@ import tartine.fw.ThemeMode;
         private ResValue resolve(int attrId) {
             AppResourceHost host = mResources == null
                     ? AppResources.host() : mResources.appHost();
-            return Resources.lookupAttribute(host, attrId, styleIds());
+            return Resources.lookupAttribute(host, attrId, styleIds(),
+                    isNightMode(mResources));
         }
 
         /** Follows {@code ?attr} chains, bounded against a malformed theme. */
@@ -1119,6 +1135,7 @@ import tartine.fw.ThemeMode;
                 AttributeSet set, int[] attrs, int defStyleAttr, int defStyleRes) {
             AppResourceHost host = resources == null
                     ? AppResources.host() : resources.appHost();
+            boolean night = isNightMode(resources);
             List<Integer> styles = new ArrayList<>();
             if (theme != null) {
                 styles.addAll(theme.styles());
@@ -1128,7 +1145,7 @@ import tartine.fw.ThemeMode;
             }
             if (defStyleAttr != 0) {
                 ResValue defStyle = theme == null
-                        ? lookupAttribute(host, defStyleAttr, new int[0])
+                        ? lookupAttribute(host, defStyleAttr, new int[0], night)
                         : theme.resolveIndirection(defStyleAttr, 0);
                 if (defStyle != null && defStyle.type == TypedValue.TYPE_REFERENCE) {
                     styles.add(defStyle.data);
@@ -1155,13 +1172,13 @@ import tartine.fw.ThemeMode;
             }
             ResValue[] values = new ResValue[attrs.length];
             for (int i = 0; i < attrs.length; i++) {
-                values[i] = resolveAttribute(host, set, attrs[i], styleIds);
+                values[i] = resolveAttribute(host, set, attrs[i], styleIds, night);
             }
             return new TypedArray(resources, theme, attrs, values);
         }
 
         private static ResValue resolveAttribute(AppResourceHost host,
-                AttributeSet set, int attrId, int[] styleIds) {
+                AttributeSet set, int attrId, int[] styleIds, boolean night) {
             if (attrId == 0) {
                 return null;
             }
@@ -1170,7 +1187,7 @@ import tartine.fw.ThemeMode;
                 value = ((XmlResourceParserImpl) set).valueForAttribute(attrId);
             }
             if (value == null) {
-                value = lookupAttribute(host, attrId, styleIds);
+                value = lookupAttribute(host, attrId, styleIds, night);
             }
             // AOSP's AssetManager resolves ?attr values written in the
             // element's own attribute set against the theme before they
@@ -1180,7 +1197,7 @@ import tartine.fw.ThemeMode;
             int depth = 0;
             while (value != null && value.type == TypedValue.TYPE_ATTRIBUTE
                     && depth++ < 20) {
-                value = lookupAttribute(host, value.data, styleIds);
+                value = lookupAttribute(host, value.data, styleIds, night);
             }
             return value;
         }

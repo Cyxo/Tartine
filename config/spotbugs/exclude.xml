@@ -189,4 +189,12 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
+    <!-- Test fixture: night() deliberately hands the test its separate mutable
+         night-qualified resource table so it can declare day/night pairs. -->
+    <Match>
+        <Class name="tartine.fw.FakeAppResourceHost"/>
+        <Method name="night"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+
 </FindBugsFilter>

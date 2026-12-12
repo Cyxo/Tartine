@@ -27,6 +27,15 @@ public interface AppResourceHost {
      */
     ResValue value(int resId);
 
+    /**
+     * Returns a view whose {@code -night} qualifier selection follows one
+     * Resources configuration. Hosts without night-qualified values may keep
+     * returning themselves; asset and name lookups are configuration-neutral.
+     */
+    default AppResourceHost forNightMode(boolean night) {
+        return this;
+    }
+
     /** Resolves at an explicit density; hosts without that support use their device value. */
     default ResValue value(int resId, int densityDpi) {
         return value(resId);

@@ -445,12 +445,17 @@ public class Activity extends ContextThemeWrapper
     }
 
     /**
-     * AOSP Activity.isChangingConfigurations: the retain-instance flag.
-     * The shell never recreates an activity for a configuration change
-     * (a resize keeps the running instance), so it stays false.
+     * AOSP Activity.isChangingConfigurations: true while this instance is
+     * being torn down for a configuration-driven relaunch. Ordinary desktop
+     * resizes keep the running instance and leave the flag false.
      */
     public boolean isChangingConfigurations() {
         return mChangingConfigurations;
+    }
+
+    /** Host relaunch seam, called before the recreated instance is destroyed. */
+    public final void markChangingConfigurations() {
+        mChangingConfigurations = true;
     }
 
     /**
@@ -839,13 +844,12 @@ public class Activity extends ContextThemeWrapper
     }
 
     /**
-     * AOSP Activity.recreate: a configuration-driven recreation. The shell
-     * cannot swap the Activity instance mid-lifecycle yet, so the already
-     * refreshed resources and the next traversal stand in for the new
-     * instance; AppCompat calls this when the day/night configuration
-     * changes.
+     * AOSP Activity.recreate: ask the host to relaunch this activity with its
+     * current intent, theme and saved instance state. AppCompat uses the same
+     * path when its explicit or follow-system day/night mode changes.
      */
     public void recreate() {
+        tartine.fw.ActivityTaskManager.recreate(this);
     }
 
     /**

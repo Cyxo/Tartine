@@ -108,6 +108,13 @@ public final class ActivityTaskManager {
         }
 
         void finishActivity(Activity activity);
+
+        /**
+         * Relaunch for a configuration change. Headless hosts without
+         * recreation support keep the historical no-op behavior.
+         */
+        default void recreateActivity(Activity activity) {
+        }
     }
 
     /**
@@ -255,6 +262,17 @@ public final class ActivityTaskManager {
         }
         if (currentHost != null) {
             currentHost.finishActivity(activity);
+        }
+    }
+
+    /** Implements {@code Activity.recreate}: let the host relaunch in place. */
+    public static void recreate(Activity activity) {
+        Host currentHost;
+        synchronized (LOCK) {
+            currentHost = host;
+        }
+        if (currentHost != null) {
+            currentHost.recreateActivity(activity);
         }
     }
 

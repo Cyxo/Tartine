@@ -33,6 +33,7 @@ class ResourceHostAdapterTest {
     private static final int STYLE_FRAMEWORK_PARENTED = 0x7F010005;
     private static final int FRAMEWORK_STYLE = 0x01030001;
     private static final int COLOR_PRIMARY = 0x7F020000;
+    private static final int COLOR_NIGHT = 0x7F020001;
     private static final int LAYOUT_MAIN = 0x7F030000;
     private static final int DRAWABLE_ICON = 0x7F040000;
     private static final int DRAWABLE_FRAMEWORK_ALIAS = 0x7F040001;
@@ -80,7 +81,12 @@ class ResourceHostAdapterTest {
                 new Fixtures.ArscType("color", List.of(
                         new Fixtures.ArscEntry("primary", List.of(
                                 Fixtures.Row.typed(0, BinaryXml.TYPE_COLOR_ARGB8,
-                                        0xFF00FF00))))),
+                                        0xFF00FF00))),
+                        new Fixtures.ArscEntry("night", List.of(
+                                Fixtures.Row.typed(0, BinaryXml.TYPE_COLOR_ARGB8,
+                                        0xFFEEEEEE),
+                                Fixtures.Row.night(0, BinaryXml.TYPE_COLOR_ARGB8,
+                                        0xFF111111))))),
                 new Fixtures.ArscType("layout", List.of(
                         new Fixtures.ArscEntry("main", List.of(
                                 Fixtures.Row.file(0, "res/layout/main.xml"))))),
@@ -124,6 +130,17 @@ class ResourceHostAdapterTest {
         assertEquals(BinaryXml.TYPE_COLOR_ARGB8, color.type);
         assertEquals(0xFF00FF00, color.data);
         assertNull(adapter.value(0x7F0200FF));
+    }
+
+    @Test
+    void nightViewSelectsQualifiedValuesWithoutChangingTheBaseView() {
+        assertEquals(0xFFEEEEEE, adapter.value(COLOR_NIGHT).data);
+        assertEquals(0xFF111111,
+                adapter.forNightMode(true).value(COLOR_NIGHT).data);
+        assertEquals(0xFFEEEEEE,
+                adapter.forNightMode(true).forNightMode(false)
+                        .value(COLOR_NIGHT).data);
+        assertEquals(0xFFEEEEEE, adapter.value(COLOR_NIGHT).data);
     }
 
     @Test

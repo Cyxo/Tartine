@@ -33,6 +33,7 @@ public final class ResourceHostAdapter implements AppResourceHost {
     private final ResourceTable table;
     private final ResourceSource source;
     private final ResourceTable.DeviceConfig device;
+    private volatile ResourceHostAdapter oppositeNight;
 
     /**
      * Binds a parsed table to the APK it came from.
@@ -52,6 +53,22 @@ public final class ResourceHostAdapter implements AppResourceHost {
         this.table = table;
         this.source = source;
         this.device = device;
+    }
+
+    @Override
+    public ResourceHostAdapter forNightMode(boolean night) {
+        if (device.night() == night) {
+            return this;
+        }
+        ResourceHostAdapter result = oppositeNight;
+        if (result == null) {
+            ResourceTable.DeviceConfig override = new ResourceTable.DeviceConfig(
+                    device.densityDpi(), device.sdkVersion(), night);
+            result = new ResourceHostAdapter(table, source, override);
+            result.oppositeNight = this;
+            oppositeNight = result;
+        }
+        return result;
     }
 
     @Override
@@ -133,8 +150,8 @@ public final class ResourceHostAdapter implements AppResourceHost {
                 tartine.fw.AppResourceHost framework =
                         tartine.fw.AppResources.frameworkHost();
                 if (framework != null) {
-                    ResValue platform = framework.attribute(attrId,
-                            new int[] {styleId});
+                    ResValue platform = framework.forNightMode(device.night())
+                            .attribute(attrId, new int[] {styleId});
                     if (platform != null) {
                         return platform;
                     }

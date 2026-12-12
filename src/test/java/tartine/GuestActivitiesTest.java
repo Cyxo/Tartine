@@ -2,6 +2,7 @@ package tartine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -167,6 +168,30 @@ class GuestActivitiesTest {
     }
 
     @Test
+    void recreateRelaunchesTheTopWithItsStateAndLaunchIdentity() {
+        first.setTheme(THEME);
+        Intent intent = new Intent(Intent.ACTION_VIEW).putExtra("count", 11);
+        first.setIntent(intent);
+
+        first.recreate();
+
+        Activity replacement = activities.current();
+        assertNotSame(first, replacement);
+        assertTrue(replacement instanceof FirstActivity);
+        assertTrue(first.isDestroyed());
+        assertTrue(first.isChangingConfigurations());
+        assertEquals(THEME, replacement.getThemeResId());
+        assertSame(intent, replacement.getIntent());
+        assertEquals(1, activities.depth());
+        assertSame(replacement.getWindow().getDecorView(), root.getView());
+        assertEquals(List.of("FirstActivity.onPause",
+                "FirstActivity.onSaveInstanceState",
+                "FirstActivity.onStop", "FirstActivity.onDestroy",
+                "FirstActivity.onCreate:restored", "FirstActivity.onStart",
+                "FirstActivity.onResume"), events);
+    }
+
+    @Test
     void startForResultDeliversTheChildResultBeforeResumingTheCaller() {
         first.startActivityForResult(
                 new Intent(first, SecondActivity.class), 7);
@@ -284,7 +309,14 @@ class GuestActivitiesTest {
         @Override
         protected void onCreate(Bundle state) {
             super.onCreate(state);
-            record("onCreate");
+            record(state == null ? "onCreate" : "onCreate:restored");
+        }
+
+        @Override
+        protected void onSaveInstanceState(Bundle state) {
+            record("onSaveInstanceState");
+            state.putString("marker", "saved");
+            super.onSaveInstanceState(state);
         }
 
         @Override

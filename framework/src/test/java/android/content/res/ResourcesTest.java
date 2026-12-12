@@ -1,6 +1,7 @@
 package android.content.res;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import android.content.Context;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import java.io.InputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -177,10 +179,8 @@ class ResourcesTest {
         resources.updateConfiguration(configuration, metrics);
 
         assertEquals(1.4f, resources.getConfiguration().fontScale);
-        // The host theme owns the night bit: a caller-supplied night mode
-        // does not override it.
         assertEquals(Configuration.UI_MODE_TYPE_NORMAL
-                | Configuration.UI_MODE_NIGHT_NO,
+                | Configuration.UI_MODE_NIGHT_YES,
                 resources.getConfiguration().uiMode);
         assertEquals(2.0f, resources.getDisplayMetrics().density);
         assertEquals(320, resources.getDisplayMetrics().densityDpi);
@@ -188,23 +188,59 @@ class ResourcesTest {
     }
 
     @Test
-    void hostThemeOverridesCallerNightMode() {
+    void callerNightModeOverridesTheHostTheme() {
         ThemeMode.setDark(true);
-        try {
-            Resources resources = new Resources();
-            Configuration configuration = new Configuration(
-                    resources.getConfiguration());
-            configuration.uiMode = Configuration.UI_MODE_TYPE_NORMAL
-                    | Configuration.UI_MODE_NIGHT_NO;
+        Resources resources = new Resources();
+        Configuration configuration = new Configuration(
+                resources.getConfiguration());
+        configuration.uiMode = Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO;
 
-            resources.updateConfiguration(configuration, null);
+        resources.updateConfiguration(configuration, null);
 
-            assertEquals(Configuration.UI_MODE_TYPE_NORMAL
-                    | Configuration.UI_MODE_NIGHT_YES,
-                    resources.getConfiguration().uiMode);
-        } finally {
-            ThemeMode.setDark(false);
-        }
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO,
+                resources.getConfiguration().uiMode);
+    }
+
+    @Test
+    void resourceValuesAndThemesFollowPerContextNightMode() {
+        int colorId = 0x7F060001;
+        int styleId = 0x7F150001;
+        int attrId = 0x7F040001;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(colorId, FakeAppResourceHost.typed(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xFFEEEEEE));
+        host.night().putValue(colorId, FakeAppResourceHost.typed(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xFF111111));
+        host.putStyleAttribute(styleId, attrId, FakeAppResourceHost.typed(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xFF223344));
+        host.night().putStyleAttribute(styleId, attrId, FakeAppResourceHost.typed(
+                TypedValue.TYPE_INT_COLOR_ARGB8, 0xFFDDCCBB));
+        AppResources.install(host);
+        Resources resources = new Resources();
+        Resources.Theme theme = resources.newTheme();
+        theme.applyStyle(styleId, true);
+        TypedValue resolved = new TypedValue();
+
+        assertEquals(0xFFEEEEEE, resources.getColor(colorId));
+        assertTrue(theme.resolveAttribute(attrId, resolved, true));
+        assertEquals(0xFF223344, resolved.data);
+
+        Configuration night = new Configuration(resources.getConfiguration());
+        night.uiMode = Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_YES;
+        resources.updateConfiguration(night, null);
+
+        assertEquals(0xFF111111, resources.getColor(colorId));
+        assertTrue(theme.resolveAttribute(attrId, resolved, true));
+        assertEquals(0xFFDDCCBB, resolved.data);
+
+        Configuration day = new Configuration(night);
+        day.uiMode = Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO;
+        resources.updateConfiguration(day, null);
+        assertEquals(0xFFEEEEEE, resources.getColor(colorId));
     }
 
     @Test
@@ -222,6 +258,43 @@ class ResourcesTest {
                 config.screenWidthDp);
         assertEquals(Configuration.UI_MODE_TYPE_NORMAL
                 | Configuration.UI_MODE_NIGHT_NO, config.uiMode);
+    }
+
+    @Test
+    void themedContextOwnsItsExplicitNightOverride() {
+        Context base = new Context();
+        ContextThemeWrapper themed = new ContextThemeWrapper(base, 0);
+        Configuration override = new Configuration();
+        override.uiMode = Configuration.UI_MODE_NIGHT_YES;
+
+        themed.applyOverrideConfiguration(override);
+
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_YES,
+                themed.getResources().getConfiguration().uiMode);
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO,
+                base.getResources().getConfiguration().uiMode);
+        assertNotSame(base.getResources(), themed.getResources());
+        assertSame(themed.getResources(), themed.getResources());
+    }
+
+    @Test
+    void themedContextCanOverrideDarkHostToLight() {
+        ThemeMode.setDark(true);
+        Context base = new Context();
+        ContextThemeWrapper themed = new ContextThemeWrapper(base, 0);
+        Configuration override = new Configuration();
+        override.uiMode = Configuration.UI_MODE_NIGHT_NO;
+
+        themed.applyOverrideConfiguration(override);
+
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_NO,
+                themed.getResources().getConfiguration().uiMode);
+        assertEquals(Configuration.UI_MODE_TYPE_NORMAL
+                | Configuration.UI_MODE_NIGHT_YES,
+                base.getResources().getConfiguration().uiMode);
     }
 
     @Test

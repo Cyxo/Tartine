@@ -29,6 +29,20 @@ public final class FakeAppResourceHost implements AppResourceHost {
     private final Map<Integer, Name> names = new LinkedHashMap<>();
     private final Map<String, Integer> identifiers = new LinkedHashMap<>();
     private final Map<String, byte[]> assets = new LinkedHashMap<>();
+    private FakeAppResourceHost nightHost;
+
+    /** The night-qualified fixture table, created on first use. */
+    public FakeAppResourceHost night() {
+        if (nightHost == null) {
+            nightHost = new FakeAppResourceHost();
+        }
+        return nightHost;
+    }
+
+    @Override
+    public FakeAppResourceHost forNightMode(boolean night) {
+        return night && nightHost != null ? nightHost : this;
+    }
 
     /** A value that carries no resolved text (int, color, dimension, ...). */
     public static ResValue typed(int type, int data) {
