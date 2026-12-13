@@ -29,6 +29,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.OutcomeReceiver;
+import android.os.Parcel;
 import android.os.Parcelable;
 import android.util.AttributeSet;
 import android.util.LongSparseArray;
@@ -1240,6 +1241,34 @@ import java.util.function.Consumer;
     @SuppressWarnings("unchecked")
     protected <T extends View> T findViewTraversal(int arg0) {
         return arg0 == mID ? (T) this : null;
+    }
+
+    /** AOSP View.BaseSavedState: the common view-state Parcelable base. */
+    public static class BaseSavedState implements Parcelable {
+        private final Parcelable mSuperState;
+
+        public BaseSavedState(Parcelable superState) {
+            mSuperState = superState;
+        }
+
+        public BaseSavedState(Parcel source) {
+            mSuperState = source.readParcelable(
+                    BaseSavedState.class.getClassLoader());
+        }
+
+        public Parcelable getSuperState() {
+            return mSuperState;
+        }
+
+        @Override
+        public int describeContents() {
+            return 0;
+        }
+
+        @Override
+        public void writeToParcel(Parcel out, int flags) {
+            out.writeParcelable(mSuperState, flags);
+        }
     }
 
     @SuppressWarnings("unchecked")
