@@ -100,11 +100,11 @@ public class ExpandableListView extends AbsListView<ExpandableListAdapter> {
                 int children = mAdapter.getChildrenCount(group);
                 for (int child = 0; child < children; child++) {
                     if (rowIndex == position) {
+                        long id = mAdapter.getChildId(group, child);
                         if (mAdapter.isChildSelectable(group, child)
                                 && mOnChildClickListener != null) {
                             mOnChildClickListener.onChildClick(this, row,
-                                    group, child,
-                                    mAdapter.getChildId(group, child));
+                                    group, child, id);
                         }
                         return;
                     }

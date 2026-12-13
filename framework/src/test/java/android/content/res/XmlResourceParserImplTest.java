@@ -74,6 +74,19 @@ class XmlResourceParserImplTest {
     }
 
     @Test
+    void idAttributeResourceValueReadsTheUnnamespacedId() {
+        int itemId = 0x7F0C007A;
+        XmlNode.Attribute id = new XmlNode.Attribute(null, "id", 0,
+                TypedValue.TYPE_REFERENCE, itemId, null);
+        XmlNode root = new XmlNode(null, "item", List.of(id), List.of());
+        host.putDocument(LAYOUT, root);
+        XmlResourceParser parser = new Context().getResources().getLayout(LAYOUT);
+        parser.next();
+
+        assertEquals(itemId, parser.getIdAttributeResourceValue(-1));
+    }
+
+    @Test
     void siblingsKeepTheirParentChildDepth() {
         // A selector's items are siblings: AOSP reports each at the same
         // depth as the element's children (the multi-item loop relies on it).

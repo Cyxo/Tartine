@@ -360,7 +360,13 @@ final class XmlResourceParserImpl implements XmlResourceParser {
 
     @Override
     public int getIdAttributeResourceValue(int defaultValue) {
-        return defaultValue;
+        int index = findAttribute(null, "id");
+        if (index < 0) {
+            index = findAttribute(
+                    "http://schemas.android.com/apk/res/android", "id");
+        }
+        return index < 0 ? defaultValue
+                : getAttributeResourceValue(index, defaultValue);
     }
 
     @Override
