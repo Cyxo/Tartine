@@ -9,6 +9,7 @@ import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
 import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
 import static org.lwjgl.glfw.GLFW.glfwGetClipboardString;
 import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
+import static org.lwjgl.glfw.GLFW.glfwGetKeyName;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowContentScale;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwInit;
@@ -494,7 +495,7 @@ final class GlfwHostDisplay implements DisplayLoop {
     private void installEventCallbacks(long window) {
         glfwSetKeyCallback(window, (win, key, scancode, action, mods) ->
                 events.publish(new HostDisplay.Key(key, scancode,
-                        action(action), mods)));
+                        action(action), mods, glfwGetKeyName(key, scancode))));
         glfwSetCharCallback(window, (win, codepoint) ->
                 events.publish(new HostDisplay.Text(codepoint)));
         glfwSetCursorPosCallback(window, (win, x, y) -> {

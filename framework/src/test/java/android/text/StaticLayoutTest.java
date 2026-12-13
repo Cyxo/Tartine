@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,8 +77,15 @@ class StaticLayoutTest {
     private static StaticLayout build(String text, int start, int end,
             boolean includePad, float spacingAdd, float spacingMul,
             TextPaint paint) {
+        return build(text, start, end, includePad, spacingAdd, spacingMul,
+                paint, 100);
+    }
+
+    private static StaticLayout build(String text, int start, int end,
+            boolean includePad, float spacingAdd, float spacingMul,
+            TextPaint paint, int width) {
         return StaticLayout.Builder
-                .obtain(text, start, end, paint, 100)
+                .obtain(text, start, end, paint, width)
                 .setIncludePad(includePad)
                 .setLineSpacing(spacingAdd, spacingMul)
                 .build();
@@ -389,5 +398,63 @@ class StaticLayoutTest {
         // lines. This is the difference the device line height exposed.
         assertEquals(122, build("a\nb", 0, 3, true, 0.0f, 1.0f, paint)
                 .getHeight());
+    }
+
+    @Test
+    void selectionPathCoversTheSelectedRangeOnOneLine() {
+        StaticLayout layout = build(false, 0.0f);
+        Path path = new Path();
+
+        layout.getSelectionPath(0, 2, path);
+
+        RectF bounds = new RectF();
+        path.computeBounds(bounds, true);
+        assertEquals(0.0f, bounds.left, 0.01f);
+        assertEquals(12.0f, bounds.right, 0.01f);   // 2 chars at 6px
+        assertEquals(0.0f, bounds.top, 0.01f);
+        assertEquals(19.0f, bounds.bottom, 0.01f);
+    }
+
+    @Test
+    void selectionPathSpansBothEdgesWhenTheSelectionWrapsLines() {
+        StaticLayout layout = build("abcd efgh", 0, 9, false, 0.0f, 1.0f,
+                new FixedPaint(), 30);
+        Path path = new Path();
+
+        layout.getSelectionPath(1, 9, path);
+
+        RectF bounds = new RectF();
+        path.computeBounds(bounds, true);
+        // Line 0 highlights from the start offset to the layout's right
+        // edge; line 1 runs from the left edge to the end offset.
+        assertEquals(0.0f, bounds.left, 0.01f);
+        assertEquals(30.0f, bounds.right, 0.01f);
+        assertEquals(0.0f, bounds.top, 0.01f);
+        assertEquals(38.0f, bounds.bottom, 0.01f);
+    }
+
+    @Test
+    void anEmptySelectionProducesAnEmptyPath() {
+        StaticLayout layout = build(false, 0.0f);
+        Path path = new Path();
+
+        layout.getSelectionPath(1, 1, path);
+
+        assertTrue(path.isEmpty());
+    }
+
+    @Test
+    void cursorPathIsVerticalBarAtThePrimaryHorizontal() {
+        StaticLayout layout = build(false, 0.0f);
+        Path path = new Path();
+
+        layout.getCursorPath(1, path, "hi");
+
+        RectF bounds = new RectF();
+        path.computeBounds(bounds, true);
+        assertEquals(5.5f, bounds.left, 0.01f);     // 6 - 0.5
+        assertEquals(5.5f, bounds.right, 0.01f);
+        assertEquals(0.0f, bounds.top, 0.01f);
+        assertEquals(19.0f, bounds.bottom, 0.01f);
     }
 }

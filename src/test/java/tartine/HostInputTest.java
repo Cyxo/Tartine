@@ -30,6 +30,21 @@ class HostInputTest {
     }
 
     @Test
+    void keyLabelWinsOverTheUsPositionOnNonUsLayouts() {
+        // GLFW_KEY_Q on an AZERTY host is the key labelled A (and the key
+        // labelled Q sits at GLFW_KEY_A). Shortcuts follow the label.
+        assertEquals(KeyEvent.KEYCODE_A, HostInput.keyCode(81, "a"));
+        assertEquals(KeyEvent.KEYCODE_Q, HostInput.keyCode(65, "q"));
+    }
+
+    @Test
+    void unnamedKeysKeepTheUsPositionMapping() {
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, HostInput.keyCode(263, null));
+        assertEquals(KeyEvent.KEYCODE_MOVE_HOME, HostInput.keyCode(268, ""));
+        assertEquals(KeyEvent.KEYCODE_A, HostInput.keyCode(65, null));
+    }
+
+    @Test
     void cursorLeaveEndsTheHoverSessionOnce() {
         HoverView view = new HoverView();
         HostInput input = new HostInput(rootFor(view));

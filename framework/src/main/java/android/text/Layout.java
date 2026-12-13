@@ -350,7 +350,21 @@ import java.util.List;
     }
 
     public void getCursorPath(int arg0, Path arg1, CharSequence arg2) {
-
+        // AOSP Layout.getCursorPath: a vertical segment at the primary
+        // horizontal across the line box. The shift/alt meta-state caps and
+        // arrow marks read TextKeyListener's editing-buffer spans, which the
+        // editor bridge does not attach yet, so the plain bar is drawn.
+        if (arg1 == null || text == null) {
+            return;
+        }
+        arg1.reset();
+        int point = Math.max(0, Math.min(arg0, text.length()));
+        int line = getLineForOffset(point);
+        int top = getLineTop(line);
+        int bottom = getLineBottom(line, false);
+        float h = Math.max(0.5f, getPrimaryHorizontal(point) - 0.5f);
+        arg1.moveTo(h, top);
+        arg1.lineTo(h, bottom);
     }
 
     public static float getDesiredWidth(CharSequence arg0, TextPaint arg1) {
@@ -682,7 +696,49 @@ import java.util.List;
     }
 
     public void getSelectionPath(int arg0, int arg1, Path arg2) {
+        // AOSP Layout.getSelectionPath: one rectangle per line the selection
+        // touches. This is also the geometry Compose's TextLayout delegates
+        // to for its text-field selection highlight.
+        if (arg2 == null) {
+            return;
+        }
+        arg2.reset();
+        if (text == null || arg0 == arg1) {
+            return;
+        }
+        int start = Math.min(arg0, arg1);
+        int end = Math.max(arg0, arg1);
+        start = Math.max(0, Math.min(start, text.length()));
+        end = Math.max(0, Math.min(end, text.length()));
+        if (start >= text.length() || end <= start) {
+            return;
+        }
+        int startLine = getLineForOffset(start);
+        int endLine = getLineForOffset(end);
+        if (startLine == endLine) {
+            addSelectionBox(startLine, getPrimaryHorizontal(start),
+                    getPrimaryHorizontal(end), arg2);
+            return;
+        }
+        // The start line extends from the first selected character to the
+        // layout's right edge; full middle lines span the width; the end
+        // line stops at the final selected character.
+        addSelectionBox(startLine, getPrimaryHorizontal(start), width, arg2);
+        for (int line = startLine + 1; line < endLine; line++) {
+            addSelectionBox(line, 0.0f, width, arg2);
+        }
+        addSelectionBox(endLine, 0.0f, getPrimaryHorizontal(end), arg2);
+    }
 
+    /** Adds one non-empty selection box for {@code line} to {@code dest}. */
+    private void addSelectionBox(int line, float h1, float h2, Path dest) {
+        float left = Math.min(h1, h2);
+        float right = Math.max(h1, h2);
+        if (right <= left) {
+            return;
+        }
+        dest.addRect(left, getLineTop(line), right,
+                getLineBottom(line, false), Path.Direction.CW);
     }
 
     public boolean getShiftDrawingOffsetForStartOverhang() {

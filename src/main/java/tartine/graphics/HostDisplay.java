@@ -96,9 +96,18 @@ public interface HostDisplay extends AutoCloseable {
     record FocusChanged(boolean focused) implements Event {
     }
 
-    /** A desktop key transition; key/scancode/modifiers are GLFW values. */
-    record Key(int key, int scancode, Action action, int mods)
+    /**
+     * A desktop key transition; key/scancode/modifiers are GLFW values.
+     * {@code keyName} is GLFW's layout-specific name for the key (null for
+     * non-printable keys), so shortcut mapping can follow the key label on
+     * non-US host layouts instead of the US-position key code.
+     */
+    record Key(int key, int scancode, Action action, int mods, String keyName)
             implements Event {
+        /** Key event without a layout-specific name (test/headless seam). */
+        public Key(int key, int scancode, Action action, int mods) {
+            this(key, scancode, action, mods, null);
+        }
     }
 
     /** A Unicode code point typed into the window. */

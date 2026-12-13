@@ -155,7 +155,7 @@ final class HostInput {
     }
 
     private void dispatchKey(HostDisplay.Key key) {
-        int keyCode = keyCode(key.key());
+        int keyCode = keyCode(key.key(), key.keyName());
         long now = SystemClock.uptimeMillis();
         if (key.action() == HostDisplay.Action.PRESS) {
             downTime = now;
@@ -247,6 +247,59 @@ final class HostInput {
 
     private static boolean isModifierKey(int keyCode) {
         return KeyEvent.isModifierKey(keyCode);
+    }
+
+    /** AOSP key code for a printable key label, or 0 when unmapped. */
+    private static int keyCodeForName(String name) {
+        if (name == null || name.length() != 1) {
+            return 0;
+        }
+        char c = Character.toUpperCase(name.charAt(0));
+        if (c >= 'A' && c <= 'Z') {
+            return KeyEvent.KEYCODE_A + (c - 'A');
+        }
+        if (c >= '0' && c <= '9') {
+            return KeyEvent.KEYCODE_0 + (c - '0');
+        }
+        switch (c) {
+            case ' ':
+                return KeyEvent.KEYCODE_SPACE;
+            case '\'':
+                return KeyEvent.KEYCODE_APOSTROPHE;
+            case ',':
+                return KeyEvent.KEYCODE_COMMA;
+            case '-':
+                return KeyEvent.KEYCODE_MINUS;
+            case '.':
+                return KeyEvent.KEYCODE_PERIOD;
+            case '/':
+                return KeyEvent.KEYCODE_SLASH;
+            case ';':
+                return KeyEvent.KEYCODE_SEMICOLON;
+            case '=':
+                return KeyEvent.KEYCODE_EQUALS;
+            case '[':
+                return KeyEvent.KEYCODE_LEFT_BRACKET;
+            case '\\':
+                return KeyEvent.KEYCODE_BACKSLASH;
+            case ']':
+                return KeyEvent.KEYCODE_RIGHT_BRACKET;
+            case '`':
+                return KeyEvent.KEYCODE_GRAVE;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * Layout-aware mapping: GLFW names keys after their US position, so on an
+     * AZERTY host the key labelled A arrives as GLFW_KEY_Q. Android shortcuts
+     * (Ctrl+A select-all, Compose's key input) expect the key the user read
+     * off the keyboard, so the layout-specific name wins when there is one.
+     */
+    static int keyCode(int glfwKey, String keyName) {
+        int named = keyCodeForName(keyName);
+        return named != 0 ? named : keyCode(glfwKey);
     }
 
     /**

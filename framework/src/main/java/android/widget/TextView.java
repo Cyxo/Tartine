@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
@@ -24,6 +26,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -75,6 +78,17 @@ public class TextView extends View {
     private CharSequence mText = "";
     private InputFilter[] mFilters = NO_FILTERS;
 
+    /**
+     * AOSP TextView.mHighlightColor / mHighlightPaint: the themed
+     * textColorHighlight (the framework default is #6633B5E5) paints the
+     * selection box and the caret. Compose text fields draw their own
+     * selection on top of the framework Layout geometry; this pair covers
+     * the XML EditText/selectable-text path.
+     */
+    private int mHighlightColor = 0x6633B5E5;
+    private final Path mHighlightPath = new Path();
+    private final Paint mHighlightPaint = new Paint();
+
     /** AOSP TextView.mEditableFactory: installed by editors/emoji helpers. */
     private Editable.Factory mEditableFactory = Editable.Factory.getInstance();
 
@@ -125,6 +139,11 @@ public class TextView extends View {
     private int mSelectionStart;
     private int mSelectionEnd;
     private boolean mTextIsSelectable;
+    /** Live press-drag selection anchor, -1 when no gesture is down. */
+    private int mTouchSelectionAnchor = -1;
+    private long mLastTapTime;
+    private float mLastTapX;
+    private float mLastTapY;
     private int mAutoLinkMask;
     private boolean mLinksClickable = true;
     private boolean mExplicitTextColor;
@@ -421,11 +440,105 @@ public class TextView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (handleSelectionTouch(event)) {
+            return true;
+        }
         if (mMovementMethod != null && mText instanceof Spannable
                 && mMovementMethod.onTouchEvent(this, (Spannable) mText, event)) {
             return true;
         }
         return super.onTouchEvent(event);
+    }
+
+    /**
+     * AOSP Editor's touch-selection core for editable and explicitly
+     * selectable text: a press places the caret (or, on a double tap, selects
+     * the word under the pointer), and a press-drag extends the selection
+     * from the press offset. Returns false when the event is not a selection
+     * gesture so movement methods and View's click handling still see it.
+     */
+    private boolean handleSelectionTouch(MotionEvent event) {
+        if ((!(mText instanceof Editable) && !mTextIsSelectable) || mLayout == null) {
+            return false;
+        }
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!isFocused()) {
+                requestFocus();
+            }
+            int offset = getOffsetForPosition(event.getX(), event.getY());
+            long now = event.getEventTime();
+            int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            boolean doubleTap = now - mLastTapTime <= ViewConfiguration.getDoubleTapTimeout()
+                    && Math.abs(event.getX() - mLastTapX) <= slop
+                    && Math.abs(event.getY() - mLastTapY) <= slop;
+            mLastTapTime = doubleTap ? 0 : now;
+            mLastTapX = event.getX();
+            mLastTapY = event.getY();
+            if (doubleTap) {
+                selectWordAt(offset);
+                mTouchSelectionAnchor = -1;
+            } else {
+                mTouchSelectionAnchor = offset;
+                setSelection(offset);
+            }
+            invalidate();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_MOVE && mTouchSelectionAnchor >= 0) {
+            int offset = getOffsetForPosition(event.getX(), event.getY());
+            setSelection(mTouchSelectionAnchor, offset);
+            invalidate();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (mTouchSelectionAnchor >= 0) {
+                mTouchSelectionAnchor = -1;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Selects the word (letters, digits, underscore) around {@code offset}. */
+    private void selectWordAt(int offset) {
+        CharSequence text = getText();
+        if (text.length() == 0) {
+            setSelection(0);
+            return;
+        }
+        int point = Math.max(0, Math.min(offset, text.length() - 1));
+        int start = point;
+        int end = point;
+        while (start > 0 && isWordChar(text.charAt(start - 1))) {
+            start--;
+        }
+        while (end < text.length() && isWordChar(text.charAt(end))) {
+            end++;
+        }
+        if (start == end) {
+            setSelection(point);
+        } else {
+            setSelection(start, end);
+        }
+    }
+
+    private static boolean isWordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    /**
+     * AOSP TextView.getOffsetForPosition: the character offset nearest the
+     * given view-local point, past the compound padding the layout is drawn
+     * inside.
+     */
+    public int getOffsetForPosition(float x, float y) {
+        if (mLayout == null) {
+            return 0;
+        }
+        int line = mLayout.getLineForVertical((int) (y - getExtendedPaddingTop()));
+        return mLayout.getOffsetForHorizontal(line,
+                x - getCompoundPaddingLeft());
     }
 
     public void setText(CharSequence text) {
@@ -863,6 +976,18 @@ public class TextView extends View {
         return mTextIsSelectable;
     }
 
+    /** AOSP TextView.setHighlightColor: the selection/cursor paint color. */
+    public void setHighlightColor(int color) {
+        if (mHighlightColor != color) {
+            mHighlightColor = color;
+            invalidate();
+        }
+    }
+
+    public int getHighlightColor() {
+        return mHighlightColor;
+    }
+
     public int getAutoLinkMask() {
         return mAutoLinkMask;
     }
@@ -1185,12 +1310,55 @@ public class TextView extends View {
             applyHintLayout(canvas);
             mText = saved;
             mCurTextColor = savedColor;
+            // An empty focused editor still shows its caret over the hint.
+            int hintSave = canvas.save();
+            canvas.translate(getCompoundPaddingLeft(), getExtendedPaddingTop());
+            drawSelectionAndCursor(canvas);
+            canvas.restoreToCount(hintSave);
             return;
         }
         int save = canvas.save();
         canvas.translate(getCompoundPaddingLeft(), getExtendedPaddingTop());
+        drawSelectionAndCursor(canvas);
         mLayout.draw(canvas);
         canvas.restoreToCount(save);
+    }
+
+    /**
+     * AOSP TextView.onDraw's selection-highlight and cursor stages: a focused
+     * editable (or explicitly selectable) text paints the selected range and,
+     * when the selection is collapsed, a caret bar. The geometry comes from
+     * {@link Layout#getSelectionPath}/{@link Layout#getCursorPath}, the same
+     * calls Compose uses for its own text fields.
+     */
+    private void drawSelectionAndCursor(Canvas canvas) {
+        boolean editable = mText instanceof Editable;
+        if (!isFocused() || (!editable && !mTextIsSelectable)) {
+            return;
+        }
+        mHighlightPaint.setAntiAlias(true);
+        if (mSelectionStart != mSelectionEnd) {
+            mHighlightPath.reset();
+            mLayout.getSelectionPath(mSelectionStart, mSelectionEnd,
+                    mHighlightPath);
+            if (!mHighlightPath.isEmpty()) {
+                mHighlightPaint.setStyle(Paint.Style.FILL);
+                mHighlightPaint.setColor(mHighlightColor);
+                canvas.drawPath(mHighlightPath, mHighlightPaint);
+            }
+            return;
+        }
+        if (!editable) {
+            return;
+        }
+        mHighlightPath.reset();
+        mLayout.getCursorPath(mSelectionEnd, mHighlightPath, getText());
+        if (!mHighlightPath.isEmpty()) {
+            mHighlightPaint.setStyle(Paint.Style.STROKE);
+            mHighlightPaint.setStrokeWidth(2.0f);
+            mHighlightPaint.setColor(mHighlightColor | 0xFF000000);
+            canvas.drawPath(mHighlightPath, mHighlightPaint);
+        }
     }
 
     /** AOSP TextView.onDraw's four compound slots, in their local bounds. */

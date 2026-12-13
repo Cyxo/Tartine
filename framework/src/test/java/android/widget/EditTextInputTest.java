@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.Layout;
 import android.text.Spanned;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,11 +29,13 @@ import tartine.gfx.testing.RecordingBackend;
 class EditTextInputTest {
 
     private final Context context = new Context();
+    private RecordingBackend backend;
 
     @BeforeEach
     void installBackend() {
         GfxBackend.uninstall();
-        GfxBackend.install(new RecordingBackend());
+        backend = new RecordingBackend();
+        GfxBackend.install(backend);
     }
 
     @AfterEach
@@ -195,6 +199,114 @@ class EditTextInputTest {
         EditText editor = editor("abc");
 
         assertSelection(editor, 3, 3);
+    }
+
+    @Test
+    void selectAllShortcutSelectsTheWholeBuffer() {
+        EditText editor = editor("abcd");
+        editor.setSelection(1);
+
+        down(editor, KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON);
+
+        assertSelection(editor, 0, 4);
+    }
+
+    @Test
+    void selectAllShortcutLeavesTheBufferIntact() {
+        EditText editor = editor("abc");
+
+        down(editor, KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON);
+
+        assertEquals("abc", editor.getText().toString());
+    }
+
+    @Test
+    void pressDragExtendsSelectionFromThePressOffset() {
+        EditText editor = measuredEditor("abcd");
+        Layout layout = editor.getLayout();
+        int left = editor.getCompoundPaddingLeft();
+        float y = editor.getExtendedPaddingTop() + layout.getLineBottom(0) / 2.0f;
+        float from = left + layout.getPrimaryHorizontal(1);
+        float to = left + layout.getPrimaryHorizontal(3);
+        long t = 1000L;
+
+        assertTrue(editor.dispatchTouchEvent(MotionEvent.obtain(t, t,
+                MotionEvent.ACTION_DOWN, from, y, 0)));
+        assertSelection(editor, 1, 1);
+
+        assertTrue(editor.dispatchTouchEvent(MotionEvent.obtain(t, t + 40,
+                MotionEvent.ACTION_MOVE, to, y, 0)));
+        assertSelection(editor, 1, 3);
+
+        assertTrue(editor.dispatchTouchEvent(MotionEvent.obtain(t, t + 60,
+                MotionEvent.ACTION_UP, to, y, 0)));
+    }
+
+    @Test
+    void doubleTapSelectsTheWordUnderThePointer() {
+        EditText editor = measuredEditor("one two");
+        Layout layout = editor.getLayout();
+        int left = editor.getCompoundPaddingLeft();
+        float y = editor.getExtendedPaddingTop() + layout.getLineBottom(0) / 2.0f;
+        float x = left + layout.getPrimaryHorizontal(5);
+        long t = 2000L;
+
+        editor.dispatchTouchEvent(MotionEvent.obtain(t, t,
+                MotionEvent.ACTION_DOWN, x, y, 0));
+        editor.dispatchTouchEvent(MotionEvent.obtain(t, t + 20,
+                MotionEvent.ACTION_UP, x, y, 0));
+        assertTrue(editor.dispatchTouchEvent(MotionEvent.obtain(t, t + 100,
+                MotionEvent.ACTION_DOWN, x, y, 0)));
+
+        assertSelection(editor, 4, 7);
+    }
+
+    @Test
+    void focusedEditorPaintsItsSelectionHighlight() {
+        EditText editor = measuredEditor("abcd");
+        editor.setSelection(1, 3);
+        assertTrue(editor.requestFocus());
+
+        List<String> ops = draw(editor);
+
+        assertTrue(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
+                && op.contains("color=0x6633b5e5")
+                && op.contains("style=FILL")), ops::toString);
+    }
+
+    @Test
+    void unfocusedTextDoesNotPaintItsStoredSelection() {
+        TextView label = new TextView(context);
+        label.setText("abcd");
+        label.setSelection(0, 4);
+        int width = View.MeasureSpec.makeMeasureSpec(200,
+                View.MeasureSpec.MODE_EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(100,
+                View.MeasureSpec.MODE_AT_MOST);
+        label.measure(width, height);
+
+        List<String> ops = draw(label);
+
+        assertFalse(ops.stream().anyMatch(op -> op.startsWith("drawPath(")
+                && op.contains("color=0x6633b5e5")), ops::toString);
+    }
+
+    private List<String> draw(TextView view) {
+        backend.createSurface(200, 100);
+        Canvas canvas = Canvas.tartineCreate(backend.lastSurface.getCanvas());
+        view.draw(canvas);
+        return ((RecordingBackend.FakeCanvas) backend.lastSurface.getCanvas())
+                .ops();
+    }
+
+    private EditText measuredEditor(String text) {
+        EditText editor = editor(text);
+        int width = View.MeasureSpec.makeMeasureSpec(200,
+                View.MeasureSpec.MODE_EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(100,
+                View.MeasureSpec.MODE_AT_MOST);
+        editor.measure(width, height);
+        return editor;
     }
 
     private EditText editor(String text) {

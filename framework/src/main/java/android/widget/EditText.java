@@ -110,6 +110,14 @@ public class EditText extends TextView {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (event.isCtrlPressed()) {
+            // AOSP editor shortcuts: select-all is the one the desktop key
+            // bridge maps today (Ctrl+C/X/V wait for the clipboard policy).
+            if (keyCode == KeyEvent.KEYCODE_A) {
+                selectAll();
+                return true;
+            }
+        }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DEL:
                 deleteSelectionOrAdjacent(false);
