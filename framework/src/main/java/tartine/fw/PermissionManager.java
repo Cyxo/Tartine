@@ -191,7 +191,9 @@ public final class PermissionManager {
         int[] results = new int[requested.length];
         synchronized (LOCK) {
             for (int i = 0; i < requested.length; i++) {
-                results[i] = ensureLocked(requested[i]);
+                results[i] = isDeclaredLocked(requested[i])
+                        ? ensureLocked(requested[i])
+                        : PackageManager.PERMISSION_DENIED;
             }
         }
         activity.onRequestPermissionsResult(requestCode, requested, results);
@@ -339,7 +341,7 @@ public final class PermissionManager {
                 return null;
             }
             PermissionCatalog.Entry entry = PermissionCatalog.find(permission);
-            if (entry == null && !declared.contains(permission)) {
+            if (entry == null && !isDeclaredLocked(permission)) {
                 return null;
             }
             PermissionInfo info = new PermissionInfo();
@@ -373,11 +375,15 @@ public final class PermissionManager {
     // Internal state (all callers hold LOCK)
     // -----------------------------------------------------------------
 
+    private static boolean isDeclaredLocked(String permission) {
+        return permission != null && declared.contains(permission);
+    }
+
     private static int checkLocked(String permission) {
         if (!configured) {
             return PackageManager.PERMISSION_GRANTED;
         }
-        if (permission == null || !declared.contains(permission)) {
+        if (!isDeclaredLocked(permission)) {
             return PackageManager.PERMISSION_DENIED;
         }
         PermissionCatalog.Entry entry = PermissionCatalog.find(permission);
@@ -400,8 +406,7 @@ public final class PermissionManager {
         if (state == PackageManager.PERMISSION_GRANTED) {
             return state;
         }
-        if (!configured || permission == null
-                || !declared.contains(permission)) {
+        if (!configured || !isDeclaredLocked(permission)) {
             return PackageManager.PERMISSION_DENIED;
         }
         PermissionCatalog.Entry entry = PermissionCatalog.find(permission);
@@ -445,7 +450,7 @@ public final class PermissionManager {
             }
         }
         for (String permission : permissions) {
-            if (!declared.contains(permission)) {
+            if (!isDeclaredLocked(permission)) {
                 continue;
             }
             PermissionCatalog.Entry entry = PermissionCatalog.find(permission);

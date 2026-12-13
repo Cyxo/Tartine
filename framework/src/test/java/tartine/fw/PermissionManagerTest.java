@@ -1,5 +1,6 @@
 package tartine.fw;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -284,6 +285,36 @@ class PermissionManagerTest {
         assertEquals(42, activity.requestCode);
         assertEquals(List.of(CAMERA), List.of(activity.permissions));
         assertEquals(PackageManager.PERMISSION_GRANTED, activity.grantResults[0]);
+    }
+
+    @Test
+    void requestPermissionsDeniesUndeclaredWithoutPrompting() {
+        PermissionManager.configure(PKG, List.of(), 36, null);
+        AtomicInteger calls = new AtomicInteger();
+        PermissionManager.setPrompt(answer(PermissionPrompt.Decision.GRANTED,
+                calls));
+        RecordingActivity activity = new RecordingActivity();
+
+        activity.requestPermissions(new String[] {CAMERA, INTERNET}, 7);
+
+        assertEquals(7, activity.requestCode);
+        assertEquals(List.of(CAMERA, INTERNET),
+                List.of(activity.permissions));
+        assertArrayEquals(new int[] {PackageManager.PERMISSION_DENIED,
+                PackageManager.PERMISSION_DENIED}, activity.grantResults);
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    void packageManagerChecksRequireManifestDeclaration() {
+        PermissionManager.configure(PKG, List.of(INTERNET), 36, null);
+
+        assertEquals(PackageManager.PERMISSION_GRANTED,
+                PermissionManager.checkForPackage(PKG, INTERNET));
+        assertEquals(PackageManager.PERMISSION_DENIED,
+                PermissionManager.checkForPackage(PKG, CAMERA));
+        assertEquals(PackageManager.PERMISSION_DENIED,
+                PermissionManager.checkForPackage("com.example.other", INTERNET));
     }
 
     @Test
