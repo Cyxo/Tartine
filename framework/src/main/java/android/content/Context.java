@@ -696,6 +696,12 @@ import tartine.fw.PermissionManager;
         if (LOCATION_SERVICE.equals(name)) {
             return new android.location.LocationManager();
         }
+        if (AUDIO_SERVICE.equals(name)) {
+            return new android.media.AudioManager();
+        }
+        if (POWER_SERVICE.equals(name)) {
+            return new android.os.PowerManager();
+        }
         if (INPUT_METHOD_SERVICE.equals(name)) {
             if (mInputMethodManager == null) {
                 mInputMethodManager = new android.view.inputmethod.InputMethodManager();
