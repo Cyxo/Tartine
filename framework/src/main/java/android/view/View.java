@@ -1242,8 +1242,17 @@ import java.util.function.Consumer;
         return arg0 == mID ? (T) this : null;
     }
 
-    public final <T> T findViewWithTag(Object arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->findViewWithTag(Ljava/lang/Object;)Landroid/view/View;");
+    @SuppressWarnings("unchecked")
+    public final <T extends View> T findViewWithTag(Object arg0) {
+        if (arg0 == null) {
+            return null;
+        }
+        return findViewWithTagTraversal(arg0);
+    }
+
+    @SuppressWarnings("unchecked")
+    protected <T extends View> T findViewWithTagTraversal(Object arg0) {
+        return arg0.equals(getTag()) ? (T) this : null;
     }
 
     public void findViewsWithText(ArrayList<View> arg0, CharSequence arg1, int arg2) {

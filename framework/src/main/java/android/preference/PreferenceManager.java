@@ -14,7 +14,50 @@ public class PreferenceManager {
             "_has_set_default_values";
     public static final int NO_ID = -1;
 
+    private final java.util.List<Preference> mPreferences =
+            new java.util.ArrayList<>();
+    private final Context mContext;
+    private String mSharedPreferencesName;
+    private int mSharedPreferencesMode = Context.MODE_PRIVATE;
+
+    public PreferenceManager(Context context) {
+        mContext = context;
+        mSharedPreferencesName = getDefaultSharedPreferencesName(context);
+    }
+
     public PreferenceManager() {
+        mContext = null;
+    }
+
+    public void setSharedPreferencesName(String name) {
+        mSharedPreferencesName = name;
+    }
+
+    public void setSharedPreferencesMode(int mode) {
+        mSharedPreferencesMode = mode;
+    }
+
+    public SharedPreferences getSharedPreferences() {
+        return mContext == null ? null
+                : mContext.getSharedPreferences(
+                        mSharedPreferencesName == null
+                                ? getDefaultSharedPreferencesName(mContext)
+                                : mSharedPreferencesName,
+                        mSharedPreferencesMode);
+    }
+
+    public boolean addPreference(Preference preference) {
+        preference.setPreferenceManager(this);
+        return mPreferences.add(preference);
+    }
+
+    public Preference findPreference(CharSequence key) {
+        for (Preference preference : mPreferences) {
+            if (key != null && key.toString().equals(preference.getKey())) {
+                return preference;
+            }
+        }
+        return null;
     }
 
     public static SharedPreferences getDefaultSharedPreferences(

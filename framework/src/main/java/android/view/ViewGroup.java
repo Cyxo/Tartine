@@ -292,6 +292,29 @@ import java.util.function.Consumer;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    protected <T extends View> T findViewWithTagTraversal(Object arg0) {
+        if (arg0.equals(getTag())) {
+            return (T) this;
+        }
+        final List<View> children = mChildren;
+        for (int i = 0; i < children.size(); i++) {
+            View child = children.get(i);
+            if (child == null || child.getVisibility() != VISIBLE) {
+                continue;
+            }
+            if (arg0.equals(child.getTag())) {
+                return (T) child;
+            }
+            T found = child.findViewWithTagTraversal(arg0);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Override
     void dispatchAttachedToWindow(View.AttachInfo info, int visibility) {
         super.dispatchAttachedToWindow(info, visibility);
         final List<View> children = mChildren;
