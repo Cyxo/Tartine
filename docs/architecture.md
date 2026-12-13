@@ -390,6 +390,10 @@ GitLab `android_translation_layer/android_translation_layer`
   (ADR-0014). Window focus/input arrive through the same root. Window insets
   are unmodelled: the request walks to the root and terminates there.
   Teardown pauses/stops/destroys every remaining activity, then detaches.
+  `GuestThreads.shutdown` interrupts and briefly joins workers carrying the
+  package's translated context classloader (or its guest facade), without
+  touching other packages or host threads. The GUI CLI exits after this
+  bounded cleanup even if an uncooperative non-daemon library worker remains.
 - First bridge landed (`f4f113c`): the display uploads the first-draw raster
   (`GfxSurface.readPixels`) as a GL texture, letterboxes per VSync-paced swap.
   `RasterPresenter` mints the surface and binds it to a framework `Canvas`.

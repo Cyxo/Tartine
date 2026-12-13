@@ -72,6 +72,7 @@ import tartine.graphics.HostDisplays;
 import tartine.graphics.RenderLoop;
 import tartine.graphics.WindowIcon;
 import tartine.guest.GuestResources;
+import tartine.guest.GuestThreads;
 import tartine.runtime.Vfs;
 import tartine.tx.InstallProgress;
 import tartine.tx.Installer;
@@ -232,6 +233,13 @@ public final class Main {
                                 args.length > 1 ? args[1] : null);
                     }
                     break;
+            }
+            // Guest libraries can leave non-daemon executors that ignore
+            // interruption. txGuiRun has already torn down the activities and
+            // stopped package workers, so do not let a straggler keep the
+            // desktop CLI alive after its last window has closed.
+            if (args[0].equals("gui") || args[0].equals("txgui")) {
+                System.exit(0);
             }
         } catch (Throwable e) {
             // A guest Throwable may override getMessage/toString (or even
@@ -1258,6 +1266,11 @@ public final class Main {
             // The render loop closes the target; close again for early
             // returns and setup failures (GuestSurface.close is idempotent).
             target.close();
+            int workers = GuestThreads.shutdown(app.loader());
+            if (workers > 0) {
+                log.warning("gui: " + workers + " package worker(s) ignored "
+                        + "shutdown; the CLI will still exit");
+            }
             app.close();
         }
     }

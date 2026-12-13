@@ -30,6 +30,8 @@ The Android Framework (that exists as a DEX bytecode JAR file on Android devices
 
 The native window, events and rendering pipeline are handled by GLFW, and require a UI adapter. The current UI adapter provided in the `gfx-skija` module relies on Skija (Java bindings library for Skia), but the Tartine GUI has been designed to be modular, so any Java module implementing `gfx-api` could be used to render UI in Tartine.
 
+Closing the last window tears down the remaining activities, interrupts and briefly joins that package's background workers, and then exits the `gui` CLI; an uncooperative library thread cannot keep the desktop process open indefinitely.
+
 ## Features
 
 Tartine can currently parse **pure-Kotlin/Java APKs** and keep their Compose UI animating in a live render loop. Compiled resources and XML layouts are parsed and inflated up to the first unported widget class; rendering an XML layout still awaits the platform widget toolkit.
