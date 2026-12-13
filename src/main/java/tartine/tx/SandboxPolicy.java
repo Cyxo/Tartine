@@ -461,6 +461,12 @@ public final class SandboxPolicy {
         if (name.startsWith("org.")) {
             return "host library is not available: " + name;
         }
+        if (isMetadataOnlyNetwork(name)) {
+            // Apps may declare a UDP socket field without using it; the type
+            // stays loadable and every constructor/method call is denied
+            // below, so no datagram I/O escapes the network chokepoint.
+            return null;
+        }
         if (name.startsWith("java.")) {
             return javaDenial(name);
         }
@@ -485,6 +491,14 @@ public final class SandboxPolicy {
      * subclasses, so apps' existing handlers keep working).
      */
     static final String NETWORK_REASON = "network access is not available";
+
+    /** UDP socket types that may appear in guest signatures but never run. */
+    private static boolean isMetadataOnlyNetwork(String name) {
+        return name.equals("java.net.DatagramSocket")
+                || name.equals("java/net/DatagramSocket")
+                || name.equals("java.net.MulticastSocket")
+                || name.equals("java/net/MulticastSocket");
+    }
 
     /** Whether a denial message names the network-capability boundary. */
     static boolean isNetworkDenial(String denialMessage) {
@@ -774,6 +788,13 @@ public final class SandboxPolicy {
         }
         if (isGuest.test(owner)) {
             return null;
+        }
+        if (isMetadataOnlyNetwork(owner)) {
+            if (!method) {
+                return null;
+            }
+            return NETWORK_REASON + ": " + owner.replace('/', '.')
+                    + "." + name;
         }
         if (owner.equals("java/lang/ClassLoader")) {
             // The type is legal: Bundle.getClassLoader() and friends hand the

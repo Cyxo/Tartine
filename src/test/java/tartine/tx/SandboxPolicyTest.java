@@ -70,7 +70,13 @@ class SandboxPolicyTest {
 
     @Test
     void hostDenies() {
-        assertNotNull(SandboxPolicy.classDenial("java/net/DatagramSocket"));
+        assertNull(SandboxPolicy.classDenial("java/net/DatagramSocket"));
+        assertNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
+                "dsmiSocket", "Ljava/net/DatagramSocket;", false));
+        assertNotNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
+                "<init>", "(I)V", true));
+        assertNotNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
+                "setBroadcast", "(Z)V", true));
         assertNotNull(SandboxPolicy.classDenial("java/net/ServerSocket"));
         assertNotNull(SandboxPolicy.classDenial("java/net/http/HttpClient"));
         assertNotNull(SandboxPolicy.classDenial("java/net/URLClassLoader"));
@@ -131,7 +137,7 @@ class SandboxPolicyTest {
                 true, isGuest));
         assertNull(SandboxPolicy.typeDenial("[Lcom/example/App;", isGuest));
         assertNull(SandboxPolicy.typeDenial("[Ljava/net/Socket;", isGuest));
-        assertNotNull(SandboxPolicy.typeDenial("[Ljava/net/DatagramSocket;",
+        assertNull(SandboxPolicy.typeDenial("[Ljava/net/DatagramSocket;",
                 isGuest));
     }
 

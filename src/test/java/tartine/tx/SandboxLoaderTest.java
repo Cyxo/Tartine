@@ -51,6 +51,9 @@ class SandboxLoaderTest {
         assertSame(FileOutputStream.class,
                 loader.loadGuestClass("java.io.FileOutputStream"));
         assertSame(Socket.class, loader.loadGuestClass("java.net.Socket"));
+        // UDP socket fields load as metadata; datagram operations stay denied.
+        assertSame(java.net.DatagramSocket.class,
+                loader.loadGuestClass("java.net.DatagramSocket"));
         assertSame(String.class, loader.loadClass("java.lang.String"));
         assertSame(Method.class, loader.loadClass("java.lang.reflect.Method"));
         assertSame(Paint.class, loader.loadClass("android.graphics.Paint"));
@@ -63,7 +66,6 @@ class SandboxLoaderTest {
     @Test
     void deniedHostClassesFailClosedWithName() {
         String[] names = {
-            "java.net.DatagramSocket",
             "java.nio.file.Path",
             "java.nio.channels.SocketChannel",
             "java.lang.ProcessBuilder",

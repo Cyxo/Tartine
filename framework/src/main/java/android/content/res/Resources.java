@@ -479,7 +479,8 @@ import tartine.fw.ThemeMode;
     }
 
     public int getInteger(int arg0) {
-        return (int) getFloat(arg0);
+        ResValue value = requireValue("getInteger(I)I", arg0);
+        return value.data;
     }
 
     public XmlResourceParser getLayout(int arg0) {

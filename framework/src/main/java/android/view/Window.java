@@ -422,6 +422,15 @@ public class Window {
 
     private WindowManager mWindowManager;
 
+    /** AOSP Window.setFormat: record the pixel format on the window attrs. */
+    public void setFormat(int format) {
+        WindowManager.LayoutParams attrs = getAttributes();
+        attrs.format = format;
+        if (mCallback != null) {
+            mCallback.onWindowAttributesChanged(attrs);
+        }
+    }
+
     /** AOSP Window.addFlags: setFlags(flags, flags). */
     public void addFlags(int flags) {
         setFlags(flags, flags);

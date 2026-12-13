@@ -77,6 +77,17 @@ class ResourcesTest {
     }
 
     @Test
+    void getIntegerReturnsTheIntegerValueNotFloatBits() {
+        int integerId = 0x7F090001;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(integerId, new ResValue(TypedValue.TYPE_INT_DEC, 14, null,
+                integerId));
+        AppResources.install(host);
+
+        assertEquals(14, new Resources().getInteger(integerId));
+    }
+
+    @Test
     void frameworkHostServesSystemValuesWhenNoAppHostHasThem() {
         int colorId = 0x0106000B;
         FakeAppResourceHost framework = new FakeAppResourceHost();
