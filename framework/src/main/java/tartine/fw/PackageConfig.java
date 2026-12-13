@@ -1,6 +1,7 @@
 package tartine.fw;
 
 import android.os.Bundle;
+import java.util.Set;
 
 /**
  * Installed-app metadata seam. The host reads the manifest before guest code
@@ -16,6 +17,7 @@ public final class PackageConfig {
     private static volatile int targetSdkVersion = 1;
     private static volatile int applicationFlags;
     private static volatile Bundle metaData;
+    private static volatile Set<String> services = Set.of();
     private static volatile long versionCode;
     private static volatile String versionName = "";
     private static volatile String sourceDir = "";
@@ -40,6 +42,16 @@ public final class PackageConfig {
         metaData = applicationMetaData;
     }
 
+    /** Installs the fully qualified {@code <service>} names from the manifest. */
+    public static void installServices(Set<String> serviceNames) {
+        services = serviceNames == null ? Set.of() : Set.copyOf(serviceNames);
+    }
+
+    /** Whether the installed manifest declares this service class. */
+    public static boolean hasService(String className) {
+        return className != null && services.contains(className);
+    }
+
     /** Installs the manifest version code/name for PackageInfo answers. */
     public static void installVersion(long appVersionCode, String appVersionName) {
         versionCode = appVersionCode;
@@ -62,6 +74,7 @@ public final class PackageConfig {
         targetSdkVersion = 1;
         applicationFlags = 0;
         metaData = null;
+        services = Set.of();
         versionCode = 0;
         versionName = "";
         sourceDir = "";

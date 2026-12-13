@@ -91,6 +91,14 @@ class TypedArrayTest {
     }
 
     @Test
+    void attributeValueHasNoResourceId() {
+        TypedArray array = array(new ResValue(TypedValue.TYPE_ATTRIBUTE,
+                0x0101009A, null, 0));
+
+        assertEquals(0, array.getResourceId(0, 0));
+    }
+
+    @Test
     void unresolvedAttributeHasNoValue() {
         TypedArray array = array(null, null, null, null);
 

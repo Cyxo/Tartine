@@ -1063,7 +1063,19 @@ public final class Main {
             flags |= manifestFlag(application, "allowBackup",
                     ApplicationInfo.FLAG_ALLOW_BACKUP);
         }
+        Set<String> services = new TreeSet<>();
+        if (application != null) {
+            for (BinaryXml.Element component : application.children) {
+                if (component.name.equals("service")) {
+                    String name = qualify(packageName, component.attr("name"));
+                    if (name != null) {
+                        services.add(name);
+                    }
+                }
+            }
+        }
         PackageConfig.install(packageName, targetSdk, flags);
+        PackageConfig.installServices(services);
         PackageConfig.installVersion(manifestVersionCode(manifest),
                 manifest.attr("versionName"));
         PackageConfig.installPaths("/data/app/" + packageName + "/base.apk",

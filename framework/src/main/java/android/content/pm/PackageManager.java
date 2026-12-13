@@ -753,7 +753,8 @@ import tartine.fw.PermissionManager;
     public ServiceInfo getServiceInfo(ComponentName arg0, int arg1)
             throws PackageManager.NameNotFoundException {
         if (arg0 == null || !PermissionManager.isConfigured()
-                || !arg0.getPackageName().equals(PermissionManager.packageName())) {
+                || !arg0.getPackageName().equals(PermissionManager.packageName())
+                || !tartine.fw.PackageConfig.hasService(arg0.getClassName())) {
             throw new NameNotFoundException(arg0 == null
                     ? null : arg0.flattenToString());
         }
