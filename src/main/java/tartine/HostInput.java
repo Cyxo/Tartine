@@ -29,6 +29,8 @@ final class HostInput {
     private long downTime;
     private int buttonState;
     private boolean hovering;
+    /** A primary-button gesture is presented to the guest as a touch drag. */
+    private boolean primaryGesture;
 
     HostInput(ViewRootImpl root) {
         this.root = root;
@@ -43,6 +45,7 @@ final class HostInput {
                 }
                 hovering = false;
                 buttonState = 0;
+                primaryGesture = false;
             }
             root.windowFocusChanged(focus.focused());
             return;
@@ -73,8 +76,12 @@ final class HostInput {
             if (androidButton == 0) {
                 return;
             }
+            boolean primary = button.button() == 0;
             if (button.action() == HostDisplay.Action.PRESS) {
                 downTime = SystemClock.uptimeMillis();
+                if (primary) {
+                    primaryGesture = true;
+                }
                 buttonState |= androidButton;
                 dispatchTouch(MotionEvent.ACTION_DOWN);
             } else if (button.action() == HostDisplay.Action.RELEASE) {
@@ -83,6 +90,9 @@ final class HostInput {
                 // time ACTION_UP is dispatched.
                 buttonState &= ~androidButton;
                 dispatchTouch(MotionEvent.ACTION_UP);
+                if (primary) {
+                    primaryGesture = false;
+                }
                 if (buttonState == 0) {
                     downTime = 0;
                 }
@@ -126,21 +136,23 @@ final class HostInput {
                 ? MotionEvent.ACTION_HOVER_MOVE
                 : MotionEvent.ACTION_HOVER_ENTER;
         hovering = true;
-        root.dispatchHoverEvent(motionEvent(action, 0, 0));
+        root.dispatchHoverEvent(motionEvent(action, 0, 0, false));
     }
 
     private void dispatchHoverExit() {
         hovering = false;
         root.dispatchHoverEvent(
-                motionEvent(MotionEvent.ACTION_HOVER_EXIT, 0, 0));
+                motionEvent(MotionEvent.ACTION_HOVER_EXIT, 0, 0, false));
     }
 
     private void dispatchTouch(int action) {
-        root.dispatchTouchEvent(motionEvent(action, buttonState, 0));
+        root.dispatchTouchEvent(
+                motionEvent(action, buttonState, 0, primaryGesture));
     }
 
     private void dispatchScroll(float scrollX, float scrollY) {
-        MotionEvent.PointerProperties properties = pointerProperties();
+        MotionEvent.PointerProperties properties =
+                pointerProperties(MotionEvent.TOOL_TYPE_MOUSE);
         MotionEvent.PointerCoords coords = pointerCoords();
         coords.setAxisValue(MotionEvent.AXIS_HSCROLL, scrollX);
         coords.setAxisValue(MotionEvent.AXIS_VSCROLL, scrollY);
@@ -177,32 +189,42 @@ final class HostInput {
     }
 
     /**
-     * Builds the single-pointer mouse event. The mouse buttons ride in the
-     * button-state field ({@code buttons}), never in the action: the action's
-     * upper byte is the pointer index for ACTION_POINTER_DOWN/UP, so
-     * encoding a button there makes {@code getActionIndex()} report a second
-     * pointer that does not exist.
+     * Builds the single-pointer event. The buttons ride in the button-state
+     * field ({@code buttons}), never in the action: the action's upper byte
+     * is the pointer index for ACTION_POINTER_DOWN/UP, so encoding a button
+     * there makes {@code getActionIndex()} report a second pointer that does
+     * not exist.
+     *
+     * <p>A primary-button gesture is delivered as a synthetic touch pointer:
+     * Compose's scrollable/nested-scroll paths drive swipe scrolling and
+     * pull-to-refresh from touch drags, while a mouse drag is only used for
+     * hover and desktop-style secondary clicks.
      */
-    private MotionEvent motionEvent(int action, int buttons, int metaState) {
-        MotionEvent.PointerProperties properties = pointerProperties();
+    private MotionEvent motionEvent(int action, int buttons, int metaState,
+            boolean touch) {
+        MotionEvent.PointerProperties properties = pointerProperties(
+                touch ? MotionEvent.TOOL_TYPE_FINGER
+                        : MotionEvent.TOOL_TYPE_MOUSE);
         MotionEvent.PointerCoords coords = pointerCoords();
         coords.pressure = action == MotionEvent.ACTION_UP ? 0f : 1f;
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) {
             downTime = now;
         }
+        int source = touch ? InputDevice.SOURCE_TOUCHSCREEN
+                : InputDevice.SOURCE_MOUSE;
         return MotionEvent.obtain(
                 downTime != 0 ? downTime : now, now, action, 1,
                 new MotionEvent.PointerProperties[] {properties},
                 new MotionEvent.PointerCoords[] {coords}, metaState, buttons,
-                1.0f, 1.0f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+                1.0f, 1.0f, 0, 0, source, 0);
     }
 
-    private MotionEvent.PointerProperties pointerProperties() {
+    private MotionEvent.PointerProperties pointerProperties(int toolType) {
         MotionEvent.PointerProperties properties =
                 new MotionEvent.PointerProperties();
         properties.id = 0;
-        properties.toolType = MotionEvent.TOOL_TYPE_MOUSE;
+        properties.toolType = toolType;
         return properties;
     }
 

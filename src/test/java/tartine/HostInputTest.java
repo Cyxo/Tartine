@@ -3,6 +3,7 @@ package tartine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import android.os.Looper;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -101,15 +102,57 @@ class HostInputTest {
                 MotionEvent.ACTION_HOVER_ENTER), view.actions);
     }
 
+    @Test
+    void primaryDragIsDeliveredAsTouchGesture() {
+        HoverView view = new HoverView();
+        HostInput input = new HostInput(rootFor(view));
+
+        input.handle(new HostDisplay.CursorMoved(10, 20));
+        input.handle(new HostDisplay.Button(0, HostDisplay.Action.PRESS, 0));
+        input.handle(new HostDisplay.CursorMoved(10, 60));
+        input.handle(new HostDisplay.Button(0, HostDisplay.Action.RELEASE, 0));
+
+        assertEquals(List.of(MotionEvent.ACTION_HOVER_ENTER,
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_UP), view.actions);
+        assertEquals(List.of(InputDevice.SOURCE_MOUSE,
+                InputDevice.SOURCE_TOUCHSCREEN, InputDevice.SOURCE_TOUCHSCREEN,
+                InputDevice.SOURCE_TOUCHSCREEN), view.sources);
+        assertEquals(List.of(MotionEvent.TOOL_TYPE_MOUSE,
+                MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_FINGER,
+                MotionEvent.TOOL_TYPE_FINGER), view.toolTypes);
+    }
+
+    @Test
+    void secondaryButtonStaysMouseGesture() {
+        HoverView view = new HoverView();
+        HostInput input = new HostInput(rootFor(view));
+
+        input.handle(new HostDisplay.Button(1, HostDisplay.Action.PRESS, 0));
+        input.handle(new HostDisplay.CursorMoved(10, 60));
+        input.handle(new HostDisplay.Button(1, HostDisplay.Action.RELEASE, 0));
+
+        assertEquals(List.of(MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), view.actions);
+        assertEquals(List.of(InputDevice.SOURCE_MOUSE,
+                InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_MOUSE),
+                view.sources);
+        assertEquals(List.of(MotionEvent.TOOL_TYPE_MOUSE,
+                MotionEvent.TOOL_TYPE_MOUSE, MotionEvent.TOOL_TYPE_MOUSE),
+                view.toolTypes);
+    }
+
     private static ViewRootImpl rootFor(View view) {
         ViewRootImpl root = new ViewRootImpl(null);
         root.setView(view);
         return root;
     }
 
-    /** Records the actions that reach the view through the dispatch chain. */
+    /** Records the motion events that reach the view through the chain. */
     private static final class HoverView extends View {
         final List<Integer> actions = new ArrayList<>();
+        final List<Integer> sources = new ArrayList<>();
+        final List<Integer> toolTypes = new ArrayList<>();
 
         HoverView() {
             super(null);
@@ -117,14 +160,20 @@ class HostInputTest {
 
         @Override
         public boolean onHoverEvent(MotionEvent event) {
-            actions.add(event.getAction());
+            record(event);
             return true;
         }
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            actions.add(event.getAction());
+            record(event);
             return true;
+        }
+
+        private void record(MotionEvent event) {
+            actions.add(event.getAction());
+            sources.add(event.getSource());
+            toolTypes.add(event.getToolType(0));
         }
     }
 }
