@@ -99,6 +99,30 @@ class TypedArrayTest {
     }
 
     @Test
+    void themeAttributeResourceIdResolvesThroughTheTheme() {
+        int style = 0x7F150001;
+        int appearance = 0x7F160002;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putStyleAttribute(style, ATTR_A,
+                new ResValue(TypedValue.TYPE_REFERENCE, appearance, null,
+                        appearance));
+        AppResources.install(host);
+        try {
+            android.content.Context context = new android.content.Context();
+            context.getTheme().applyStyle(style, true);
+            TypedArray array = new TypedArray(new Resources(),
+                    context.getTheme(), new int[] {ATTR_A},
+                    new ResValue[] {new ResValue(TypedValue.TYPE_ATTRIBUTE,
+                            ATTR_A, null, 0)});
+
+            assertEquals(appearance, array.getResourceId(0, 0),
+                    "textAppearance=?attr/... names a style resource");
+        } finally {
+            AppResources.install(null);
+        }
+    }
+
+    @Test
     void unresolvedAttributeHasNoValue() {
         TypedArray array = array(null, null, null, null);
 

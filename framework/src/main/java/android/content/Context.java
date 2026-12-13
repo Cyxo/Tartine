@@ -693,6 +693,9 @@ import tartine.fw.PermissionManager;
         if ("clipboard".equals(name)) {
             return new ClipboardManager(this);
         }
+        if (LOCATION_SERVICE.equals(name)) {
+            return new android.location.LocationManager();
+        }
         if (INPUT_METHOD_SERVICE.equals(name)) {
             if (mInputMethodManager == null) {
                 mInputMethodManager = new android.view.inputmethod.InputMethodManager();

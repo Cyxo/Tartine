@@ -280,6 +280,9 @@ public class Window {
             mDecor.removeAllViews();
         }
         mDecor.addView(view, params);
+        if (mCallback != null) {
+            mCallback.onContentChanged();
+        }
     }
 
     /**

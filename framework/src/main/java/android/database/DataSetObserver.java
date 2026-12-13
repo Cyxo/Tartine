@@ -1,16 +1,17 @@
 package android.database;
 
-    public class DataSetObserver {
+/**
+ * Tartine: receiver for adapter data-change notifications. AOSP's base class
+ * is inert; subclasses override either callback.
+ */
+public class DataSetObserver {
 
     public DataSetObserver() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/DataSetObserver;-><init>()V");
     }
 
     public void onChanged() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/DataSetObserver;->onChanged()V");
     }
 
     public void onInvalidated() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/database/DataSetObserver;->onInvalidated()V");
     }
-    }
+}

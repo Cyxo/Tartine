@@ -97,6 +97,16 @@ class ActivityTaskManagerTest {
     }
 
     @Test
+    void missingManifestThemeFallsBackToThePlatformTheme() {
+        ActivityTaskManager.configure(PKG, List.of(
+                new ActivityEntry(MAIN, MAIN, 0, List.of())), 0);
+
+        assertEquals(0x01030005, ActivityTaskManager.themeFor(MAIN),
+                "an app with no theme uses the legacy platform Theme");
+        assertEquals(0x01030005, ActivityTaskManager.themeFor(DEBUG));
+    }
+
+    @Test
     void explicitExternalComponentDoesNotLaunch() {
         Intent intent = new Intent()
                 .setClassName("com.other.app", "com.other.app.MainActivity");

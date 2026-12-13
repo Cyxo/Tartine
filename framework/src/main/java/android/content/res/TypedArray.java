@@ -241,14 +241,24 @@ public class TypedArray implements AutoCloseable {
         if (value == null) {
             return defaultValue;
         }
-        // AOSP only reports a resource id for a reference value. A theme
-        // attribute (the value ?attr/foo) has no resource id of its own:
-        // callers such as MaterialResources then fall back to getColorStateList
-        // and resolve the attribute through the theme.
         if (value.type == TypedValue.TYPE_REFERENCE) {
             return value.data;
         }
+        // AOSP resolves a ?attr/... value through the theme and reports the
+        // referenced resource, which is how textAppearance="?attr/foo" and
+        // drawable/color attributes read their style or asset.
         if (value.type == TypedValue.TYPE_ATTRIBUTE) {
+            if (mTheme != null) {
+                TypedValue resolved = new TypedValue();
+                if (mTheme.resolveAttribute(value.data, resolved, true)) {
+                    if (resolved.resourceId != 0) {
+                        return resolved.resourceId;
+                    }
+                    if (resolved.type == TypedValue.TYPE_REFERENCE) {
+                        return resolved.data;
+                    }
+                }
+            }
             return defaultValue;
         }
         return value.sourceId != 0 ? value.sourceId : defaultValue;

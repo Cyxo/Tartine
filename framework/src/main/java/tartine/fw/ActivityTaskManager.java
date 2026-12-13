@@ -34,6 +34,12 @@ public final class ActivityTaskManager {
 
     private static final Object LOCK = new Object();
 
+    /**
+     * Framework {@code android.R.style.Theme} (0x01030005): the pre-Holo
+     * default an app with no manifest theme gets on a device.
+     */
+    private static final int DEFAULT_THEME = 0x01030005;
+
     private static boolean configured;
     private static String packageName = "";
     private static int applicationTheme;
@@ -175,7 +181,7 @@ public final class ActivityTaskManager {
     public static int themeFor(String className) {
         synchronized (LOCK) {
             ActivityEntry entry = byName.get(className);
-            return entry == null ? applicationTheme : themeForLocked(entry);
+            return entry == null ? defaultTheme() : themeForLocked(entry);
         }
     }
 
@@ -321,7 +327,11 @@ public final class ActivityTaskManager {
         if (target != null && target.theme() != 0) {
             return target.theme();
         }
-        return applicationTheme;
+        return defaultTheme();
+    }
+
+    private static int defaultTheme() {
+        return applicationTheme != 0 ? applicationTheme : DEFAULT_THEME;
     }
 
     private static void logIgnored(Intent intent, String reason) {

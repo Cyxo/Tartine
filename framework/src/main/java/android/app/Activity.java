@@ -1,8 +1,10 @@
 package android.app;
 
 import android.content.ComponentCallbacks2;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
@@ -157,6 +159,10 @@ public class Activity extends ContextThemeWrapper
     protected void onStop() {
     }
 
+    /** AOSP Activity.onRestart default. */
+    protected void onRestart() {
+    }
+
     /** AOSP Activity.onDestroy default. */
     protected void onDestroy() {
     }
@@ -167,6 +173,34 @@ public class Activity extends ContextThemeWrapper
 
     /** AOSP Activity.onRestoreInstanceState default. */
     protected void onRestoreInstanceState(Bundle arg0) {
+    }
+
+    /** AOSP Activity.onCreateOptionsMenu default. */
+    public boolean onCreateOptionsMenu(Menu arg0) {
+        return false;
+    }
+
+    /** AOSP Activity.onCreateContextMenu default. */
+    public void onCreateContextMenu(android.view.ContextMenu arg0, View arg1,
+            android.view.ContextMenu.ContextMenuInfo arg2) {
+    }
+
+    /** AOSP Activity.onContextItemSelected default. */
+    public boolean onContextItemSelected(MenuItem arg0) {
+        return false;
+    }
+
+    /** AOSP Activity.registerForContextMenu: the shell has no context menus. */
+    public void registerForContextMenu(View arg0) {
+    }
+
+    /** AOSP Activity.setVolumeControlStream: no host volume routing yet. */
+    public void setVolumeControlStream(int arg0) {
+    }
+
+    /** AOSP Activity.requestWindowFeature: forwarded to this window. */
+    public boolean requestWindowFeature(int arg0) {
+        return getWindow().requestFeature(arg0);
     }
 
     /** AOSP Activity.onConfigurationChanged default: subclasses opt in. */
@@ -787,8 +821,35 @@ public class Activity extends ContextThemeWrapper
      * delegates to the window; the shell pairs it with the flattened
      * window content flow.
      */
+    public void setContentView(int arg0) {
+        setContentView(LayoutInflater.from(this).inflate(arg0, null));
+    }
+
     public void setContentView(View arg0) {
         getWindow().setContentView(arg0);
+    }
+
+    /** AOSP Activity.findViewById: the attached window's decor tree. */
+    public <T extends View> T findViewById(int arg0) {
+        return getWindow().findViewById(arg0);
+    }
+
+    /** AOSP Activity.getPreferences: preferences under this activity's name. */
+    public SharedPreferences getPreferences(int arg0) {
+        return getSharedPreferences(getLocalClassName(), arg0);
+    }
+
+    /** AOSP Activity.getLocalClassName: class name without the package. */
+    public String getLocalClassName() {
+        String pkg = getPackageName();
+        ComponentName component = getComponentName();
+        String cls = component == null ? "" : component.getClassName();
+        int packageLen = pkg.length();
+        if (!cls.startsWith(pkg) || cls.length() <= packageLen
+                || cls.charAt(packageLen) != '.') {
+            return cls;
+        }
+        return cls.substring(packageLen + 1);
     }
 
     /**
