@@ -7,9 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import tartine.dex.Dex;
+import tartine.dex.DexClass;
+import tartine.dex.DexMethod;
 import tartine.dex.DexSet;
 import tartine.dex.FixtureDex;
 import tartine.dex.Insn;
@@ -69,6 +73,38 @@ final class ReferenceResolverTest {
                 "<init>", List.of(), "V")));
         assertFalse(resolver().hasMethod(new Insn.MethodRef(FixtureDex.HELLO,
                 "nope", List.of(), "V")));
+    }
+
+    @Test
+    void samePackageProtectedMembersDoNotNarrowTheReceiver() {
+        String base = "Lexample/widgets/Base;";
+        String samePackageSub = "Lexample/widgets/Sub;";
+        String otherPackageSub = "Lexample/other/Sub;";
+        DexMethod protectedMethod = new DexMethod("touch", List.of(), "V",
+                TxTranslator.ACC_PROTECTED, base, true, 1, List.of(), List.of());
+        DexClass.DexField protectedField = new DexClass.DexField("value", "I",
+                TxTranslator.ACC_PROTECTED, null);
+        Map<String, DexClass> types = Map.of(
+                base, new DexClass(base, TxTranslator.ACC_PUBLIC,
+                        "Ljava/lang/Object;", List.of(), List.of(protectedMethod),
+                        List.of(protectedField)),
+                samePackageSub, new DexClass(samePackageSub,
+                        TxTranslator.ACC_PUBLIC, base, List.of(), List.of(), List.of()),
+                otherPackageSub, new DexClass(otherPackageSub,
+                        TxTranslator.ACC_PUBLIC, base, List.of(), List.of(), List.of()));
+        ReferenceResolver resolver = new ReferenceResolver(types::get, Map.of(),
+                Set.of(), getClass().getClassLoader());
+        Insn.MethodRef method = new Insn.MethodRef(base, "touch", List.of(), "V");
+        Insn.FieldRef field = new Insn.FieldRef(base, "value", "I");
+
+        // Same-loader package access needs no subclass-only receiver cast.
+        // ConstraintWidgetContainer calls protected ConstraintWidget methods
+        // on ordinary child widgets, so narrowing would throw ClassCastException.
+        assertFalse(resolver.protectedSuperMethod(samePackageSub, method));
+        assertFalse(resolver.protectedSuperField(samePackageSub, field));
+        // A different package keeps the JVMS protected-receiver restriction.
+        assertTrue(resolver.protectedSuperMethod(otherPackageSub, method));
+        assertTrue(resolver.protectedSuperField(otherPackageSub, field));
     }
 
     @Test

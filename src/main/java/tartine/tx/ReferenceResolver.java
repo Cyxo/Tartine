@@ -120,6 +120,7 @@ public final class ReferenceResolver {
         String declaring = fieldDeclaring(ref);
         boolean result = !declaring.equals(current)
                 && isSubtype(current, declaring)
+                && !sameRuntimePackage(current, declaring)
                 && declaresProtectedField(ref, declaring);
         protectedFieldMemo.put(key, result);
         return result;
@@ -148,10 +149,26 @@ public final class ReferenceResolver {
             String declaring = findMethodOwner(ref.owner(), ref, new HashSet<>());
             result = declaring != null && !declaring.equals(current)
                     && isSubtype(current, declaring)
+                    && !sameRuntimePackage(current, declaring)
                     && declaresProtectedMethod(ref, declaring);
         }
         protectedMethodMemo.put(key, result);
         return result;
+    }
+
+    /**
+     * Protected members stay package-accessible when caller and declaration
+     * share a runtime package. Package name alone is insufficient: a guest
+     * and a host class have different defining loaders even when their
+     * package names match.
+     */
+    private boolean sameRuntimePackage(String left, String right) {
+        int leftSlash = left.lastIndexOf('/');
+        int rightSlash = right.lastIndexOf('/');
+        String leftPackage = leftSlash < 0 ? "" : left.substring(0, leftSlash);
+        String rightPackage = rightSlash < 0 ? "" : right.substring(0, rightSlash);
+        return leftPackage.equals(rightPackage)
+                && (guestClass(left) != null) == (guestClass(right) != null);
     }
 
     /** Method modifiers for the class that declares {@code ref}. */
