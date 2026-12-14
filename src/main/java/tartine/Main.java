@@ -1118,6 +1118,13 @@ public final class Main {
                     ApplicationInfo.FLAG_DEBUGGABLE);
             flags |= manifestFlag(application, "hardwareAccelerated",
                     ApplicationInfo.FLAG_HARDWARE_ACCELERATED);
+            // AOSP PackageManager default: hardware acceleration is on for
+            // applications targeting ICS or later unless the manifest opts
+            // out explicitly. The window background selector depends on it.
+            if (application.typed("hardwareAccelerated") == null
+                    && targetSdk >= 14) {
+                flags |= ApplicationInfo.FLAG_HARDWARE_ACCELERATED;
+            }
             flags |= manifestFlag(application, "largeHeap",
                     ApplicationInfo.FLAG_LARGE_HEAP);
             flags |= manifestFlag(application, "allowBackup",

@@ -7,13 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.util.StateSet;
 import android.util.TypedValue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import tartine.fw.AppResources;
 import tartine.fw.FakeAppResourceHost;
+import tartine.fw.PackageConfig;
 
 /** Window chrome state that is visible through its decor. */
 class WindowTest {
@@ -47,6 +50,7 @@ class WindowTest {
     @AfterEach
     void clearResources() {
         AppResources.install(null);
+        PackageConfig.reset();
     }
 
     @Test
@@ -168,6 +172,21 @@ class WindowTest {
         assertFalse(decor.isActionBarVisible());
         assertEquals(0, content.getTop());
         assertEquals(800, content.getMeasuredHeight());
+    }
+
+    @Test
+    void hardwareAcceleratedWindowPublishesAcceleratedDrawableState() {
+        PackageConfig.install("com.example.app", 36,
+                ApplicationInfo.FLAG_HARDWARE_ACCELERATED);
+        Window window = new Window(new Context());
+
+        boolean accelerated = false;
+        for (int state : window.getDecorView().getDrawableState()) {
+            accelerated |= state == StateSet.STATE_ACCELERATED;
+        }
+
+        assertTrue(accelerated,
+                "the platform background selector needs state_accelerated");
     }
 
     private static Context holoContext() {

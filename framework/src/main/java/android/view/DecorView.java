@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.util.StateSet;
 
 /**
  * Tartine: shell decor view. The device decor belongs to PhoneWindow
@@ -92,6 +93,24 @@ public class DecorView extends ViewGroup {
 
     private int chromeHeight() {
         return isActionBarVisible() ? mActionBar.height : titleBarHeight();
+    }
+
+    /**
+     * AOSP View.onCreateDrawableState also publishes state_accelerated for a
+     * hardware-accelerated attachment. The decor is where the platform
+     * window-background selector reads it: screen_background_selector_dark
+     * uses flat black only without acceleration and the Holo gradient with
+     * it, exactly as on a device.
+     */
+    @Override
+    protected int[] onCreateDrawableState(int extraSpace) {
+        if (mWindow == null || (mWindow.getAttributes().flags
+                & WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) == 0) {
+            return super.onCreateDrawableState(extraSpace);
+        }
+        int[] state = super.onCreateDrawableState(extraSpace + 1);
+        state[state.length - extraSpace - 1] = StateSet.STATE_ACCELERATED;
+        return state;
     }
 
     /** Installs the pre-Holo title bar resolved from the window theme. */

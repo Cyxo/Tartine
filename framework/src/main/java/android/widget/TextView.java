@@ -147,6 +147,8 @@ public class TextView extends View {
     private int mAutoLinkMask;
     private boolean mLinksClickable = true;
     private boolean mExplicitTextColor;
+    /** True once a textAppearance supplied its own textColor. */
+    private boolean mAppearanceTextColor;
     private final List<TextWatcher> mTextWatchers = new ArrayList<>();
 
     public TextView(Context context) {
@@ -292,9 +294,11 @@ public class TextView extends View {
     /** True while the explicit textColor attribute is present. */
     private boolean aThemeHasTextColor(Context context) {
         // The primary text color is applied only when the view carries no
-        // explicit android:textColor; a second lookup of the same attribute
-        // would return the theme value anyway, so track it from the state.
-        return mExplicitTextColor;
+        // explicit android:textColor and no textAppearance color. AOSP reads
+        // the appearance's textColor before the direct attributes, so a
+        // secondary color from textAppearanceSmall must not be replaced by
+        // the theme's primary fallback here.
+        return mExplicitTextColor || mAppearanceTextColor;
     }
 
     /** Applies an {@code android:textAppearance} style when present. */
@@ -334,6 +338,7 @@ public class TextView extends View {
         try {
             if (a.hasValue(0)) {
                 mTextColor = a.getColorStateList(0);
+                mAppearanceTextColor = true;
             }
             if (a.hasValue(1)) {
                 mTextSize = a.getDimensionPixelSize(1, (int) mTextSize);

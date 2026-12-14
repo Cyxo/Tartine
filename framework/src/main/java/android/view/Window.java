@@ -1,6 +1,7 @@
 package android.view;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.res.TypedArray;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -95,6 +96,15 @@ public class Window {
      */
     public Window(Context context) {
         mDecor = new DecorView(context, this);
+        // AOSP PhoneWindow is hardware accelerated when the launched
+        // ActivityInfo inherits the application's flag. The decor publishes
+        // state_accelerated from this flag, so the platform
+        // screen_background_selector picks the gradient used on a device.
+        if ((context.getApplicationInfo().flags
+                & ApplicationInfo.FLAG_HARDWARE_ACCELERATED) != 0) {
+            getAttributes().flags |= WindowManager.LayoutParams
+                    .FLAG_HARDWARE_ACCELERATED;
+        }
         // AOSP PhoneWindow.generateLayout applies the theme's
         // android:windowBackground to the decor. The shell reads the same
         // theme value; a color resource becomes a ColorDrawable, so a
