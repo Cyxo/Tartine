@@ -158,14 +158,14 @@ class LayoutInflaterTest {
     @Test
     void unportedWidgetReportsTheBoundary() {
         host.putDocument(LAYOUT,
-                new XmlNode(null, "android.widget.MediaController", List.of(),
+                new XmlNode(null, "android.widget.AnalogClock", List.of(),
                         List.of()));
 
         RuntimeException error = assertThrows(RuntimeException.class,
                 () -> new LayoutInflater(new Context()).inflate(LAYOUT, null));
 
         assertTrue(error.getMessage().contains(
-                "Unable to inflate view: android.widget.MediaController"),
+                "Unable to inflate view: android.widget.AnalogClock"),
                 error.getMessage());
     }
 

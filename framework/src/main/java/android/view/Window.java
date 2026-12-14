@@ -1,6 +1,9 @@
 package android.view;
 
 import android.content.Context;
+import android.content.res.TypedArray;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 
 /**
@@ -81,7 +84,7 @@ public class Window {
                 && (mFeatures & (1 << featureId)) != 0;
     }
 
-    private final ViewGroup mDecor;
+    private final DecorView mDecor;
 
     /**
      * The device concrete PhoneWindow carries the activity context (AOSP
@@ -110,10 +113,137 @@ public class Window {
             mBackgroundDrawable = background;
             mDecor.setBackground(background);
         }
+        configureTitleBar(context);
     }
 
     /** {@code android.R.attr.windowBackground} (API 1). */
     private static final int ATTR_WINDOW_BACKGROUND = 0x01010054;
+    private static final int ATTR_WINDOW_NO_TITLE = 0x01010056;
+    private static final int ATTR_WINDOW_TITLE_SIZE = 0x0101005a;
+    private static final int ATTR_WINDOW_TITLE_STYLE = 0x0101005b;
+    private static final int ATTR_WINDOW_TITLE_BACKGROUND_STYLE = 0x0101005c;
+    private static final int ATTR_WINDOW_ACTION_BAR = 0x010102cd;
+    private static final int ATTR_BACKGROUND = 0x010100d4;
+    private static final int ATTR_TEXT_APPEARANCE = 0x01010034;
+    private static final int ATTR_TEXT_SIZE = 0x01010095;
+    private static final int ATTR_TEXT_STYLE = 0x01010097;
+    private static final int ATTR_TEXT_COLOR = 0x01010098;
+    private static final int TITLE_BAR_DP = 25;
+
+    private CharSequence mTitle;
+    private Drawable mIcon;
+
+    /** AOSP Window.setTitle: update the title drawn by the decor title bar. */
+    public void setTitle(CharSequence title) {
+        mTitle = title;
+        mDecor.invalidate();
+    }
+
+    /** AOSP Window.getTitle. */
+    public CharSequence getTitle() {
+        return mTitle;
+    }
+
+    /** AOSP Window.setIcon: update the title bar icon. */
+    public void setIcon(Drawable icon) {
+        mIcon = icon;
+        mDecor.invalidate();
+    }
+
+    /** The icon currently shown in the title bar, or null. */
+    public Drawable getIcon() {
+        return mIcon;
+    }
+
+    /**
+     * Builds the pre-Holo window title bar requested by the active theme.
+     * Holo/Material themes set windowActionBar (or windowNoTitle) and are
+     * left to their own decor; the classic Theme resolves the framework
+     * title bar background and text appearance here.
+     */
+    private void configureTitleBar(Context context) {
+        TypedArray a = context.obtainStyledAttributes(new int[] {
+                ATTR_WINDOW_NO_TITLE, ATTR_WINDOW_ACTION_BAR,
+                ATTR_WINDOW_TITLE_STYLE, ATTR_WINDOW_TITLE_BACKGROUND_STYLE,
+                ATTR_WINDOW_TITLE_SIZE});
+        boolean noTitle;
+        boolean actionBar;
+        int titleStyle;
+        int backgroundStyle;
+        int height;
+        try {
+            noTitle = a.getBoolean(0, false);
+            actionBar = a.getBoolean(1, false);
+            titleStyle = a.getResourceId(2, 0);
+            backgroundStyle = a.getResourceId(3, 0);
+            height = a.getDimensionPixelSize(4, 0);
+        } finally {
+            a.recycle();
+        }
+        if (noTitle || actionBar || titleStyle == 0) {
+            return;
+        }
+        if (height <= 0) {
+            float density = context.getResources().getDisplayMetrics().density;
+            height = Math.max(1, Math.round(TITLE_BAR_DP * density));
+        }
+        Drawable background = titleBackground(context, backgroundStyle);
+        Paint paint = titlePaint(context, titleStyle);
+        mDecor.configureTitleBar(height, background, paint);
+    }
+
+    private static Drawable titleBackground(Context context,
+            int backgroundStyle) {
+        if (backgroundStyle == 0) {
+            return null;
+        }
+        TypedArray a = context.obtainStyledAttributes(backgroundStyle,
+                new int[] {ATTR_BACKGROUND});
+        try {
+            return a.getDrawable(0);
+        } finally {
+            a.recycle();
+        }
+    }
+
+    private static Paint titlePaint(Context context, int titleStyle) {
+        int[] attrs = {ATTR_TEXT_APPEARANCE, ATTR_TEXT_SIZE, ATTR_TEXT_STYLE,
+                ATTR_TEXT_COLOR};
+        int appearance = 0;
+        float size = -1;
+        int style = Typeface.NORMAL;
+        int color = 0xffffffff;
+        TypedArray a = context.obtainStyledAttributes(titleStyle, attrs);
+        try {
+            appearance = a.getResourceId(0, 0);
+            size = a.getDimensionPixelSize(1, -1);
+            style = a.getInt(2, style);
+            color = a.getColor(3, color);
+        } finally {
+            a.recycle();
+        }
+        if (appearance != 0) {
+            TypedArray b = context.obtainStyledAttributes(appearance, attrs);
+            try {
+                if (size <= 0) {
+                    size = b.getDimensionPixelSize(1, -1);
+                }
+                style = b.getInt(2, style);
+                color = b.getColor(3, color);
+            } finally {
+                b.recycle();
+            }
+        }
+        if (size <= 0) {
+            size = 14f * context.getResources().getDisplayMetrics().density;
+        }
+        Paint paint = new Paint();
+        paint.setAntiAlias(true);
+        paint.setTextSize(size);
+        paint.setColor(color);
+        paint.setTypeface(Typeface.create(Typeface.DEFAULT, style));
+        return paint;
+    }
 
     /** AOSP Window.getDecorView(). */
     public View getDecorView() {

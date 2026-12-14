@@ -2,6 +2,8 @@ package android.widget;
 
 import android.content.Context;
 import android.database.DataSetObserver;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
@@ -17,6 +19,8 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
     private static final int TOUCH_SLOP = 8;
 
     private DataSetObserver mObserver;
+    private Drawable mDivider;
+    private int mDividerHeight = 1;
     private int mScrollY;
     private int mMaxScrollY;
     private float mDownY;
@@ -66,6 +70,31 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
         rebuildRows();
     }
 
+    /** Shared ListView/ExpandableListView divider setters. */
+    protected final void setRowDivider(Drawable divider) {
+        mDivider = divider;
+        requestLayout();
+        invalidate();
+    }
+
+    protected final void setRowDividerHeight(int height) {
+        mDividerHeight = height;
+        requestLayout();
+        invalidate();
+    }
+
+    protected final Drawable getRowDivider() {
+        return mDivider;
+    }
+
+    protected final int getRowDividerHeight() {
+        if (mDivider == null) {
+            return 0;
+        }
+        return mDividerHeight > 0 ? mDividerHeight
+                : Math.max(0, mDivider.getIntrinsicHeight());
+    }
+
     protected void rebuildRows() {
         removeAllViews();
         int count = mAdapter == null ? 0 : getRowCount();
@@ -98,6 +127,9 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
                     0, MeasureSpec.makeMeasureSpec(0,
                             MeasureSpec.UNSPECIFIED), 0);
             totalHeight += child.getMeasuredHeight() + verticalMargins(child);
+            if (i + 1 < count) {
+                totalHeight += getRowDividerHeight();
+            }
         }
         int measuredHeight = heightMode == MeasureSpec.EXACTLY
                 ? heightSize : Math.min(totalHeight, heightSize);
@@ -116,10 +148,30 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
             child.layout(0, y - mScrollY, width,
                     y - mScrollY + childHeight);
             y += childHeight + verticalMargins(child);
+            if (i + 1 < count) {
+                y += getRowDividerHeight();
+            }
         }
         mMaxScrollY = Math.max(0, y - (bottom - top));
         if (mScrollY > mMaxScrollY) {
             mScrollY = mMaxScrollY;
+        }
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        Drawable divider = getRowDivider();
+        int height = getRowDividerHeight();
+        if (divider == null || height <= 0) {
+            return;
+        }
+        for (int i = 0; i + 1 < getChildCount(); i++) {
+            View child = getChildAt(i);
+            int top = child.getBottom();
+            divider.setBounds(getPaddingLeft(), top,
+                    getWidth() - getPaddingRight(), top + height);
+            divider.draw(canvas);
         }
     }
 

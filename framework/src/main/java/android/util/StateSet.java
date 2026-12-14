@@ -23,6 +23,7 @@ public final class StateSet {
     public static final int STATE_SELECTED = 0x010100A1;
     public static final int STATE_ACTIVE = 0x010100A2;
     public static final int STATE_PRESSED = 0x010100A7;
+    public static final int STATE_EXPANDED = 0x010100A8;
     public static final int STATE_ACTIVATED = 0x010102FE;
     public static final int STATE_ACCELERATED = 0x0101031B;
     public static final int STATE_HOVERED = 0x01010367;

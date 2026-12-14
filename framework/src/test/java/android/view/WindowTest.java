@@ -1,14 +1,41 @@
 package android.view;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.util.TypedValue;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import tartine.fw.AppResources;
+import tartine.fw.FakeAppResourceHost;
 
 /** Window chrome state that is visible through its decor. */
 class WindowTest {
+
+    private static final int CLASSIC_THEME = 0x7f010001;
+    private static final int NO_TITLE_THEME = 0x7f010002;
+    private static final int TITLE_STYLE = 0x7f020001;
+    private static final int TITLE_BACKGROUND_STYLE = 0x7f020002;
+    private static final int TITLE_BAR_HEIGHT = 40;
+
+    private static final int ATTR_WINDOW_NO_TITLE = 0x01010056;
+    private static final int ATTR_WINDOW_TITLE_SIZE = 0x0101005a;
+    private static final int ATTR_WINDOW_TITLE_STYLE = 0x0101005b;
+    private static final int ATTR_WINDOW_TITLE_BACKGROUND_STYLE = 0x0101005c;
+    private static final int ATTR_BACKGROUND = 0x010100d4;
+    private static final int ATTR_TEXT_SIZE = 0x01010095;
+    private static final int ATTR_TEXT_COLOR = 0x01010098;
+
+    @AfterEach
+    void clearResources() {
+        AppResources.install(null);
+    }
 
     @Test
     void backgroundDrawableReplacesTheDecorBackground() {
@@ -22,5 +49,99 @@ class WindowTest {
 
         window.setBackgroundDrawable(null);
         assertNull(window.getDecorView().getBackground());
+    }
+
+    @Test
+    void classicThemeInstallsTitleBarAboveContent() {
+        Context context = classicContext();
+        Window window = new Window(context);
+        View content = new View(context);
+        window.setContentView(content);
+
+        DecorView decor = (DecorView) window.getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(400,
+                View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800,
+                View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 400, 800);
+
+        assertTrue(decor.isTitleBarVisible());
+        assertEquals(TITLE_BAR_HEIGHT, content.getTop());
+        assertEquals(800 - TITLE_BAR_HEIGHT, content.getMeasuredHeight());
+    }
+
+    @Test
+    void windowNoTitleThemeLeavesTheWholeFrameToContent() {
+        Context context = classicContext();
+        context.getTheme().applyStyle(NO_TITLE_THEME, true);
+        Window window = new Window(context);
+        View content = new View(context);
+        window.setContentView(content);
+
+        DecorView decor = (DecorView) window.getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(400,
+                View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800,
+                View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 400, 800);
+
+        assertFalse(decor.isTitleBarVisible());
+        assertEquals(0, content.getTop());
+        assertEquals(800, content.getMeasuredHeight());
+    }
+
+    @Test
+    void featureNoTitleHidesTheClassicTitleBar() {
+        Context context = classicContext();
+        Window window = new Window(context);
+        window.requestFeature(Window.FEATURE_NO_TITLE);
+        View content = new View(context);
+        window.setContentView(content);
+
+        DecorView decor = (DecorView) window.getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(400,
+                View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800,
+                View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 400, 800);
+
+        assertFalse(decor.isTitleBarVisible());
+        assertEquals(0, content.getTop());
+        assertEquals(800, content.getMeasuredHeight());
+    }
+
+    @Test
+    void titleAndIconAreRecordedForTheTitleBar() {
+        Window window = new Window(classicContext());
+
+        window.setTitle("Example");
+
+        assertEquals("Example", window.getTitle());
+        Drawable icon = new ColorDrawable(0xff336699);
+        window.setIcon(icon);
+        assertSame(icon, window.getIcon());
+    }
+
+    private static Context classicContext() {
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putStyleAttribute(CLASSIC_THEME, ATTR_WINDOW_TITLE_STYLE,
+                FakeAppResourceHost.reference(TITLE_STYLE));
+        host.putStyleAttribute(CLASSIC_THEME,
+                ATTR_WINDOW_TITLE_BACKGROUND_STYLE,
+                FakeAppResourceHost.reference(TITLE_BACKGROUND_STYLE));
+        host.putStyleAttribute(CLASSIC_THEME, ATTR_WINDOW_TITLE_SIZE,
+                FakeAppResourceHost.typed(TypedValue.TYPE_DIMENSION,
+                        TITLE_BAR_HEIGHT << 8));
+        host.putStyleAttribute(TITLE_STYLE, ATTR_TEXT_SIZE,
+                FakeAppResourceHost.typed(TypedValue.TYPE_DIMENSION, 18 << 8));
+        host.putStyleAttribute(TITLE_STYLE, ATTR_TEXT_COLOR,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_COLOR_ARGB8,
+                        0xffffffff));
+        host.putStyleAttribute(TITLE_BACKGROUND_STYLE, ATTR_BACKGROUND,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_COLOR_ARGB8,
+                        0xff112233));
+        host.putStyleAttribute(NO_TITLE_THEME, ATTR_WINDOW_NO_TITLE,
+                FakeAppResourceHost.typed(TypedValue.TYPE_INT_BOOLEAN, -1));
+        AppResources.install(host);
+        Context context = new Context();
+        context.getTheme().applyStyle(CLASSIC_THEME, true);
+        return context;
     }
 }

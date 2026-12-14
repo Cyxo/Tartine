@@ -1,6 +1,7 @@
 package android.widget;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
@@ -22,7 +23,20 @@ public class ListView extends AbsListView<ListAdapter> {
 
     public ListView(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+        int style = defStyleAttr != 0 ? defStyleAttr : ATTR_LIST_VIEW_STYLE;
+        TypedArray a = context.obtainStyledAttributes(attrs,
+                new int[] {ATTR_DIVIDER, ATTR_DIVIDER_HEIGHT}, style, 0);
+        try {
+            setDivider(a.getDrawable(0));
+            setDividerHeight(a.getDimensionPixelSize(1, 0));
+        } finally {
+            a.recycle();
+        }
     }
+
+    private static final int ATTR_LIST_VIEW_STYLE = 0x01010074;
+    private static final int ATTR_DIVIDER = 0x01010129;
+    private static final int ATTR_DIVIDER_HEIGHT = 0x0101012a;
 
     public void setAdapter(ListAdapter adapter) {
         super.setAdapter(adapter);
@@ -87,9 +101,19 @@ public class ListView extends AbsListView<ListAdapter> {
     }
 
     public void setDivider(Drawable divider) {
+        setRowDivider(divider);
+    }
+
+    public Drawable getDivider() {
+        return getRowDivider();
     }
 
     public void setDividerHeight(int height) {
+        setRowDividerHeight(height);
+    }
+
+    public int getDividerHeight() {
+        return getRowDividerHeight();
     }
 
     public void setHeaderDividersEnabled(boolean enabled) {

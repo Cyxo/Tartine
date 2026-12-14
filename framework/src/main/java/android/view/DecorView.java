@@ -2,7 +2,9 @@ package android.view;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 
 /**
  * Tartine: shell decor view. The device decor belongs to PhoneWindow
@@ -34,6 +36,33 @@ public class DecorView extends ViewGroup {
     }
 
     private final Window mWindow;
+    private int mTitleBarHeight;
+    private Drawable mTitleBarBackground;
+    private Paint mTitlePaint;
+
+    /** Installs the pre-Holo title bar resolved from the window theme. */
+    void configureTitleBar(int height, Drawable background, Paint paint) {
+        mTitleBarHeight = height;
+        mTitleBarBackground = background;
+        mTitlePaint = paint;
+        requestLayout();
+        invalidate();
+    }
+
+    /**
+     * The title bar shows for the classic decor (no FEATURE_NO_TITLE and no
+     * action-bar request) once a theme supplied a height. Holo/Material
+     * windows never install one, so their decor keeps the full frame.
+     */
+    boolean isTitleBarVisible() {
+        return mTitleBarHeight > 0 && mWindow != null
+                && !mWindow.hasFeature(Window.FEATURE_NO_TITLE)
+                && !mWindow.hasFeature(Window.FEATURE_ACTION_BAR);
+    }
+
+    private int titleBarHeight() {
+        return isTitleBarVisible() ? mTitleBarHeight : 0;
+    }
 
     /**
      * AOSP DecorView.dispatchKeyEvent: offer the event to the window callback,
@@ -70,17 +99,30 @@ public class DecorView extends ViewGroup {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int maxWidth = 0;
         int maxHeight = 0;
+        int titleBar = titleBarHeight();
         final int count = getChildCount();
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
             if (child.getVisibility() == GONE) {
                 continue;
             }
-            measureChild(child, widthMeasureSpec, heightMeasureSpec);
+            int childHeightSpec = heightMeasureSpec;
+            if (titleBar > 0
+                    && !(child.getLayoutParams()
+                            instanceof WindowManager.LayoutParams)
+                    && MeasureSpec.getMode(heightMeasureSpec)
+                            != MeasureSpec.UNSPECIFIED) {
+                int size = Math.max(0, MeasureSpec.getSize(heightMeasureSpec)
+                        - titleBar);
+                childHeightSpec = MeasureSpec.makeMeasureSpec(size,
+                        MeasureSpec.getMode(heightMeasureSpec));
+            }
+            measureChild(child, widthMeasureSpec, childHeightSpec);
             maxWidth = Math.max(maxWidth,
                     child.getMeasuredWidth() + mPaddingLeft + mPaddingRight);
             maxHeight = Math.max(maxHeight,
-                    child.getMeasuredHeight() + mPaddingTop + mPaddingBottom);
+                    child.getMeasuredHeight() + titleBar
+                    + mPaddingTop + mPaddingBottom);
         }
         int width = View.MeasureSpec.getMode(widthMeasureSpec)
                 == View.MeasureSpec.MODE_EXACTLY
@@ -103,6 +145,7 @@ public class DecorView extends ViewGroup {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right,
             int bottom) {
+        int titleBar = titleBarHeight();
         final int count = getChildCount();
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
@@ -124,10 +167,49 @@ public class DecorView extends ViewGroup {
                 child.layout(position.left, position.top, position.right,
                         position.bottom);
             } else {
-                child.layout(mPaddingLeft, mPaddingTop, mPaddingLeft + width,
-                        mPaddingTop + height);
+                int childTop = mPaddingTop + titleBar;
+                child.layout(mPaddingLeft, childTop, mPaddingLeft + width,
+                        childTop + height);
             }
         }
+    }
+
+    /** Draws the classic title strip: themed background, icon and title. */
+    private void drawTitleBar(Canvas canvas) {
+        if (!isTitleBarVisible()) {
+            return;
+        }
+        int height = Math.min(mTitleBarHeight, getHeight());
+        if (height <= 0) {
+            return;
+        }
+        if (mTitleBarBackground != null) {
+            mTitleBarBackground.setBounds(0, 0, getWidth(), height);
+            mTitleBarBackground.draw(canvas);
+        }
+        float density = getContext().getResources()
+                .getDisplayMetrics().density;
+        int pad = Math.max(2, Math.round(4 * density));
+        int iconSize = Math.max(0, height - 2 * Math.max(1, Math.round(2 * density)));
+        int x = pad;
+        Drawable icon = mWindow.getIcon();
+        if (icon != null && iconSize > 0) {
+            int iconTop = (height - iconSize) / 2;
+            icon.setBounds(x, iconTop, x + iconSize, iconTop + iconSize);
+            icon.draw(canvas);
+            x += iconSize + pad;
+        }
+        CharSequence title = mWindow.getTitle();
+        if (title == null || title.length() == 0 || mTitlePaint == null) {
+            return;
+        }
+        Paint.FontMetrics metrics = mTitlePaint.getFontMetrics();
+        float baseline = height / 2f - (metrics.ascent + metrics.descent) / 2f;
+        int right = Math.max(x, getWidth() - pad);
+        canvas.save();
+        canvas.clipRect(x, 0, right, height);
+        canvas.drawText(title.toString(), x, baseline, mTitlePaint);
+        canvas.restore();
     }
 
     /**
@@ -137,6 +219,7 @@ public class DecorView extends ViewGroup {
      */
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        drawTitleBar(canvas);
         final int count = getChildCount();
         final long drawingTime = getDrawingTime();
         for (int i = 0; i < count; i++) {

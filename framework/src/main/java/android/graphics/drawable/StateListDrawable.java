@@ -109,6 +109,26 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
     }
 
     @Override
+    public int getIntrinsicWidth() {
+        return mCurrent == null ? -1 : mCurrent.getIntrinsicWidth();
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+        return mCurrent == null ? -1 : mCurrent.getIntrinsicHeight();
+    }
+
+    @Override
+    public int getMinimumWidth() {
+        return mCurrent == null ? 0 : mCurrent.getMinimumWidth();
+    }
+
+    @Override
+    public int getMinimumHeight() {
+        return mCurrent == null ? 0 : mCurrent.getMinimumHeight();
+    }
+
+    @Override
     public boolean isStateful() {
         return true;
     }
@@ -223,6 +243,7 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
                 || attr == StateSet.STATE_HOVERED
                 || attr == StateSet.STATE_DRAG_CAN_ACCEPT
                 || attr == StateSet.STATE_DRAG_HOVERED
+                || attr == StateSet.STATE_EXPANDED
                 || attr == StateSet.STATE_PRESSED;
     }
 

@@ -175,6 +175,23 @@ class ActivityTaskManagerTest {
     }
 
     @Test
+    void labelAndIconFallBackFromAliasToTarget() {
+        ActivityTaskManager.configure(PKG, List.of(
+                new ActivityEntry(MAIN, MAIN, 0, List.of(), "Main label",
+                        0x7f020001),
+                new ActivityEntry(ALIAS, MAIN, 0, List.of())), APP_THEME);
+
+        assertEquals("Main label", ActivityTaskManager.labelFor(MAIN));
+        assertEquals(0x7f020001, ActivityTaskManager.iconFor(MAIN));
+        assertEquals("Main label", ActivityTaskManager.labelFor(ALIAS),
+                "an alias without its own label inherits its target's");
+        assertEquals(0x7f020001, ActivityTaskManager.iconFor(ALIAS),
+                "an alias without its own icon inherits its target's");
+        assertNull(ActivityTaskManager.labelFor(PKG + ".Missing"));
+        assertEquals(0, ActivityTaskManager.iconFor(PKG + ".Missing"));
+    }
+
+    @Test
     void themesFallBackToTheTargetThenTheApplication() {
         assertEquals(DEBUG_THEME, ActivityTaskManager.themeFor(DEBUG));
         assertEquals(APP_THEME, ActivityTaskManager.themeFor(MAIN));

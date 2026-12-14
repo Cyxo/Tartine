@@ -1,7 +1,11 @@
 package android.widget;
 
 import android.content.Context;
+import android.content.res.TypedArray;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
+import android.util.StateSet;
 import android.view.View;
 
 /**
@@ -11,7 +15,15 @@ import android.view.View;
  */
 public class ExpandableListView extends AbsListView<ExpandableListAdapter> {
 
+    private static final int ATTR_EXPANDABLE_LIST_VIEW_STYLE = 0x0101006f;
+    private static final int ATTR_GROUP_INDICATOR = 0x0101010b;
+    private static final int ATTR_CHILD_DIVIDER = 0x01010111;
+    private static final int ATTR_DIVIDER = 0x01010129;
+    private static final int ATTR_DIVIDER_HEIGHT = 0x0101012a;
+    private static final int STATE_EXPANDED = StateSet.STATE_EXPANDED;
+
     private boolean[] mExpanded = new boolean[0];
+    private Drawable mGroupIndicator;
     private OnChildClickListener mOnChildClickListener;
     private OnGroupClickListener mOnGroupClickListener;
     private OnGroupCollapseListener mOnGroupCollapseListener;
@@ -28,6 +40,22 @@ public class ExpandableListView extends AbsListView<ExpandableListAdapter> {
     public ExpandableListView(Context context, AttributeSet attrs,
             int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+        int style = defStyleAttr != 0 ? defStyleAttr
+                : ATTR_EXPANDABLE_LIST_VIEW_STYLE;
+        TypedArray a = context.obtainStyledAttributes(attrs,
+                new int[] {ATTR_GROUP_INDICATOR, ATTR_CHILD_DIVIDER,
+                        ATTR_DIVIDER, ATTR_DIVIDER_HEIGHT}, style, 0);
+        try {
+            setGroupIndicator(a.getDrawable(0));
+            Drawable divider = a.getDrawable(1);
+            if (divider == null) {
+                divider = a.getDrawable(2);
+            }
+            setChildDivider(divider);
+            setDividerHeight(a.getDimensionPixelSize(3, 0));
+        } finally {
+            a.recycle();
+        }
     }
 
     public void setAdapter(ExpandableListAdapter adapter) {
@@ -75,6 +103,48 @@ public class ExpandableListView extends AbsListView<ExpandableListAdapter> {
             }
         }
         return new View(getContext());
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        Drawable indicator = mGroupIndicator;
+        if (indicator == null) {
+            return;
+        }
+        int width = indicator.getIntrinsicWidth();
+        int height = indicator.getIntrinsicHeight();
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        for (int row = 0; row < getChildCount(); row++) {
+            int group = groupForRow(row);
+            if (group < 0) {
+                continue;
+            }
+            View child = getChildAt(row);
+            indicator.setState(isGroupExpanded(group)
+                    ? new int[] {STATE_EXPANDED} : StateSet.WILD_CARD);
+            int top = child.getTop() + (child.getHeight() - height) / 2;
+            indicator.setBounds(getPaddingLeft(), top,
+                    getPaddingLeft() + width, top + height);
+            indicator.draw(canvas);
+        }
+    }
+
+    /** Group index for a group-header row, or -1 for a child row. */
+    private int groupForRow(int position) {
+        int row = 0;
+        for (int group = 0; group < mAdapter.getGroupCount(); group++) {
+            if (row == position) {
+                return group;
+            }
+            row++;
+            if (isGroupExpanded(group)) {
+                row += mAdapter.getChildrenCount(group);
+            }
+        }
+        return -1;
     }
 
     @Override
@@ -183,13 +253,36 @@ public class ExpandableListView extends AbsListView<ExpandableListAdapter> {
     public void setCacheColorHint(int color) {
     }
 
-    public void setGroupIndicator(android.graphics.drawable.Drawable indicator) {
+    public void setGroupIndicator(Drawable indicator) {
+        mGroupIndicator = indicator;
+        invalidate();
     }
 
-    public void setChildIndicator(android.graphics.drawable.Drawable indicator) {
+    public Drawable getGroupIndicator() {
+        return mGroupIndicator;
     }
 
-    public void setChildDivider(android.graphics.drawable.Drawable divider) {
+    public void setChildIndicator(Drawable indicator) {
+    }
+
+    public void setChildDivider(Drawable divider) {
+        setRowDivider(divider);
+    }
+
+    public void setDivider(Drawable divider) {
+        setRowDivider(divider);
+    }
+
+    public Drawable getDivider() {
+        return getRowDivider();
+    }
+
+    public void setDividerHeight(int height) {
+        setRowDividerHeight(height);
+    }
+
+    public int getDividerHeight() {
+        return getRowDividerHeight();
     }
 
     public interface OnChildClickListener {

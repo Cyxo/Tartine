@@ -371,6 +371,15 @@ final class GuestActivities implements ActivityTaskManager.Host {
 
     private void createStartResume(Activity activity) {
         attachBaseContext(activity);
+        CharSequence label = ActivityTaskManager.labelFor(
+                activity.getClass().getName());
+        if (label != null) {
+            activity.setTitle(label);
+        }
+        int icon = ActivityTaskManager.iconFor(activity.getClass().getName());
+        if (icon != 0) {
+            activity.setIcon(icon);
+        }
         activity.performCreate(null);
         if (!isCurrent(activity)) {
             return;

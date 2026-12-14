@@ -56,7 +56,7 @@ public final class ActivityTaskManager {
      * A zero theme inherits from the target declaration or the application.
      */
     public record ActivityEntry(String className, String targetClass,
-            int theme, List<Filter> filters) {
+            int theme, List<Filter> filters, CharSequence label, int icon) {
         public ActivityEntry {
             if (className == null || className.isEmpty()) {
                 throw new IllegalArgumentException("activity name is empty");
@@ -65,6 +65,12 @@ public final class ActivityTaskManager {
                 targetClass = className;
             }
             filters = filters == null ? List.of() : List.copyOf(filters);
+        }
+
+        /** Entry without a manifest label/icon override. */
+        public ActivityEntry(String className, String targetClass, int theme,
+                List<Filter> filters) {
+            this(className, targetClass, theme, filters, null, 0);
         }
     }
 
@@ -183,6 +189,34 @@ public final class ActivityTaskManager {
             ActivityEntry entry = byName.get(className);
             return entry == null ? defaultTheme() : themeForLocked(entry);
         }
+    }
+
+    /** The manifest label for {@code className}, or null when none. */
+    public static CharSequence labelFor(String className) {
+        synchronized (LOCK) {
+            ActivityEntry entry = entryLocked(className);
+            return entry == null ? null : entry.label();
+        }
+    }
+
+    /** The manifest icon resource id for {@code className}, or 0. */
+    public static int iconFor(String className) {
+        synchronized (LOCK) {
+            ActivityEntry entry = entryLocked(className);
+            return entry == null ? 0 : entry.icon();
+        }
+    }
+
+    private static ActivityEntry entryLocked(String className) {
+        ActivityEntry entry = byName.get(className);
+        if (entry != null && entry.label() == null && entry.icon() == 0
+                && !entry.targetClass().equals(entry.className())) {
+            ActivityEntry target = byName.get(entry.targetClass());
+            if (target != null) {
+                return target;
+            }
+        }
+        return entry;
     }
 
     /**

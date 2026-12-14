@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.MenuInflater;
@@ -86,6 +87,20 @@ class ActivityTest {
         // overrides to flush its ActivityResultRegistry.
         activity.performActivityResult(7, Activity.RESULT_OK, data);
         assertEquals(List.of("7:-1:payload"), received);
+    }
+
+    @Test
+    void titleAndIconForwardToTheWindow() {
+        Activity activity = new Activity();
+
+        activity.setTitle("Musical Pro");
+
+        assertEquals("Musical Pro", activity.getTitle());
+        assertEquals("Musical Pro", activity.getWindow().getTitle());
+        ColorDrawable icon = new ColorDrawable(0xff123456);
+        activity.setIcon(icon);
+        assertSame(icon, activity.getIcon());
+        assertSame(icon, activity.getWindow().getIcon());
     }
 
     @Test

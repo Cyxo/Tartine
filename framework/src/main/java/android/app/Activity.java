@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.AttributeSet;
@@ -981,8 +982,25 @@ public class Activity extends ContextThemeWrapper
         return mTitleColor;
     }
 
-    /** AOSP Activity.onTitleChanged default: subclasses react to titles. */
+    /** AOSP Activity.setIcon(int): resolve the drawable and forward. */
+    public void setIcon(int arg0) {
+        setIcon(arg0 == 0 ? null : getResources().getDrawable(arg0));
+    }
+
+    /** AOSP Activity.setIcon(Drawable): update the window title icon. */
+    public void setIcon(Drawable arg0) {
+        mIcon = arg0;
+        getWindow().setIcon(arg0);
+    }
+
+    /** AOSP Activity.getIcon. */
+    public Drawable getIcon() {
+        return mIcon;
+    }
+
+    /** AOSP Activity.onTitleChanged default: forward the new title. */
     protected void onTitleChanged(CharSequence arg0, int arg1) {
+        getWindow().setTitle(arg0);
     }
 
     /** AOSP Activity.onChildTitleChanged default. */
@@ -991,6 +1009,7 @@ public class Activity extends ContextThemeWrapper
 
     private CharSequence mTitle;
     private int mTitleColor;
+    private Drawable mIcon;
 
     /**
      * AOSP Activity.getFragmentManager() (line 3582 — the device delegates

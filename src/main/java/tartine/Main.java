@@ -26,7 +26,9 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -62,6 +64,7 @@ import tartine.fw.InstallationManager;
 import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 import tartine.fw.PermissionPrompt;
+import tartine.fw.ResValue;
 import tartine.gfx.GfxBackend;
 import tartine.gfx.skija.SkijaBackend;
 import tartine.graphics.FallbackWindowIcon;
@@ -870,8 +873,22 @@ public final class Main {
         BinaryXml.Element application = manifest.child("application");
         List<ActivityTaskManager.ActivityEntry> entries = new ArrayList<>();
         int applicationTheme = 0;
+        CharSequence applicationLabel = null;
+        int applicationIcon = 0;
         if (application != null) {
             applicationTheme = themeFrom(application);
+            applicationLabel = resolveLabel(application.typed("label"));
+            applicationIcon = resourceId(application.typed("icon"));
+            Map<String, BinaryXml.Element> declarations = new HashMap<>();
+            for (BinaryXml.Element child : application.children) {
+                if ("activity".equals(child.name)
+                        || "activity-alias".equals(child.name)) {
+                    String declared = qualify(packageName, child.attr("name"));
+                    if (declared != null) {
+                        declarations.put(declared, child);
+                    }
+                }
+            }
             for (BinaryXml.Element child : application.children) {
                 if (!"activity".equals(child.name)
                         && !"activity-alias".equals(child.name)) {
@@ -884,12 +901,46 @@ public final class Main {
                 String target = "activity-alias".equals(child.name)
                         ? qualify(packageName, child.attr("targetActivity"))
                         : name;
+                // An alias without a label/icon inherits its target declaration,
+                // which in turn falls back to the application values.
+                BinaryXml.Element source = child;
+                if ("activity-alias".equals(child.name)
+                        && child.typed("label") == null
+                        && child.typed("icon") == null
+                        && target != null && declarations.containsKey(target)) {
+                    source = declarations.get(target);
+                }
+                CharSequence label = resolveLabel(source.typed("label"));
+                int icon = resourceId(source.typed("icon"));
                 entries.add(new ActivityTaskManager.ActivityEntry(name, target,
-                        themeFrom(child), intentFilters(child)));
+                        themeFrom(child), intentFilters(child),
+                        label != null ? label : applicationLabel,
+                        icon != 0 ? icon : applicationIcon));
             }
         }
         ActivityTaskManager.configure(packageName, entries, applicationTheme);
         log.info("activities: " + entries.size() + " declared");
+    }
+
+    /** Resolves a manifest label reference/literal against app resources. */
+    private static CharSequence resolveLabel(BinaryXml.Attribute attr) {
+        if (attr == null) {
+            return null;
+        }
+        if (attr.dataType == BinaryXml.TYPE_REFERENCE
+                && AppResources.host() != null) {
+            ResValue value = AppResources.host().value(attr.data);
+            if (value != null && value.type == BinaryXml.TYPE_STRING) {
+                return value.string;
+            }
+        }
+        return attr.value;
+    }
+
+    /** Extracts a drawable resource id from a manifest reference. */
+    private static int resourceId(BinaryXml.Attribute attr) {
+        return attr != null && attr.dataType == BinaryXml.TYPE_REFERENCE
+                ? attr.data : 0;
     }
 
     /**
@@ -1018,6 +1069,14 @@ public final class Main {
         if (theme != 0) {
             receiver.setTheme(theme);
             log.info("theme: 0x" + Integer.toHexString(theme));
+        }
+        CharSequence label = ActivityTaskManager.labelFor(activityName);
+        if (label != null) {
+            receiver.setTitle(label);
+        }
+        int icon = ActivityTaskManager.iconFor(activityName);
+        if (icon != 0) {
+            receiver.setIcon(icon);
         }
     }
 
