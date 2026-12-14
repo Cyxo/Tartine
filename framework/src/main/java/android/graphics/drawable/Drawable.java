@@ -154,6 +154,8 @@ import org.xmlpull.v1.XmlPullParser;
             drawable = new ColorDrawable();
         } else if ("bitmap".equals(name)) {
             drawable = new BitmapDrawable();
+        } else if ("nine-patch".equals(name)) {
+            drawable = new NinePatchDrawable();
         } else if ("vector".equals(name)) {
             drawable = new VectorDrawable();
         } else if ("animated-vector".equals(name)) {
@@ -168,8 +170,7 @@ import org.xmlpull.v1.XmlPullParser;
             drawable = new AdaptiveIconDrawable();
         } else if ("level-list".equals(name)
                 || "scale".equals(name)
-                || "clip".equals(name)
-                || "nine-patch".equals(name)) {
+                || "clip".equals(name)) {
             throw new UnsupportedOperationException(
                     "Tartine: not implemented: drawable XML <" + name + ">");
         } else {

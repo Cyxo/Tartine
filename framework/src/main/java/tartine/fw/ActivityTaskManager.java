@@ -35,14 +35,27 @@ public final class ActivityTaskManager {
     private static final Object LOCK = new Object();
 
     /**
-     * Framework {@code android.R.style.Theme} (0x01030005): the pre-Holo
-     * default an app with no manifest theme gets on a device.
+     * AOSP {@code Resources.selectDefaultTheme}/{@code selectSystemTheme}
+     * (frameworks/base core/java/android/content/res/Resources.java): an app
+     * with no manifest theme gets the platform theme its targetSdk asked for.
+     * Below Honeycomb that is the legacy {@code Theme}; 11-13 is
+     * {@code Theme.Holo}, 14-23 {@code Theme.DeviceDefault}, and 24+ is
+     * {@code Theme.DeviceDefault.Light.DarkActionBar}.
      */
-    private static final int DEFAULT_THEME = 0x01030005;
+    private static final int THEME = 0x01030005;
+    private static final int THEME_HOLO = 0x0103006b;
+    private static final int THEME_DEVICE_DEFAULT = 0x01030128;
+    private static final int THEME_DEVICE_DEFAULT_LIGHT_DARK_ACTION_BAR =
+            0x0103013f;
+
+    private static final int HONEYCOMB = 11;
+    private static final int ICE_CREAM_SANDWICH = 14;
+    private static final int NOUGAT = 24;
 
     private static boolean configured;
     private static String packageName = "";
     private static int applicationTheme;
+    private static int targetSdk;
     private static List<ActivityEntry> activities = Collections.emptyList();
     private static Map<String, ActivityEntry> byName = Collections.emptyMap();
     private static Host host;
@@ -130,11 +143,12 @@ public final class ActivityTaskManager {
     }
 
     /**
-     * Installs the app's activity declarations and its application theme.
+     * Installs the app's activity declarations, its application theme and the
+     * manifest {@code targetSdkVersion} used to pick the default theme.
      * Later calls replace the table and keep the previously installed host.
      */
     public static void configure(String appPackage,
-            List<ActivityEntry> entries, int theme) {
+            List<ActivityEntry> entries, int theme, int targetSdkVersion) {
         List<ActivityEntry> safeEntries = entries == null
                 ? List.of() : List.copyOf(entries);
         Map<String, ActivityEntry> index = new LinkedHashMap<>();
@@ -145,6 +159,7 @@ public final class ActivityTaskManager {
             configured = true;
             packageName = appPackage == null ? "" : appPackage;
             applicationTheme = theme;
+            targetSdk = targetSdkVersion;
             activities = safeEntries;
             byName = Collections.unmodifiableMap(index);
         }
@@ -163,6 +178,7 @@ public final class ActivityTaskManager {
             configured = false;
             packageName = "";
             applicationTheme = 0;
+            targetSdk = 0;
             activities = Collections.emptyList();
             byName = Collections.emptyMap();
             host = null;
@@ -365,7 +381,19 @@ public final class ActivityTaskManager {
     }
 
     private static int defaultTheme() {
-        return applicationTheme != 0 ? applicationTheme : DEFAULT_THEME;
+        if (applicationTheme != 0) {
+            return applicationTheme;
+        }
+        if (targetSdk < HONEYCOMB) {
+            return THEME;
+        }
+        if (targetSdk < ICE_CREAM_SANDWICH) {
+            return THEME_HOLO;
+        }
+        if (targetSdk < NOUGAT) {
+            return THEME_DEVICE_DEFAULT;
+        }
+        return THEME_DEVICE_DEFAULT_LIGHT_DARK_ACTION_BAR;
     }
 
     private static void logIgnored(Intent intent, String reason) {

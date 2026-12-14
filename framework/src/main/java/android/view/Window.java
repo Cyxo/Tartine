@@ -128,6 +128,18 @@ public class Window {
     private static final int ATTR_TEXT_SIZE = 0x01010095;
     private static final int ATTR_TEXT_STYLE = 0x01010097;
     private static final int ATTR_TEXT_COLOR = 0x01010098;
+    private static final int ATTR_ACTION_BAR_STYLE = 0x010102ce;
+    private static final int ATTR_ACTION_BAR_SIZE = 0x010102eb;
+    private static final int ATTR_ACTION_OVERFLOW_BUTTON_STYLE = 0x010102f6;
+    private static final int ATTR_HEIGHT = 0x01010155;
+    private static final int ATTR_TITLE_TEXT_STYLE = 0x010102f8;
+    private static final int ATTR_DISPLAY_OPTIONS = 0x010102d0;
+    private static final int ATTR_PADDING_START = 0x010103b3;
+    private static final int ATTR_PADDING_END = 0x010103b4;
+    private static final int ATTR_MIN_WIDTH = 0x0101013f;
+    private static final int ATTR_SRC = 0x01010119;
+    private static final int DIMEN_ACTION_BAR_ICON_VERTICAL_PADDING = 0x01050022;
+    private static final int ACTION_BAR_ICON_VERTICAL_PADDING_DP = 8;
     private static final int TITLE_BAR_DP = 25;
 
     private CharSequence mTitle;
@@ -156,10 +168,10 @@ public class Window {
     }
 
     /**
-     * Builds the pre-Holo window title bar requested by the active theme.
-     * Holo/Material themes set windowActionBar (or windowNoTitle) and are
-     * left to their own decor; the classic Theme resolves the framework
-     * title bar background and text appearance here.
+     * Builds the window chrome requested by the active theme: a Holo action
+     * bar when {@code windowActionBar} is set, otherwise the pre-Holo title
+     * bar (unless the theme asks for no title). The classic Theme resolves
+     * the framework title bar background and text appearance here.
      */
     private void configureTitleBar(Context context) {
         TypedArray a = context.obtainStyledAttributes(new int[] {
@@ -180,7 +192,13 @@ public class Window {
         } finally {
             a.recycle();
         }
-        if (noTitle || actionBar || titleStyle == 0) {
+        if (actionBar) {
+            // AOSP PhoneWindow with android:windowActionBar=true builds the
+            // Holo ActionBar instead of the pre-Holo title strip.
+            configureActionBar(context);
+            return;
+        }
+        if (noTitle || titleStyle == 0) {
             return;
         }
         if (height <= 0) {
@@ -190,6 +208,97 @@ public class Window {
         Drawable background = titleBackground(context, backgroundStyle);
         Paint paint = titlePaint(context, titleStyle);
         mDecor.configureTitleBar(height, background, paint);
+    }
+
+    /**
+     * Resolves the Holo action bar from the active theme, mirroring AOSP's
+     * {@code ActionBarView} styling: {@code actionBarStyle} supplies the bar
+     * height, background, title text style and display options, and the
+     * theme's {@code actionOverflowButtonStyle} supplies the overflow icon
+     * and its button width. Geometry follows {@code action_bar_home.xml}
+     * (icon with vertical padding and an end margin) and
+     * {@code action_menu_item_layout.xml} (icon centered in the button).
+     */
+    private void configureActionBar(Context context) {
+        int actionBarStyle = styleAttribute(context, ATTR_ACTION_BAR_STYLE);
+        if (actionBarStyle == 0) {
+            return;
+        }
+        TypedArray a = context.obtainStyledAttributes(actionBarStyle,
+                new int[] {ATTR_BACKGROUND, ATTR_HEIGHT, ATTR_TITLE_TEXT_STYLE,
+                        ATTR_DISPLAY_OPTIONS, ATTR_PADDING_START,
+                        ATTR_PADDING_END});
+        Drawable background;
+        int height;
+        int titleTextStyle;
+        int displayOptions;
+        int paddingStart;
+        int paddingEnd;
+        try {
+            background = a.getDrawable(0);
+            height = a.getLayoutDimension(1, 0);
+            titleTextStyle = a.getResourceId(2, 0);
+            displayOptions = a.getInt(3, 0);
+            paddingStart = a.getDimensionPixelSize(4, 0);
+            paddingEnd = a.getDimensionPixelSize(5, 0);
+        } finally {
+            a.recycle();
+        }
+        if (height <= 0) {
+            TypedArray size = context.obtainStyledAttributes(
+                    new int[] {ATTR_ACTION_BAR_SIZE});
+            try {
+                height = size.getDimensionPixelSize(0, 0);
+            } finally {
+                size.recycle();
+            }
+        }
+        Paint paint = titleTextStyle == 0 ? null
+                : titlePaint(context, titleTextStyle);
+        int overflowStyle = styleAttribute(context,
+                ATTR_ACTION_OVERFLOW_BUTTON_STYLE);
+        Drawable overflowIcon = null;
+        int overflowWidth = 0;
+        if (overflowStyle != 0) {
+            TypedArray b = context.obtainStyledAttributes(overflowStyle,
+                    new int[] {ATTR_SRC, ATTR_MIN_WIDTH, ATTR_PADDING_START,
+                            ATTR_PADDING_END});
+            try {
+                overflowIcon = b.getDrawable(0);
+                int minWidth = b.getDimensionPixelSize(1, 0);
+                int iconWidth = overflowIcon == null ? 0
+                        : overflowIcon.getIntrinsicWidth();
+                overflowWidth = Math.max(minWidth, iconWidth
+                        + b.getDimensionPixelSize(2, 0)
+                        + b.getDimensionPixelSize(3, 0));
+            } finally {
+                b.recycle();
+            }
+        }
+        mDecor.configureActionBar(new DecorView.ActionBarConfig(height,
+                background, paint, displayOptions, overflowIcon, overflowWidth,
+                paddingStart, paddingEnd, actionBarIconVerticalPadding(context)));
+    }
+
+    private static int styleAttribute(Context context, int attrId) {
+        TypedArray a = context.obtainStyledAttributes(new int[] {attrId});
+        try {
+            return a.getResourceId(0, 0);
+        } finally {
+            a.recycle();
+        }
+    }
+
+    private static int actionBarIconVerticalPadding(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int fallback = Math.round(ACTION_BAR_ICON_VERTICAL_PADDING_DP * density);
+        try {
+            return context.getResources().getDimensionPixelSize(
+                    DIMEN_ACTION_BAR_ICON_VERTICAL_PADDING);
+        } catch (RuntimeException unavailable) {
+            // Framework-only tests have no dimen table; use the AOSP default.
+            return fallback;
+        }
     }
 
     private static Drawable titleBackground(Context context,

@@ -626,7 +626,7 @@ public final class Main {
         // io.sentry.auto-init both read it from their provider), so install it
         // before configureProviders creates the providers.
         PackageConfig.installMetadata(AppMetadata.load(reader));
-        configureActivities(manifest, packageName);
+        configureActivities(manifest, packageName, targetSdk);
         configureProviders(reader, manifest, packageName);
         String activity = findLauncher(manifest);
         if (activityOverrideName != null) {
@@ -869,7 +869,7 @@ public final class Main {
      * instantiated so its theme comes from that table too.
      */
     private static void configureActivities(BinaryXml.Element manifest,
-            String packageName) {
+            String packageName, int targetSdk) {
         BinaryXml.Element application = manifest.child("application");
         List<ActivityTaskManager.ActivityEntry> entries = new ArrayList<>();
         int applicationTheme = 0;
@@ -918,7 +918,8 @@ public final class Main {
                         icon != 0 ? icon : applicationIcon));
             }
         }
-        ActivityTaskManager.configure(packageName, entries, applicationTheme);
+        ActivityTaskManager.configure(packageName, entries, applicationTheme,
+                targetSdk);
         log.info("activities: " + entries.size() + " declared");
     }
 

@@ -52,7 +52,7 @@ class ActivityTaskManagerTest {
                 new ActivityEntry(ALIAS, MAIN, 0, List.of()),
                 new ActivityEntry(DebugActivity.class.getName(),
                         DebugActivity.class.getName(), DEBUG_THEME, List.of())),
-                APP_THEME);
+                APP_THEME, 36);
         ActivityTaskManager.setHost(host);
     }
 
@@ -99,11 +99,29 @@ class ActivityTaskManagerTest {
     @Test
     void missingManifestThemeFallsBackToThePlatformTheme() {
         ActivityTaskManager.configure(PKG, List.of(
-                new ActivityEntry(MAIN, MAIN, 0, List.of())), 0);
+                new ActivityEntry(MAIN, MAIN, 0, List.of())), 0, 0);
 
         assertEquals(0x01030005, ActivityTaskManager.themeFor(MAIN),
-                "an app with no theme uses the legacy platform Theme");
+                "a pre-Honeycomb app with no theme uses the legacy Theme");
         assertEquals(0x01030005, ActivityTaskManager.themeFor(DEBUG));
+    }
+
+    @Test
+    void missingManifestThemeFollowsTheTargetSdk() {
+        // AOSP Resources.selectSystemTheme: Holo for 11-13, DeviceDefault for
+        // 14-23, DeviceDefault.Light.DarkActionBar for 24+.
+        assertEquals(0x0103006b, defaultThemeForTarget(11));
+        assertEquals(0x0103006b, defaultThemeForTarget(13));
+        assertEquals(0x01030128, defaultThemeForTarget(14));
+        assertEquals(0x01030128, defaultThemeForTarget(23));
+        assertEquals(0x0103013f, defaultThemeForTarget(24));
+        assertEquals(0x01030005, defaultThemeForTarget(10));
+    }
+
+    private static int defaultThemeForTarget(int targetSdk) {
+        ActivityTaskManager.configure(PKG, List.of(
+                new ActivityEntry(MAIN, MAIN, 0, List.of())), 0, targetSdk);
+        return ActivityTaskManager.themeFor(MAIN);
     }
 
     @Test
@@ -179,7 +197,7 @@ class ActivityTaskManagerTest {
         ActivityTaskManager.configure(PKG, List.of(
                 new ActivityEntry(MAIN, MAIN, 0, List.of(), "Main label",
                         0x7f020001),
-                new ActivityEntry(ALIAS, MAIN, 0, List.of())), APP_THEME);
+                new ActivityEntry(ALIAS, MAIN, 0, List.of())), APP_THEME, 36);
 
         assertEquals("Main label", ActivityTaskManager.labelFor(MAIN));
         assertEquals(0x7f020001, ActivityTaskManager.iconFor(MAIN));

@@ -386,6 +386,11 @@ import tartine.fw.ThemeMode;
                 TypedValue typed = typedValue(value);
                 android.graphics.BitmapFactory.Options options =
                         new android.graphics.BitmapFactory.Options();
+                // A nine-patch's one-pixel marker border must survive decoding
+                // at its source density; NinePatchDrawable applies the target
+                // density when it draws, like AOSP's density-less canvas path.
+                boolean ninePatch = value.string.endsWith(".9.png");
+                options.inScaled = !ninePatch;
                 if (densityDpi > 0) {
                     options.inTargetDensity = densityDpi;
                 }
@@ -394,6 +399,17 @@ import tartine.fw.ThemeMode;
                 if (bitmap == null) {
                     throw gap("getDrawable(I)Landroid/graphics/drawable/Drawable;",
                             arg0);
+                }
+                if (ninePatch) {
+                    android.graphics.NinePatch patch = android.graphics.NinePatch
+                            .tartineFromMarkerBitmap(bitmap, value.string);
+                    android.graphics.drawable.NinePatchDrawable drawable =
+                            new android.graphics.drawable.NinePatchDrawable(
+                                    this, patch);
+                    if (densityDpi > 0) {
+                        drawable.setTargetDensity(densityDpi);
+                    }
+                    return drawable;
                 }
                 android.graphics.drawable.BitmapDrawable drawable =
                         new android.graphics.drawable.BitmapDrawable(this, bitmap);

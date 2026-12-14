@@ -466,12 +466,20 @@ import tartine.gfx.GfxSurface;
         gfx.drawRect(0.0f, 0.0f, gfx.getWidth(), gfx.getHeight(), fill);
     }
 
-    public void drawPatch(NinePatch arg0, Rect arg1, Paint arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPatch(Landroid/graphics/NinePatch;Landroid/graphics/Rect;Landroid/graphics/Paint;)V");
+    /** AOSP Canvas.drawPatch: integer destination bounds. */
+    public void drawPatch(NinePatch patch, Rect destination, Paint paint) {
+        if (patch == null || destination == null) {
+            return;
+        }
+        patch.tartineDraw(this, new RectF(destination), paint);
     }
 
-    public void drawPatch(NinePatch arg0, RectF arg1, Paint arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/graphics/Canvas;->drawPatch(Landroid/graphics/NinePatch;Landroid/graphics/RectF;Landroid/graphics/Paint;)V");
+    /** AOSP Canvas.drawPatch: draw the nine-patch's slices into the bounds. */
+    public void drawPatch(NinePatch patch, RectF destination, Paint paint) {
+        if (patch == null || destination == null) {
+            return;
+        }
+        patch.tartineDraw(this, destination, paint);
     }
 
     public void drawPath(Path arg0, Paint arg1) {

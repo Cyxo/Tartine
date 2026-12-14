@@ -51,7 +51,7 @@ class GuestActivitiesTest {
                 entry(FirstActivity.class, 0),
                 entry(SecondActivity.class, THEME),
                 entry(RedirectActivity.class, 0),
-                entry(BrokenActivity.class, 0)), 0);
+                entry(BrokenActivity.class, 0)), 0, 11);
         first = new FirstActivity();
         root = new ViewRootImpl(first);
         activities = new GuestActivities(getClass().getClassLoader(), root,

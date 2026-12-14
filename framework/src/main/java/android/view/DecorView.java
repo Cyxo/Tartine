@@ -39,6 +39,60 @@ public class DecorView extends ViewGroup {
     private int mTitleBarHeight;
     private Drawable mTitleBarBackground;
     private Paint mTitlePaint;
+    private ActionBarConfig mActionBar;
+
+    /** AOSP ActionBar.DISPLAY_* bits used by the shell chrome. */
+    private static final int DISPLAY_SHOW_HOME = 0x2;
+    private static final int DISPLAY_HOME_AS_UP = 0x4;
+    private static final int DISPLAY_SHOW_TITLE = 0x8;
+    private static final int ACTION_BAR_ICON_MARGIN_END_DP = 8;
+
+    /** The themed Holo action bar, resolved once by the owning window. */
+    static final class ActionBarConfig {
+        final int height;
+        final Drawable background;
+        final Paint titlePaint;
+        final int displayOptions;
+        final Drawable overflowIcon;
+        final int overflowWidth;
+        final int paddingStart;
+        final int paddingEnd;
+        final int iconVerticalPadding;
+
+        ActionBarConfig(int height, Drawable background, Paint titlePaint,
+                int displayOptions, Drawable overflowIcon, int overflowWidth,
+                int paddingStart, int paddingEnd, int iconVerticalPadding) {
+            this.height = height;
+            this.background = background;
+            this.titlePaint = titlePaint;
+            this.displayOptions = displayOptions;
+            this.overflowIcon = overflowIcon;
+            this.overflowWidth = overflowWidth;
+            this.paddingStart = paddingStart;
+            this.paddingEnd = paddingEnd;
+            this.iconVerticalPadding = iconVerticalPadding;
+        }
+    }
+
+    /** Installs the Holo action bar resolved from the window theme. */
+    void configureActionBar(ActionBarConfig config) {
+        mActionBar = config;
+        requestLayout();
+        invalidate();
+    }
+
+    /**
+     * The Holo action bar shows for a window whose theme enabled
+     * windowActionBar, unless the activity explicitly asked for no title.
+     */
+    boolean isActionBarVisible() {
+        return mActionBar != null && mActionBar.height > 0 && mWindow != null
+                && !mWindow.hasFeature(Window.FEATURE_NO_TITLE);
+    }
+
+    private int chromeHeight() {
+        return isActionBarVisible() ? mActionBar.height : titleBarHeight();
+    }
 
     /** Installs the pre-Holo title bar resolved from the window theme. */
     void configureTitleBar(int height, Drawable background, Paint paint) {
@@ -99,7 +153,7 @@ public class DecorView extends ViewGroup {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int maxWidth = 0;
         int maxHeight = 0;
-        int titleBar = titleBarHeight();
+        int chrome = chromeHeight();
         final int count = getChildCount();
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
@@ -107,13 +161,13 @@ public class DecorView extends ViewGroup {
                 continue;
             }
             int childHeightSpec = heightMeasureSpec;
-            if (titleBar > 0
+            if (chrome > 0
                     && !(child.getLayoutParams()
                             instanceof WindowManager.LayoutParams)
                     && MeasureSpec.getMode(heightMeasureSpec)
                             != MeasureSpec.UNSPECIFIED) {
                 int size = Math.max(0, MeasureSpec.getSize(heightMeasureSpec)
-                        - titleBar);
+                        - chrome);
                 childHeightSpec = MeasureSpec.makeMeasureSpec(size,
                         MeasureSpec.getMode(heightMeasureSpec));
             }
@@ -121,7 +175,7 @@ public class DecorView extends ViewGroup {
             maxWidth = Math.max(maxWidth,
                     child.getMeasuredWidth() + mPaddingLeft + mPaddingRight);
             maxHeight = Math.max(maxHeight,
-                    child.getMeasuredHeight() + titleBar
+                    child.getMeasuredHeight() + chrome
                     + mPaddingTop + mPaddingBottom);
         }
         int width = View.MeasureSpec.getMode(widthMeasureSpec)
@@ -145,7 +199,7 @@ public class DecorView extends ViewGroup {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right,
             int bottom) {
-        int titleBar = titleBarHeight();
+        int chrome = chromeHeight();
         final int count = getChildCount();
         for (int i = 0; i < count; i++) {
             View child = getChildAt(i);
@@ -167,9 +221,96 @@ public class DecorView extends ViewGroup {
                 child.layout(position.left, position.top, position.right,
                         position.bottom);
             } else {
-                int childTop = mPaddingTop + titleBar;
+                int childTop = mPaddingTop + chrome;
                 child.layout(mPaddingLeft, childTop, mPaddingLeft + width,
                         childTop + height);
+            }
+        }
+    }
+
+    /**
+     * Draws the Holo action bar: its nine-patch background, the home icon
+     * laid out like {@code ActionBarView.HomeView} (fit inside the bar height
+     * minus the icon vertical padding, with an end margin), the centered
+     * title in the action-bar title text appearance, and the overflow icon
+     * centered in its action-button slot at the end of the bar.
+     */
+    private void drawActionBar(Canvas canvas) {
+        ActionBarConfig config = mActionBar;
+        int height = Math.min(config.height, getHeight());
+        if (height <= 0) {
+            return;
+        }
+        if (config.background != null) {
+            config.background.setBounds(0, 0, getWidth(), height);
+            config.background.draw(canvas);
+        }
+        float density = getContext().getResources()
+                .getDisplayMetrics().density;
+        int x = config.paddingStart;
+        int contentRight = getWidth() - config.paddingEnd;
+        if (config.overflowIcon != null && config.overflowWidth > 0) {
+            contentRight = Math.max(0, contentRight - config.overflowWidth);
+        }
+        boolean showHome = (config.displayOptions & (DISPLAY_SHOW_HOME
+                | DISPLAY_HOME_AS_UP)) != 0;
+        boolean showIcon = (config.displayOptions & DISPLAY_SHOW_HOME) != 0;
+        if (showHome) {
+            int iconMarginEnd = Math.max(0,
+                    Math.round(ACTION_BAR_ICON_MARGIN_END_DP * density));
+            int iconWidth = 0;
+            int iconHeight = 0;
+            Drawable icon = showIcon ? mWindow.getIcon() : null;
+            if (icon != null) {
+                int intrinsicWidth = icon.getIntrinsicWidth();
+                int intrinsicHeight = icon.getIntrinsicHeight();
+                int available = height - 2 * config.iconVerticalPadding;
+                if (intrinsicWidth > 0 && intrinsicHeight > 0
+                        && available > 0) {
+                    // ImageView with adjustViewBounds/FIT_CENTER shrinks the
+                    // drawable to the available height but never upscales it.
+                    float scale = Math.min(1.0f,
+                            available / (float) intrinsicHeight);
+                    iconWidth = Math.max(1, Math.round(intrinsicWidth * scale));
+                    iconHeight = Math.max(1,
+                            Math.round(intrinsicHeight * scale));
+                }
+            }
+            int homeWidth = iconWidth + iconMarginEnd;
+            if (iconWidth > 0) {
+                int homeCenter = homeWidth / 2;
+                int delta = Math.max(0, homeCenter - iconWidth / 2);
+                int left = x + delta;
+                int top = Math.max(config.iconVerticalPadding,
+                        (height - iconHeight) / 2);
+                icon.setBounds(left, top, left + iconWidth, top + iconHeight);
+                icon.draw(canvas);
+            }
+            x += homeWidth;
+        }
+        CharSequence title = mWindow.getTitle();
+        if ((config.displayOptions & DISPLAY_SHOW_TITLE) != 0 && title != null
+                && title.length() > 0 && config.titlePaint != null) {
+            Paint.FontMetrics metrics = config.titlePaint.getFontMetrics();
+            float baseline = height / 2f
+                    - (metrics.ascent + metrics.descent) / 2f;
+            canvas.save();
+            canvas.clipRect(x, 0, Math.max(x, contentRight), height);
+            canvas.drawText(title.toString(), x, baseline, config.titlePaint);
+            canvas.restore();
+        }
+        if (config.overflowIcon != null && config.overflowWidth > 0) {
+            int intrinsicWidth = config.overflowIcon.getIntrinsicWidth();
+            int intrinsicHeight = config.overflowIcon.getIntrinsicHeight();
+            if (intrinsicWidth > 0 && intrinsicHeight > 0) {
+                int buttonLeft = getWidth() - config.paddingEnd
+                        - config.overflowWidth;
+                int left = buttonLeft
+                        + (config.overflowWidth - intrinsicWidth) / 2;
+                int top = (height - intrinsicHeight) / 2;
+                config.overflowIcon.setBounds(left, top,
+                        left + intrinsicWidth, top + intrinsicHeight);
+                config.overflowIcon.draw(canvas);
             }
         }
     }
@@ -219,7 +360,11 @@ public class DecorView extends ViewGroup {
      */
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        drawTitleBar(canvas);
+        if (isActionBarVisible()) {
+            drawActionBar(canvas);
+        } else {
+            drawTitleBar(canvas);
+        }
         final int count = getChildCount();
         final long drawingTime = getDrawingTime();
         for (int i = 0; i < count; i++) {
