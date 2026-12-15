@@ -6,25 +6,24 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.IBinder;
+import tartine.fw.AppContext;
+import tartine.fw.LocalServices;
 
 /**
  * Tartine: minimal skeleton for the translation spike. Ported per-method from
  * aosp-frameworks-base/core/java/android/app/Service.java (AOSP):
  * <ul>
- *   <li>The AOSP ctor chains {@code super(null)} — the shell Service has no
- *       attached base context until the (absent) ActivityThread attach
- *       handshake runs.</li>
- *   <li>{@code getApplication} answers the process application; the shell
- *       lazily owns one per service, matching how the shell's
- *       {@link Activity#getApplication} stands in for the process singleton
- *       until the launch pipeline seeds the real instance.</li>
+ *   <li>The AOSP ctor chains {@code super(null)} — the local-service registry
+ *       attaches the base context immediately after instantiation.</li>
+ *   <li>{@code getApplication} answers the process application installed by
+ *       the launch pipeline, falling back to a shell-owned instance in
+ *       framework-only runs.</li>
  *   <li>{@code startForeground}/{@code stopForeground} record the foreground
  *       state and notification the same way AOSP's ActiveServices does, but
  *       there is no status-bar presenter: the recorded notification is never
  *       shown.</li>
- *   <li>{@code stopSelf*}/{@code stopSelfResult} model the living-services
- *       registry as absent, so they change no state (AOSP returns early when
- *       the activity manager is null).</li>
+ *   <li>{@code stopSelf*}/{@code stopSelfResult} stop this instance in the
+ *       same-process service registry, subject to live client bindings.</li>
  * </ul>
  */
 public abstract class Service extends ContextWrapper
@@ -65,12 +64,12 @@ public abstract class Service extends ContextWrapper
         super.attachBaseContext(arg0);
     }
 
-    /**
-     * AOSP ActivityThread attaches the process {@link Application} to the
-     * service; the shell has no attach handshake, so it lazily owns one
-     * (matching {@link Activity#getApplication}).
-     */
+    /** AOSP Service.getApplication: the process Application singleton. */
     public final Application getApplication() {
+        Application installed = AppContext.application();
+        if (installed != null) {
+            return installed;
+        }
         if (mApplication == null) {
             mApplication = new Application();
         }
@@ -165,21 +164,19 @@ public abstract class Service extends ContextWrapper
         }
     }
 
-    /**
-     * AOSP Service.stopSelf: ask the system to stop this service. The shell
-     * runs no living-services registry, so no state changes.
-     */
+    /** AOSP Service.stopSelf: stop regardless of the most recent start id. */
     public final void stopSelf() {
         stopSelf(-1);
     }
 
-    /** AOSP Service.stopSelf(int): id-scoped stop, no registry yet. */
+    /** AOSP Service.stopSelf(int): only a current start id stops the service. */
     public final void stopSelf(int arg0) {
+        LocalServices.stopSelf(this, arg0);
     }
 
-    /** AOSP Service.stopSelfResult(int): false without a registry. */
+    /** AOSP Service.stopSelfResult: report whether this id stopped it. */
     public final boolean stopSelfResult(int arg0) {
-        return false;
+        return LocalServices.stopSelf(this, arg0);
     }
 
     /** AOSP Service.getForegroundServiceType: recorded startForeground type. */

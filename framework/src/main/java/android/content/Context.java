@@ -39,6 +39,7 @@ import java.util.concurrent.Executor;
 import java.util.function.IntConsumer;
 import tartine.fw.ActivityTaskManager;
 import tartine.fw.AppFiles;
+import tartine.fw.LocalServices;
 import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 
@@ -211,12 +212,14 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->bindService(Landroid/content/Intent;Landroid/content/ServiceConnection;Landroid/content/Context$BindServiceFlags;)Z");
     }
 
+    /** AOSP ContextImpl.bindService: callbacks on the context main executor. */
     public boolean bindService(Intent arg0, ServiceConnection arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->bindService(Landroid/content/Intent;Landroid/content/ServiceConnection;I)Z");
+        return LocalServices.bind(this, arg0, arg1, arg2, getMainExecutor());
     }
 
+    /** AOSP ContextImpl.bindServiceCommon with an explicit callback executor. */
     public boolean bindService(Intent arg0, int arg1, Executor arg2, ServiceConnection arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->bindService(Landroid/content/Intent;ILjava/util/concurrent/Executor;Landroid/content/ServiceConnection;)Z");
+        return LocalServices.bind(this, arg0, arg3, arg1, arg2);
     }
 
     public boolean bindServiceAsUser(Intent arg0, ServiceConnection arg1, Context.BindServiceFlags arg2, UserHandle arg3) {
@@ -1105,16 +1108,19 @@ import tartine.fw.PermissionManager;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->startIntentSender(Landroid/content/IntentSender;Landroid/content/Intent;IIILandroid/os/Bundle;)V");
     }
 
+    /** Starts a declared same-process service and delivers onStartCommand. */
     public ComponentName startService(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;");
+        return LocalServices.start(arg0);
     }
 
+    /** Stops started state, retaining the service while clients are bound. */
     public boolean stopService(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->stopService(Landroid/content/Intent;)Z");
+        return LocalServices.stop(arg0);
     }
 
+    /** Removes this context's registration and updates service lifetime. */
     public void unbindService(ServiceConnection arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/Context;->unbindService(Landroid/content/ServiceConnection;)V");
+        LocalServices.unbind(this, arg0);
     }
 
     public void unregisterComponentCallbacks(ComponentCallbacks arg0) {

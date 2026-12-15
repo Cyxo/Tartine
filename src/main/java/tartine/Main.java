@@ -61,6 +61,7 @@ import tartine.fw.Clipboard;
 import tartine.fw.ContentProviders;
 import tartine.fw.DisplayConfig;
 import tartine.fw.InstallationManager;
+import tartine.fw.LocalServices;
 import tartine.fw.PackageConfig;
 import tartine.fw.PermissionManager;
 import tartine.fw.PermissionPrompt;
@@ -562,6 +563,7 @@ public final class Main {
 
         @Override
         public void close() throws IOException {
+            LocalServices.reset();
             AppContext.reset();
             ContentProviders.reset();
             GuestResources.reset();

@@ -59,12 +59,16 @@ import java.util.function.IntConsumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->bindService(Landroid/content/Intent;Landroid/content/ServiceConnection;Landroid/content/Context$BindServiceFlags;)Z");
     }
 
+    /** AOSP ContextWrapper: bind through the attached base context. */
     public boolean bindService(Intent arg0, ServiceConnection arg1, int arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->bindService(Landroid/content/Intent;Landroid/content/ServiceConnection;I)Z");
+        return mBase == null ? super.bindService(arg0, arg1, arg2)
+                : mBase.bindService(arg0, arg1, arg2);
     }
 
+    /** AOSP ContextWrapper: explicit-executor binding delegates to the base. */
     public boolean bindService(Intent arg0, int arg1, Executor arg2, ServiceConnection arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->bindService(Landroid/content/Intent;ILjava/util/concurrent/Executor;Landroid/content/ServiceConnection;)Z");
+        return mBase == null ? super.bindService(arg0, arg1, arg2, arg3)
+                : mBase.bindService(arg0, arg1, arg2, arg3);
     }
 
     public boolean bindServiceAsUser(Intent arg0, ServiceConnection arg1, Context.BindServiceFlags arg2, UserHandle arg3) {
@@ -682,15 +686,21 @@ import java.util.function.IntConsumer;
     }
 
     public ComponentName startService(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;");
+        return mBase == null ? super.startService(arg0)
+                : mBase.startService(arg0);
     }
 
     public boolean stopService(Intent arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->stopService(Landroid/content/Intent;)Z");
+        return mBase == null ? super.stopService(arg0)
+                : mBase.stopService(arg0);
     }
 
     public void unbindService(ServiceConnection arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContextWrapper;->unbindService(Landroid/content/ServiceConnection;)V");
+        if (mBase == null) {
+            super.unbindService(arg0);
+        } else {
+            mBase.unbindService(arg0);
+        }
     }
 
     public void unregisterComponentCallbacks(ComponentCallbacks arg0) {

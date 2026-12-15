@@ -4,12 +4,12 @@ import android.os.IBinder;
 
     public interface ServiceConnection {
 
+    /** AOSP default: binding-death notifications are opt-in. */
     public default void onBindingDied(ComponentName arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ServiceConnection;->onBindingDied(Landroid/content/ComponentName;)V");
     }
 
+    /** AOSP default: a null binding needs no callback from older clients. */
     public default void onNullBinding(ComponentName arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ServiceConnection;->onNullBinding(Landroid/content/ComponentName;)V");
     }
 
     public abstract void onServiceConnected(ComponentName arg0, IBinder arg1);
