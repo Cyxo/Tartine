@@ -1,8 +1,13 @@
 package android.content.res;
 
+import android.os.ParcelFileDescriptor;
 import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import tartine.fw.AppFiles;
 import tartine.fw.AppResourceHost;
 import tartine.fw.AppResources;
 
@@ -59,10 +64,35 @@ public class AssetManager implements AutoCloseable {
         return new ByteArrayInputStream(bytes);
     }
 
-    public AssetFileDescriptor openFd(String fileName) throws java.io.IOException {
-        throw new UnsupportedOperationException(
-                "Tartine: not implemented: AssetManager.openFd(String) "
-                        + "(assets are not exposed as file descriptors)");
+    /**
+     * AOSP openFd exposes an uncompressed asset as a descriptor range. The
+     * resource seam supplies bytes, so the host materialises a private
+     * read-only cache file; media APIs can then use either the real
+     * FileDescriptor or createInputStream without a special asset protocol.
+     */
+    public AssetFileDescriptor openFd(String fileName) throws IOException {
+        AppResourceHost host = AppResources.host();
+        byte[] bytes = host == null ? null : host.asset(assetPath(fileName));
+        if (bytes == null) {
+            throw new FileNotFoundException("asset not found: " + fileName);
+        }
+        Path dataDir = AppFiles.dataDir();
+        if (dataDir == null) {
+            throw new IOException("asset descriptors need an app data mount");
+        }
+        Path cache = dataDir.resolve("cache").resolve("asset-fd");
+        Files.createDirectories(cache);
+        Path temporary = Files.createTempFile(cache, "openFd-", ".asset");
+        try {
+            Files.write(temporary, bytes);
+            ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(
+                    temporary.toFile(), ParcelFileDescriptor.MODE_READ_ONLY);
+            temporary.toFile().deleteOnExit();
+            return new AssetFileDescriptor(descriptor, 0, bytes.length);
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(temporary);
+            throw e;
+        }
     }
 
     public AssetFileDescriptor openNonAssetFd(int cookie, String fileName)
