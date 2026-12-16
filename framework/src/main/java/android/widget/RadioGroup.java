@@ -1,6 +1,7 @@
 package android.widget;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -10,6 +11,11 @@ import android.view.View;
  * reports the selected id.
  */
 public class RadioGroup extends LinearLayout {
+
+    /** {@code android.R.attr.checkedButton} (AOSP {@code RadioGroup.java}). */
+    private static final int ATTR_CHECKED_BUTTON = 0x01010148;
+    /** {@code android.R.attr.orientation} (AOSP {@code RadioGroup.java}). */
+    private static final int ATTR_ORIENTATION = 0x010100C4;
 
     public interface OnCheckedChangeListener {
         void onCheckedChanged(RadioGroup group, int checkedId);
@@ -41,11 +47,40 @@ public class RadioGroup extends LinearLayout {
 
     public RadioGroup(Context context, AttributeSet attrs) {
         super(context, attrs);
+        // AOSP read of android:checkedButton happens in the constructor; the
+        // child buttons do not exist yet, so the checked state is applied in
+        // onFinishInflate (RadioGroup.java :113-137). AOSP also reads the
+        // orientation here with a VERTICAL default.
+        TypedArray a = context.obtainStyledAttributes(attrs,
+                new int[] {ATTR_CHECKED_BUTTON, ATTR_ORIENTATION});
+        try {
+            final int value = a.getResourceId(0, View.NO_ID);
+            if (value != View.NO_ID) {
+                mCheckedId = value;
+            }
+            setOrientation(a.getInt(1, VERTICAL));
+        } finally {
+            a.recycle();
+        }
     }
 
     public void setOnCheckedChangeListener(
             OnCheckedChangeListener listener) {
         mOnCheckedChangeListener = listener;
+    }
+
+    private void setCheckedStateForView(int viewId, boolean checked) {
+        View view = findViewById(viewId);
+        if (view instanceof RadioButton) {
+            ((RadioButton) view).setChecked(checked);
+        }
+    }
+
+    private void setCheckedId(int id) {
+        mCheckedId = id;
+        if (mOnCheckedChangeListener != null) {
+            mOnCheckedChangeListener.onCheckedChanged(this, mCheckedId);
+        }
     }
 
     public void check(int id) {
@@ -55,22 +90,30 @@ public class RadioGroup extends LinearLayout {
         mProtectFromCheckedChange = true;
         try {
             if (mCheckedId != View.NO_ID) {
-                RadioButton previous = findViewById(mCheckedId);
-                if (previous != null) {
-                    previous.setChecked(false);
-                }
+                setCheckedStateForView(mCheckedId, false);
             }
-            RadioButton selected = id == View.NO_ID ? null
-                    : findViewById(id);
-            if (selected != null) {
-                selected.setChecked(true);
+            if (id != View.NO_ID) {
+                setCheckedStateForView(id, true);
             }
-            mCheckedId = selected == null ? View.NO_ID : id;
         } finally {
             mProtectFromCheckedChange = false;
         }
-        if (mOnCheckedChangeListener != null) {
-            mOnCheckedChangeListener.onCheckedChanged(this, mCheckedId);
+        setCheckedId(id);
+    }
+
+    /**
+     * AOSP checks the {@code android:checkedButton} child once inflation has
+     * put it in the hierarchy (RadioGroup.java :144-158); the child listener is
+     * muted while the state is set so it is not mistaken for a user choice.
+     */
+    @Override
+    protected void onFinishInflate() {
+        super.onFinishInflate();
+        if (mCheckedId != View.NO_ID) {
+            mProtectFromCheckedChange = true;
+            setCheckedStateForView(mCheckedId, true);
+            mProtectFromCheckedChange = false;
+            setCheckedId(mCheckedId);
         }
     }
 

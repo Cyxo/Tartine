@@ -3,6 +3,7 @@ package android.widget;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
 import org.junit.jupiter.api.Test;
 
@@ -283,5 +284,56 @@ class LinearLayoutTest {
         assertEquals(6, button.getTop());
         assertEquals(56, button.getBottom());
         assertEquals(layout.getHeight() - 6, button.getBottom());
+    }
+
+    @Test
+    void verticalChildGravityCentersHorizontally() {
+        LinearLayout layout = vertical();
+        FixedView child = new FixedView(40, 20);
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(40, 20);
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        layout.addView(child, params);
+
+        layout.measure(exactly(300), exactly(100));
+        layout.layout(0, 0, 300, 100);
+
+        assertEquals(130, child.getLeft(),
+                "layout_gravity centering is applied per child");
+        assertEquals(170, child.getRight());
+    }
+
+    @Test
+    void verticalChildGravityOverridesTheParentGravity() {
+        LinearLayout layout = vertical();
+        layout.setGravity(Gravity.CENTER_HORIZONTAL);
+        FixedView centered = new FixedView(40, 20);
+        FixedView right = new FixedView(40, 20);
+        layout.addView(centered, new LinearLayout.LayoutParams(40, 20));
+        LinearLayout.LayoutParams rightParams =
+                new LinearLayout.LayoutParams(40, 20);
+        rightParams.gravity = Gravity.RIGHT;
+        layout.addView(right, rightParams);
+
+        layout.measure(exactly(300), exactly(100));
+        layout.layout(0, 0, 300, 100);
+
+        assertEquals(130, centered.getLeft(),
+                "a child without layout_gravity follows the parent gravity");
+        assertEquals(260, right.getLeft(),
+                "an explicit child gravity wins over the parent's");
+    }
+
+    @Test
+    void verticalChildStaysLeftWithoutAnyGravity() {
+        LinearLayout layout = vertical();
+        FixedView child = new FixedView(40, 20);
+        layout.addView(child, new LinearLayout.LayoutParams(40, 20));
+
+        layout.measure(exactly(300), exactly(100));
+        layout.layout(0, 0, 300, 100);
+
+        assertEquals(0, child.getLeft());
+        assertEquals(40, child.getRight());
     }
 }

@@ -190,6 +190,26 @@ class GradientDrawableTest {
         assertEquals(0xFF336699, paint.color);
     }
 
+    @Test
+    void ovalStrokeIsInsetSoTheWholeRingFitsTheBounds() {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.OVAL);
+        drawable.setStroke(10, 0xFFFFE41C);
+
+        backend.createSurface(100, 100);
+        Canvas canvas = Canvas.tartineCreate(
+                backend.lastSurface.getCanvas());
+        drawable.setBounds(0, 0, 100, 100);
+        drawable.draw(canvas);
+
+        String stroke = backend.calls.stream()
+                .filter(call -> call.startsWith("drawRoundRect("))
+                .reduce((first, second) -> second)
+                .orElse("");
+        assertTrue(stroke.startsWith("drawRoundRect(5.0,5.0,95.0,95.0,"),
+                "a 10px stroke is inset by half on every side: " + stroke);
+    }
+
     private GfxPaint draw(GradientDrawable drawable, int width, int height) {
         backend.createSurface(width, height);
         Canvas canvas = Canvas.tartineCreate(

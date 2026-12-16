@@ -137,21 +137,34 @@ public class GradientDrawable extends Drawable {
             mStrokePaint.setColor(mStrokeColor);
             mStrokePaint.setStyle(Paint.Style.STROKE);
             mStrokePaint.setStrokeWidth(mStrokeWidth);
-            drawShape(canvas, bounds, rounded, mStrokePaint);
+            // AOSP insets the stroked rect by half the stroke width
+            // (GradientDrawable.ensureValidRect), so the whole stroke fits
+            // inside the drawable bounds. Without it the outer half is clipped
+            // and a ring looks cut off at its extremes.
+            drawShape(canvas, bounds, rounded, mStrokeWidth / 2.0f,
+                    mStrokePaint);
         }
     }
 
     /** Paints the shape outline with the given paint. */
     private void drawShape(Canvas canvas, Rect bounds, boolean rounded,
             Paint paint) {
+        drawShape(canvas, bounds, rounded, 0f, paint);
+    }
+
+    private void drawShape(Canvas canvas, Rect bounds, boolean rounded,
+            float inset, Paint paint) {
+        float left = bounds.left + inset;
+        float top = bounds.top + inset;
+        float right = bounds.right - inset;
+        float bottom = bounds.bottom - inset;
         if (mShape == OVAL || mShape == RING) {
-            canvas.drawRoundRect(bounds.left, bounds.top, bounds.right,
-                    bounds.bottom, bounds.width() / 2.0f,
-                    bounds.height() / 2.0f, paint);
+            canvas.drawRoundRect(left, top, right, bottom,
+                    (right - left) / 2.0f, (bottom - top) / 2.0f, paint);
         } else if (rounded) {
-            drawRounded(canvas, bounds, paint);
+            drawRounded(canvas, left, top, right, bottom, paint);
         } else {
-            canvas.drawRect(bounds, paint);
+            canvas.drawRect(left, top, right, bottom, paint);
         }
     }
 
@@ -181,17 +194,20 @@ public class GradientDrawable extends Drawable {
     }
 
     /** A uniform radius uses the native rrect; per-corner radii need a path. */
-    private void drawRounded(Canvas canvas, Rect bounds, Paint paint) {
+    private void drawRounded(Canvas canvas, float left, float top, float right,
+            float bottom, Paint paint) {
+        float width = right - left;
+        float height = bottom - top;
         if (mCornerRadius > 0) {
-            float radius = Math.min(mCornerRadius, Math.min(bounds.width(),
-                    bounds.height()) / 2.0f);
-            canvas.drawRoundRect(bounds.left, bounds.top, bounds.right,
-                    bounds.bottom, radius, radius, paint);
+            float radius = Math.min(mCornerRadius,
+                    Math.min(width, height) / 2.0f);
+            canvas.drawRoundRect(left, top, right, bottom, radius, radius,
+                    paint);
             return;
         }
         Path path = new Path();
-        path.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
-                mCornerRadii, Path.Direction.CW);
+        path.addRoundRect(left, top, right, bottom, mCornerRadii,
+                Path.Direction.CW);
         canvas.drawPath(path, paint);
     }
 

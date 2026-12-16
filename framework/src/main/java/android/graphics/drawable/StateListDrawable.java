@@ -50,9 +50,7 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
         drawable.setVisible(isVisible(), false);
         mEntries.add(new StateDrawable(stateSet == null ? StateSet.WILD_CARD
                 : stateSet, drawable));
-        if (mCurrent == null) {
-            selectDrawable(0);
-        }
+        onStateChange(getState());
     }
 
     public int getStateCount() {
@@ -151,10 +149,13 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
     @Override
     public boolean onStateChange(int[] stateSet) {
         int index = indexOfState(stateSet);
-        if (index >= 0 && selectDrawable(index)) {
-            return true;
+        if (index < 0) {
+            // AOSP falls back to a bare <item> and otherwise clears the
+            // current drawable, so a selector with only state_checked /
+            // state_focused entries draws nothing when neither matches.
+            index = indexOfState(StateSet.WILD_CARD);
         }
-        return mCurrent != null && mCurrent.setState(stateSet);
+        return selectDrawable(index);
     }
 
     @Override
@@ -223,8 +224,30 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
                     }
                 }
             }
+            Drawable drawable = null;
             if (drawableId != 0) {
-                Drawable drawable = resources.getDrawable(drawableId, theme);
+                drawable = resources.getDrawable(drawableId, theme);
+            } else {
+                // AOSP: an <item> without android:drawable may inline the
+                // drawable as its child element, which is how the platform's
+                // shape selectors (e.g. state_checked rings) are written.
+                final int itemDepth = parser.getDepth();
+                while ((type = parser.next()) != XmlPullParser.END_DOCUMENT) {
+                    if (type == XmlPullParser.END_TAG
+                            && parser.getDepth() == itemDepth) {
+                        break;
+                    }
+                    if (type == XmlPullParser.START_TAG) {
+                        drawable = Drawable.createFromXmlInner(resources,
+                                parser,
+                                parser instanceof AttributeSet
+                                        ? (AttributeSet) parser : itemAttrs,
+                                theme);
+                        break;
+                    }
+                }
+            }
+            if (drawable != null) {
                 addState(StateSet.trimStateSet(stateSet, stateCount),
                         drawable);
             }

@@ -380,6 +380,7 @@ public class LinearLayout extends ViewGroup {
         final int horizontalGravity =
                 absoluteGravity & Gravity.HORIZONTAL_GRAVITY_MASK;
         final int childRight = width - getPaddingRight();
+        final int childSpace = width - paddingLeft - getPaddingRight();
         int childTop = getPaddingTop();
         for (int i = 0; i < count; i++) {
             final View child = getChildAt(i);
@@ -389,12 +390,18 @@ public class LinearLayout extends ViewGroup {
             final LayoutParams lp = (LayoutParams) child.getLayoutParams();
             final int childWidth = child.getMeasuredWidth();
             final int childHeight = child.getMeasuredHeight();
+            // AOSP honours each child's layout_gravity, falling back to the
+            // parent's minor horizontal gravity, exactly like layoutHorizontal
+            // does for the vertical axis (LinearLayout.java :1737-1746).
+            final int childGravity = lp.gravity >= 0
+                    ? Gravity.getAbsoluteGravity(lp.gravity, layoutDirection)
+                            & Gravity.HORIZONTAL_GRAVITY_MASK
+                    : horizontalGravity;
             int childLeft;
-            if (horizontalGravity == Gravity.CENTER_HORIZONTAL) {
-                childLeft = paddingLeft
-                        + (childRight - paddingLeft - childWidth) / 2
+            if (childGravity == Gravity.CENTER_HORIZONTAL) {
+                childLeft = paddingLeft + (childSpace - childWidth) / 2
                         + lp.leftMargin - lp.rightMargin;
-            } else if (horizontalGravity == Gravity.RIGHT) {
+            } else if (childGravity == Gravity.RIGHT) {
                 childLeft = childRight - childWidth - lp.rightMargin;
             } else {
                 childLeft = paddingLeft + lp.leftMargin;
