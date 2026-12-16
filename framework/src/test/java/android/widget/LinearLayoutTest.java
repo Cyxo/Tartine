@@ -134,7 +134,7 @@ class LinearLayoutTest {
     void verticalWeightsSplitTheRemainingHeight() {
         LinearLayout layout = vertical();
         FixedView first = new FixedView(10, 10);
-        FixedView second = new FixedView(10, 10);
+        final FixedView second = new FixedView(10, 10);
         addWeighted(layout, first, 10, 0, 1f);
         addWeighted(layout, second, 10, 0, 3f);
 
@@ -335,5 +335,54 @@ class LinearLayoutTest {
 
         assertEquals(0, child.getLeft());
         assertEquals(40, child.getRight());
+    }
+
+    @Test
+    void weightedMatchParentChildrenShrinkInsteadOfCollapsing() {
+        LinearLayout layout = vertical();
+        FixedView header = new FixedView(10, 60);
+        FixedView first = new FixedView(10, 10);
+        FixedView footer = new FixedView(10, 60);
+        final FixedView second = new FixedView(10, 10);
+        layout.addView(header, new LinearLayout.LayoutParams(10, 60));
+        addWeighted(layout, first, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        layout.addView(footer, new LinearLayout.LayoutParams(10, 60));
+        addWeighted(layout, second, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+
+        layout.measure(exactly(300), exactly(600));
+        layout.layout(0, 0, 300, 600);
+
+        assertEquals(240, first.getMeasuredHeight());
+        assertEquals(240, second.getMeasuredHeight(),
+                "the second weighted child must not collapse to zero");
+        assertEquals(60, first.getTop());
+        assertEquals(360, second.getTop());
+        assertEquals(600, second.getBottom());
+    }
+
+    @Test
+    void weightedMatchParentRowChildrenShrinkInsteadOfCollapsing() {
+        LinearLayout layout = horizontal();
+        FixedView start = new FixedView(60, 10);
+        FixedView first = new FixedView(10, 10);
+        FixedView end = new FixedView(60, 10);
+        final FixedView second = new FixedView(10, 10);
+        layout.addView(start, new LinearLayout.LayoutParams(60, 10));
+        addWeighted(layout, first, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        layout.addView(end, new LinearLayout.LayoutParams(60, 10));
+        addWeighted(layout, second, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+
+        layout.measure(exactly(600), exactly(300));
+        layout.layout(0, 0, 600, 300);
+
+        assertEquals(240, first.getMeasuredWidth());
+        assertEquals(240, second.getMeasuredWidth());
+        assertEquals(60, first.getLeft());
+        assertEquals(360, second.getLeft());
+        assertEquals(600, second.getRight());
     }
 }

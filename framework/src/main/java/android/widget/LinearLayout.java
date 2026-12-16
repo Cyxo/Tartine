@@ -185,8 +185,13 @@ public class LinearLayout extends ViewGroup {
                 if (useExcessSpace) {
                     lp.height = LayoutParams.WRAP_CONTENT;
                 }
+                // AOSP measureVertical: once a weight is present, children
+                // are allowed the whole available height and are shrunk in
+                // the weight pass, rather than being squeezed by earlier
+                // siblings into a zero or negative size.
+                final int usedHeight = totalWeight == 0.0f ? totalLength : 0;
                 measureChildWithMargins(child, widthMeasureSpec, 0,
-                        heightMeasureSpec, totalLength);
+                        heightMeasureSpec, usedHeight);
                 lp.height = oldHeight;
                 totalLength += child.getMeasuredHeight()
                         + lp.topMargin + lp.bottomMargin;
@@ -266,7 +271,11 @@ public class LinearLayout extends ViewGroup {
                 if (useExcessSpace) {
                     lp.width = LayoutParams.WRAP_CONTENT;
                 }
-                measureChildWithMargins(child, widthMeasureSpec, totalLength,
+                // AOSP measureHorizontal uses the same rule as the vertical
+                // pass: weighted and subsequent children may temporarily use
+                // the full available width before their shares are applied.
+                final int usedWidth = totalWeight == 0.0f ? totalLength : 0;
+                measureChildWithMargins(child, widthMeasureSpec, usedWidth,
                         heightMeasureSpec, 0);
                 lp.width = oldWidth;
                 totalLength += child.getMeasuredWidth()
@@ -348,7 +357,8 @@ public class LinearLayout extends ViewGroup {
                 getPaddingLeft() + getPaddingRight() + lp.leftMargin
                         + lp.rightMargin, lp.width);
         child.measure(childWidthSpec,
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.MODE_EXACTLY));
+                MeasureSpec.makeMeasureSpec(Math.max(0, height),
+                        MeasureSpec.MODE_EXACTLY));
     }
 
     private void remeasureWidth(View child, int heightMeasureSpec,
@@ -357,8 +367,8 @@ public class LinearLayout extends ViewGroup {
                 getPaddingTop() + getPaddingBottom() + lp.topMargin
                         + lp.bottomMargin, lp.height);
         child.measure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.MODE_EXACTLY),
-                childHeightSpec);
+                MeasureSpec.makeMeasureSpec(Math.max(0, width),
+                        MeasureSpec.MODE_EXACTLY), childHeightSpec);
     }
 
     @Override
