@@ -41,6 +41,7 @@ import android.view.accessibility.AccessibilityEventSource;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.animation.Animation;
+import android.view.animation.Transformation;
 import android.view.autofill.AutofillId;
 import android.view.autofill.AutofillValue;
 import android.view.contentcapture.ContentCaptureSession;
@@ -609,13 +610,12 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->checkInputConnectionProxy(Landroid/view/View;)Z");
     }
 
-    /**
-     * AOSP View.clearAnimation: detach and drop the legacy Animation, then
-     * invalidate the parent. The shell has no legacy animation model
-     * ({@link #getAnimation()} is always null), so only the invalidation leg
-     * is observable. RecyclerView calls this for every view it un-detaches.
-     */
+    /** AOSP View.clearAnimation: detach, then redraw the normal view. */
     public void clearAnimation() {
+        if (mAnimation != null) {
+            mAnimation.detach();
+            mAnimation = null;
+        }
         invalidate();
     }
 
@@ -1103,10 +1103,10 @@ import java.util.function.Consumer;
 
     /**
      * AOSP View.java:24709-24980, reduced to the software (no RenderNode)
-     * leg our pipeline runs: no AttachInfo yet, so drawsWithRenderNode
-     * (AOSP:24691-2495) is false; no legacy animation (getAnimation null, see
-     * that port); no static-transform flag group; no drawing cache (layer
-     * types are NONE by construction). Deviations, each a wall away from
+     * leg our pipeline runs: drawsWithRenderNode is false on the software
+     * raster path; legacy Animation supplies a per-frame Transformation;
+     * no static-transform flag group or drawing cache (layer types are NONE
+     * by construction). Deviations, each a wall away from
      * being revisited: private-flag dirty bookkeeping omitted (no
      * invalidation-driven redraw model yet): PFLAG_DRAWN/PFLAG_DIRTY_MASK
      * writes dropped (AOSP:24736); PFLAG2_VIEW_QUICK_REJECTED store dropped
@@ -1139,6 +1139,25 @@ import java.util.function.Consumer;
         // frame (ScrollView/HorizontalScrollView.computeScroll).
         computeScroll();
 
+        // AOSP's software animation leg evaluates one Transformation per
+        // drawing timestamp. An active animation dirties the next frame;
+        // fillAfter retains its terminal matrix after completion.
+        Animation animation = mAnimation;
+        Transformation transformation = null;
+        boolean more = false;
+        boolean animationWasEnded = animation != null && animation.hasEnded();
+        if (animation != null) {
+            if (!animation.isInitialized()) {
+                animation.initialize(getWidth(), getHeight(),
+                        parent.getWidth(), parent.getHeight());
+            }
+            transformation = new Transformation();
+            more = animation.getTransformation(drawingTime, transformation);
+            if (more) {
+                postInvalidateOnAnimation();
+            }
+        }
+
         int restoreTo = canvas.save(); // offsetForScroll = true
         canvas.translate(getLeft() - mScrollX, getTop() - mScrollY);
 
@@ -1154,7 +1173,11 @@ import java.util.function.Consumer;
             canvas.scale(getScaleX(), getScaleY());
             canvas.translate(-pivotX, -pivotY);
         }
-        float alpha = getAlpha();
+        if (transformation != null) {
+            canvas.concat(transformation.getMatrix());
+        }
+        float alpha = getAlpha() * (transformation == null ? 1.0f
+                : transformation.getAlpha());
         if (alpha < 1.0f) {
             canvas.saveLayerAlpha(mScrollX, mScrollY,
                     mScrollX + getWidth(), mScrollY + getHeight(),
@@ -1175,7 +1198,16 @@ import java.util.function.Consumer;
             draw(canvas);
         }
         canvas.restoreToCount(restoreTo);
-        return false; // 'more' stays false without animation progress
+        if (animation != null && !more) {
+            if (!animation.getFillAfter()) {
+                mAnimation = null;
+            }
+            if (!animationWasEnded) {
+                onAnimationEnd();
+            }
+            invalidate();
+        }
+        return more;
     }
 
     boolean hasIdentityMatrix() {
@@ -1381,10 +1413,7 @@ import java.util.function.Consumer;
     }
 
     public Animation getAnimation() {
-        // AOSP View.java: getAnimation returns the legacy animation state;
-        // no animation model yet, so no animation is reported (null leg of
-        // AOSP draw(Canvas,ViewGroup,long)).
-        return null;
+        return mAnimation;
     }
 
     public Matrix getAnimationMatrix() {
@@ -1490,6 +1519,9 @@ import java.util.function.Consumer;
      * scroll offsets default to theunscrolled view.
      */
     protected Drawable mBackground;
+
+    /** AOSP mCurrentAnimation: the active legacy view animation, if any. */
+    private Animation mAnimation;
 
     /** AOSP {@code View.mBackgroundTint}: the pending background tint. */
     private BackgroundTintInfo mBackgroundTint;
@@ -3468,12 +3500,12 @@ import java.util.function.Consumer;
         invalidate();
     }
 
+    /** AOSP View.onAnimationEnd default: subclasses may observe completion. */
     protected void onAnimationEnd() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onAnimationEnd()V");
     }
 
+    /** AOSP View.onAnimationStart default: subclasses may observe the start. */
     protected void onAnimationStart() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onAnimationStart()V");
     }
 
     public WindowInsets onApplyWindowInsets(WindowInsets arg0) {
@@ -4354,8 +4386,10 @@ import java.util.function.Consumer;
         }
     }
 
+    /** AOSP setAnimation: attach the descriptor without changing start time. */
     public void setAnimation(Animation arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setAnimation(Landroid/view/animation/Animation;)V");
+        mAnimation = arg0;
+        invalidate();
     }
 
     public void setAnimationMatrix(Matrix arg0) {
@@ -5583,8 +5617,16 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->startActionMode(Landroid/view/ActionMode$Callback;I)Landroid/view/ActionMode;");
     }
 
+    /** AOSP startAnimation: begin on the next drawing frame and invalidate. */
     public void startAnimation(Animation arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->startAnimation(Landroid/view/animation/Animation;)V");
+        if (arg0 == null) {
+            clearAnimation();
+            return;
+        }
+        arg0.start();
+        mAnimation = arg0;
+        onAnimationStart();
+        invalidate();
     }
 
     public final boolean startDrag(ClipData arg0, View.DragShadowBuilder arg1, Object arg2, int arg3) {

@@ -1,7 +1,6 @@
 package android.view.animation;
 
-/** Tartine: rotation animation descriptor; the staging renderer applies the
- * final transform immediately and ignores the timing. */
+/** AOSP RotateAnimation: interpolated degrees around a resolved pivot. */
 public class RotateAnimation extends Animation {
 
     private final float mFromDegrees;
@@ -10,6 +9,8 @@ public class RotateAnimation extends Animation {
     private final float mPivotXValue;
     private final int mPivotYType;
     private final float mPivotYValue;
+    private float mPivotX;
+    private float mPivotY;
 
     public RotateAnimation(float fromDegrees, float toDegrees) {
         this(fromDegrees, toDegrees, ABSOLUTE, 0.0f, ABSOLUTE, 0.0f);
@@ -52,5 +53,21 @@ public class RotateAnimation extends Animation {
 
     public float getPivotYValue() {
         return mPivotYValue;
+    }
+
+    @Override
+    public void initialize(int width, int height, int parentWidth,
+            int parentHeight) {
+        super.initialize(width, height, parentWidth, parentHeight);
+        mPivotX = resolveSize(mPivotXType, mPivotXValue, width, parentWidth);
+        mPivotY = resolveSize(mPivotYType, mPivotYValue, height, parentHeight);
+    }
+
+    @Override
+    protected void applyTransformation(float interpolatedTime,
+            Transformation transformation) {
+        float degrees = mFromDegrees
+                + (mToDegrees - mFromDegrees) * interpolatedTime;
+        transformation.getMatrix().setRotate(degrees, mPivotX, mPivotY);
     }
 }

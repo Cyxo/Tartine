@@ -1,5 +1,6 @@
 package android.app;
 
+import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcel;
@@ -44,6 +45,11 @@ public class Notification implements Parcelable {
     /** AOSP Notification.java: FLAG_FOREGROUND_SERVICE. */
     public static final int FLAG_FOREGROUND_SERVICE = 0x00000040;
 
+    /** AOSP Notification.EXTRA_TITLE. */
+    public static final String EXTRA_TITLE = "android.title";
+    /** AOSP Notification.EXTRA_TEXT. */
+    public static final String EXTRA_TEXT = "android.text";
+
     /** AOSP Notification.java: DEFAULT_ALL. */
     public static final int DEFAULT_ALL = ~0;
     /** AOSP Notification.java: DEFAULT_SOUND. */
@@ -84,6 +90,8 @@ public class Notification implements Parcelable {
     public int ledOnMS;
     /** AOSP Notification.java: the LED off duration. */
     public int ledOffMS;
+    /** AOSP Notification.java: fired when the notification is opened. */
+    public PendingIntent contentIntent;
     /** AOSP Notification.java: fired when the notification is dismissed. */
     public PendingIntent deleteIntent;
     /** AOSP Notification.java: the extras bundle, never null. */
@@ -92,6 +100,26 @@ public class Notification implements Parcelable {
     private String mGroupKey;
 
     public Notification() {
+    }
+
+    /** AOSP's legacy icon/ticker/time constructor used by pre-Holo apps. */
+    public Notification(int arg0, CharSequence arg1, long arg2) {
+        icon = arg0;
+        tickerText = arg1;
+        when = arg2;
+    }
+
+    /**
+     * AOSP's legacy setLatestEventInfo populated the standard title/text
+     * RemoteViews and content intent. There is no status-bar presenter, so
+     * the shell retains the same title, text and intent in its data model.
+     */
+    @Deprecated
+    public void setLatestEventInfo(Context arg0, CharSequence arg1,
+            CharSequence arg2, PendingIntent arg3) {
+        extras.putCharSequence(EXTRA_TITLE, arg1);
+        extras.putCharSequence(EXTRA_TEXT, arg2);
+        contentIntent = arg3;
     }
 
     /** AOSP Notification.getGroup: the notification's group key. */

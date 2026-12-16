@@ -2,7 +2,8 @@ package android.view.animation;
 
 import android.graphics.Matrix;
 
-    public class Transformation {
+/** Mutable matrix/alpha result of one legacy animation frame. */
+public class Transformation {
 
     public static final int TYPE_ALPHA = 1;
     public static final int TYPE_BOTH = 3;
@@ -13,46 +14,55 @@ import android.graphics.Matrix;
     protected int mTransformationType;
 
     public Transformation() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;-><init>()V");
+        mMatrix = new Matrix();
+        clear();
     }
 
     public void clear() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->clear()V");
+        mMatrix.reset();
+        mAlpha = 1.0f;
+        mTransformationType = TYPE_BOTH;
     }
 
+    /** AOSP compose: append the other matrix and multiply alpha. */
     public void compose(Transformation arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->compose(Landroid/view/animation/Transformation;)V");
+        mMatrix.preConcat(arg0.mMatrix);
+        mAlpha *= arg0.mAlpha;
+        mTransformationType |= arg0.mTransformationType;
     }
 
     public float getAlpha() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->getAlpha()F");
+        return mAlpha;
     }
 
     public Matrix getMatrix() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->getMatrix()Landroid/graphics/Matrix;");
+        return mMatrix;
     }
 
     public int getTransformationType() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->getTransformationType()I");
+        return mTransformationType;
     }
 
     public void set(Transformation arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->set(Landroid/view/animation/Transformation;)V");
+        mMatrix.set(arg0.mMatrix);
+        mAlpha = arg0.mAlpha;
+        mTransformationType = arg0.mTransformationType;
     }
 
     public void setAlpha(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->setAlpha(F)V");
+        mAlpha = arg0;
     }
 
     public void setTransformationType(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->setTransformationType(I)V");
+        mTransformationType = arg0;
     }
 
     public String toShortString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->toShortString()Ljava/lang/String;");
+        return "{alpha=" + mAlpha + ", matrix=" + mMatrix + "}";
     }
 
+    @Override
     public String toString() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Transformation;->toString()Ljava/lang/String;");
+        return "Transformation" + toShortString();
     }
-    }
+}

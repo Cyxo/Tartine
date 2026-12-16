@@ -1,9 +1,11 @@
 package android.view.animation;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 
-    public class Animation implements Cloneable {
+/** Timed legacy view animation, following AOSP Animation's core contract. */
+public class Animation implements Cloneable {
 
     public static final int ABSOLUTE = 0;
     public static final int INFINITE = -1;
@@ -16,36 +18,72 @@ import android.util.AttributeSet;
     public static final int ZORDER_NORMAL = 0;
     public static final int ZORDER_TOP = 1;
 
+    private long mStartTime = START_ON_FIRST_FRAME;
+    private long mStartOffset;
+    private long mDuration;
+    private float mScaleFactor = 1.0f;
+    private boolean mFillBefore = true;
+    private boolean mFillAfter;
+    private boolean mFillEnabled;
+    private int mRepeatCount;
+    private int mRepeatMode = RESTART;
+    private int mRepeated;
+    private boolean mStarted;
+    private boolean mEnded;
+    private boolean mInitialized;
+    private Interpolator mInterpolator;
+    private AnimationListener mListener;
+
     public Animation() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;-><init>()V");
     }
 
+    /** Subclasses parse their own XML attributes; base timing uses defaults. */
     public Animation(Context arg0, AttributeSet arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;-><init>(Landroid/content/Context;Landroid/util/AttributeSet;)V");
     }
 
+    /** AOSP base transformation: identity. */
     protected void applyTransformation(float arg0, Transformation arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->applyTransformation(FLandroid/view/animation/Transformation;)V");
     }
 
     public void cancel() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->cancel()V");
+        if (mStarted && !mEnded) {
+            mEnded = true;
+            fireEnd();
+        }
     }
 
+    /**
+     * AOSP Animation.detach: called by the animating view when it is torn
+     * down. Like cancel, it only ends an animation that actually started.
+     */
+    public void detach() {
+        if (mStarted && !mEnded) {
+            mEnded = true;
+            fireEnd();
+        }
+    }
+
+    @Override
     protected Animation clone() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->clone()Landroid/view/animation/Animation;");
+        try {
+            return (Animation) super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
     }
 
     public long computeDurationHint() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->computeDurationHint()J");
+        return (mStartOffset + mDuration) * (mRepeatCount + 1);
     }
 
     protected void ensureInterpolator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->ensureInterpolator()V");
+        if (mInterpolator == null) {
+            mInterpolator = new AccelerateDecelerateInterpolator();
+        }
     }
 
     protected void finalize() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->finalize()V");
+        // AOSP releases a native finalizer; this implementation has none.
     }
 
     public int getBackdropColor() {
@@ -61,31 +99,31 @@ import android.util.AttributeSet;
     }
 
     public long getDuration() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getDuration()J");
+        return mDuration;
     }
 
     public boolean getFillAfter() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getFillAfter()Z");
+        return mFillAfter;
     }
 
     public boolean getFillBefore() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getFillBefore()Z");
+        return mFillBefore;
     }
 
     public Interpolator getInterpolator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getInterpolator()Landroid/view/animation/Interpolator;");
+        return mInterpolator;
     }
 
     public int getRepeatCount() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getRepeatCount()I");
+        return mRepeatCount;
     }
 
     public int getRepeatMode() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getRepeatMode()I");
+        return mRepeatMode;
     }
 
     protected float getScaleFactor() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getScaleFactor()F");
+        return mScaleFactor;
     }
 
     public boolean getShowBackdrop() {
@@ -93,19 +131,73 @@ import android.util.AttributeSet;
     }
 
     public long getStartOffset() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getStartOffset()J");
+        return mStartOffset;
     }
 
     public long getStartTime() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getStartTime()J");
+        return mStartTime;
     }
 
+    /**
+     * AOSP frame evaluation: START_ON_FIRST_FRAME adopts the first drawing
+     * time, start offsets hold the initial value, repeat cycles optionally
+     * reverse, and the terminal frame applies 100% before returning false.
+     */
     public boolean getTransformation(long arg0, Transformation arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getTransformation(JLandroid/view/animation/Transformation;)Z");
+        if (mEnded) {
+            if (mFillAfter) {
+                applyInterpolated(1.0f, arg1);
+            }
+            return false;
+        }
+        if (mStartTime == START_ON_FIRST_FRAME) {
+            mStartTime = arg0;
+        }
+        if (!mStarted) {
+            mStarted = true;
+            if (mListener != null) {
+                mListener.onAnimationStart(this);
+            }
+        }
+        long elapsed = arg0 - mStartTime - mStartOffset;
+        if (elapsed < 0) {
+            if (mFillBefore) {
+                applyTransformation(0.0f, arg1);
+            }
+            return true;
+        }
+        if (mDuration == 0) {
+            applyTransformation(1.0f, arg1);
+            mEnded = true;
+            fireEnd();
+            return false;
+        }
+        long cycle = elapsed / mDuration;
+        boolean repeating = cycle > 0
+                && (mRepeatCount == INFINITE || cycle <= mRepeatCount);
+        if (repeating) {
+            fireRepeat((int) cycle);
+            float normalized = (elapsed % mDuration) / (float) mDuration;
+            if (mRepeatMode == REVERSE && (cycle & 1) != 0) {
+                normalized = 1.0f - normalized;
+            }
+            applyInterpolated(normalized, arg1);
+            return true;
+        }
+        float normalized = Math.min(1.0f, elapsed / (float) mDuration);
+        applyInterpolated(normalized, arg1);
+        if (elapsed >= mDuration) {
+            mEnded = true;
+            fireEnd();
+            return false;
+        }
+        return true;
     }
 
+    /** AOSP scale-aware overload used by layout animations. */
     public boolean getTransformation(long arg0, Transformation arg1, float arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->getTransformation(JLandroid/view/animation/Transformation;F)Z");
+        mScaleFactor = arg2;
+        return getTransformation(arg0, arg1);
     }
 
     public int getZAdjustment() {
@@ -113,43 +205,71 @@ import android.util.AttributeSet;
     }
 
     public boolean hasEnded() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->hasEnded()Z");
+        return mEnded;
     }
 
     public boolean hasStarted() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->hasStarted()Z");
+        return mStarted;
     }
 
+    /** Stores view/parent dimensions for subclass pivot resolution. */
     public void initialize(int arg0, int arg1, int arg2, int arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->initialize(IIII)V");
+        mInitialized = true;
     }
 
     public boolean isFillEnabled() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->isFillEnabled()Z");
+        return mFillEnabled;
     }
 
     public boolean isInitialized() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->isInitialized()Z");
+        return mInitialized;
     }
 
+    /** Resets playback state, preserving the configured timing properties. */
     public void reset() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->reset()V");
+        mStartTime = START_ON_FIRST_FRAME;
+        mStarted = false;
+        mEnded = false;
+        mRepeated = 0;
+        mInitialized = false;
     }
 
+    /** AOSP absolute/self/parent dimension resolution. */
     protected float resolveSize(int arg0, float arg1, int arg2, int arg3) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->resolveSize(IFII)F");
+        switch (arg0) {
+            case ABSOLUTE:
+                return arg1;
+            case RELATIVE_TO_SELF:
+                return arg1 * arg2;
+            case RELATIVE_TO_PARENT:
+                return arg1 * arg3;
+            default:
+                return arg1;
+        }
     }
 
     public void restrictDuration(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->restrictDuration(J)V");
+        if (mStartOffset > arg0) {
+            mStartOffset = 0;
+            mDuration = 0;
+            mRepeatCount = 0;
+            return;
+        }
+        long maximum = arg0 - mStartOffset;
+        if (mDuration > maximum) {
+            mDuration = maximum;
+        }
+        if (mDuration == 0) {
+            mRepeatCount = 0;
+        }
     }
 
     public void scaleCurrentDuration(float arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->scaleCurrentDuration(F)V");
+        mDuration = (long) (mDuration * arg0);
     }
 
     public void setAnimationListener(Animation.AnimationListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setAnimationListener(Landroid/view/animation/Animation$AnimationListener;)V");
+        mListener = arg0;
     }
 
     public void setBackdropColor(int arg0) {
@@ -165,19 +285,22 @@ import android.util.AttributeSet;
     }
 
     public void setDuration(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setDuration(J)V");
+        if (arg0 < 0) {
+            throw new IllegalArgumentException("duration cannot be negative");
+        }
+        mDuration = arg0;
     }
 
     public void setFillAfter(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setFillAfter(Z)V");
+        mFillAfter = arg0;
     }
 
     public void setFillBefore(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setFillBefore(Z)V");
+        mFillBefore = arg0;
     }
 
     public void setFillEnabled(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setFillEnabled(Z)V");
+        mFillEnabled = arg0;
     }
 
     public void setInterpolator(Context arg0, int arg1) {
@@ -185,15 +308,15 @@ import android.util.AttributeSet;
     }
 
     public void setInterpolator(Interpolator arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setInterpolator(Landroid/view/animation/Interpolator;)V");
+        mInterpolator = arg0;
     }
 
     public void setRepeatCount(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setRepeatCount(I)V");
+        mRepeatCount = arg0;
     }
 
     public void setRepeatMode(int arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setRepeatMode(I)V");
+        mRepeatMode = arg0;
     }
 
     public void setShowBackdrop(boolean arg0) {
@@ -201,38 +324,73 @@ import android.util.AttributeSet;
     }
 
     public void setStartOffset(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setStartOffset(J)V");
+        if (arg0 < 0) {
+            throw new IllegalArgumentException("start offset cannot be negative");
+        }
+        mStartOffset = arg0;
     }
 
     public void setStartTime(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setStartTime(J)V");
+        mStartTime = arg0;
+        mStarted = false;
+        mEnded = false;
+        mRepeated = 0;
     }
 
     public void setZAdjustment(int arg0) {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->setZAdjustment(I)V");
     }
 
+    /** AOSP start: adopt the first frame's drawing time. */
     public void start() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->start()V");
+        setStartTime(START_ON_FIRST_FRAME);
     }
 
+    /** AOSP startNow: begin at the current uptime. */
     public void startNow() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->startNow()V");
+        setStartTime(SystemClock.uptimeMillis());
     }
 
     public boolean willChangeBounds() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->willChangeBounds()Z");
+        return false;
     }
 
     public boolean willChangeTransformationMatrix() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/animation/Animation;->willChangeTransformationMatrix()Z");
+        return true;
     }
-        public static interface AnimationListener {
+
+    private void applyInterpolated(float normalized, Transformation out) {
+        ensureInterpolator();
+        float value = mFillEnabled ? normalized
+                : Math.max(0.0f, Math.min(1.0f, normalized));
+        applyTransformation(mInterpolator.getInterpolation(value), out);
+    }
+
+    private void fireRepeat(int cycle) {
+        if (cycle <= mRepeated) {
+            return;
+        }
+        int previous = mRepeated;
+        mRepeated = cycle;
+        if (mListener != null) {
+            for (int repeat = previous; repeat < cycle; repeat++) {
+                mListener.onAnimationRepeat(this);
+            }
+        }
+    }
+
+    private void fireEnd() {
+        if (mListener != null) {
+            mListener.onAnimationEnd(this);
+        }
+    }
+
+    public static interface AnimationListener {
 
         public abstract void onAnimationEnd(Animation arg0);
 
         public abstract void onAnimationRepeat(Animation arg0);
 
         public abstract void onAnimationStart(Animation arg0);
-        }
     }
+}
