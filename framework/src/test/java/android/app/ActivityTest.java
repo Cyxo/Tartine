@@ -18,7 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tartine.fw.PackageConfig;
 
 /**
  * Activity-level seams the androidx appcompat layer drives during startup:
@@ -26,6 +29,16 @@ import org.junit.jupiter.api.Test;
  * {@code runOnUiThread} routes work to the activity's UI thread.
  */
 class ActivityTest {
+
+    @BeforeEach
+    void configureApp() {
+        PackageConfig.install("com.example.activity", 36, 0);
+    }
+
+    @AfterEach
+    void resetConfig() {
+        PackageConfig.reset();
+    }
 
     @Test
     void menuInflaterIsLazilyCreatedAndCached() {
@@ -58,10 +71,34 @@ class ActivityTest {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, calls::incrementAndGet);
 
         activity.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
+        activity.dispatchKeyEvent(
                 new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
 
         assertEquals(1, calls.get());
         assertFalse(activity.isFinishing());
+    }
+
+    @Test
+    void backHandledOnKeyDownDoesNotFinishAnotherActivityOnStrayKeyUp() {
+        Activity first = new Activity() {
+            @Override
+            public boolean onKeyDown(int keyCode, KeyEvent event) {
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    finish();
+                    return true;
+                }
+                return super.onKeyDown(keyCode, event);
+            }
+        };
+        assertTrue(first.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)));
+        assertTrue(first.isFinishing());
+
+        Activity next = new Activity();
+        next.dispatchKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+        assertFalse(next.isFinishing());
     }
 
     @Test

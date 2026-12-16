@@ -18,6 +18,7 @@ import android.os.SystemClock;
     public static final int FLAG_KEEP_TOUCH_MODE = 4;
     public static final int FLAG_LONG_PRESS = 128;
     public static final int FLAG_SOFT_KEYBOARD = 2;
+    public static final int FLAG_START_TRACKING = 0x40000000;
     public static final int FLAG_TRACKING = 512;
     public static final int FLAG_VIRTUAL_HARD_KEY = 64;
     public static final int FLAG_WOKE_HERE = 1;
@@ -481,11 +482,15 @@ import android.os.SystemClock;
     public final boolean dispatch(KeyEvent.Callback arg0,
             KeyEvent.DispatcherState arg1, Object arg2) {
         switch (mAction) {
-            case ACTION_DOWN:
-                if (arg1 != null && mRepeatCount == 0) {
+            case ACTION_DOWN: {
+                mFlags &= ~FLAG_START_TRACKING;
+                boolean handled = arg0.onKeyDown(mKeyCode, this);
+                if (arg1 != null && handled && mRepeatCount == 0
+                        && (mFlags & FLAG_START_TRACKING) != 0) {
                     arg1.startTracking(this, arg2);
                 }
-                return arg0.onKeyDown(mKeyCode, this);
+                return handled;
+            }
             case ACTION_UP:
                 if (arg1 != null) {
                     arg1.handleUpEvent(this);
@@ -835,7 +840,7 @@ import android.os.SystemClock;
     }
 
     public final void startTracking() {
-        mFlags |= FLAG_TRACKING;
+        mFlags |= FLAG_START_TRACKING;
     }
 
     private long mDownTime;
@@ -889,46 +894,55 @@ import android.os.SystemClock;
         }
         public static class DispatcherState {
 
-        private int mKeyDownCode;
-        private long mKeyDownTime;
-        private Object mActiveObject;
+        private int mDownKeyCode;
+        private Object mDownTarget;
+        private final java.util.HashSet<Integer> mActiveLongPresses =
+                new java.util.HashSet<>();
 
         public DispatcherState() {
             reset();
         }
 
         public void handleUpEvent(KeyEvent arg0) {
-            reset();
+            int keyCode = arg0.getKeyCode();
+            if (mActiveLongPresses.remove(keyCode)) {
+                arg0.mFlags |= FLAG_CANCELED | FLAG_CANCELED_LONG_PRESS;
+            }
+            if (mDownKeyCode == keyCode) {
+                arg0.mFlags |= FLAG_TRACKING;
+                mDownKeyCode = 0;
+                mDownTarget = null;
+            }
         }
 
         public boolean isTracking(KeyEvent arg0) {
-            return mKeyDownCode == arg0.getKeyCode()
-                    && mKeyDownTime == arg0.getDownTime();
+            return mDownKeyCode == arg0.getKeyCode();
         }
 
         public void performedLongPress(KeyEvent arg0) {
-            arg0.mFlags |= FLAG_LONG_PRESS;
+            mActiveLongPresses.add(arg0.getKeyCode());
         }
 
         public void reset() {
-            mKeyDownCode = 0;
-            mKeyDownTime = 0;
-            mActiveObject = null;
+            mDownKeyCode = 0;
+            mDownTarget = null;
+            mActiveLongPresses.clear();
         }
 
         public void reset(Object arg0) {
-            if (mActiveObject == arg0) {
-                reset();
+            if (mDownTarget == arg0) {
+                mDownKeyCode = 0;
+                mDownTarget = null;
             }
         }
 
         public void startTracking(KeyEvent arg0, Object arg1) {
-            if (!arg0.isTracking()) {
-                mKeyDownCode = arg0.getKeyCode();
-                mKeyDownTime = arg0.getDownTime();
-                mActiveObject = arg1;
-                arg0.startTracking();
+            if (arg0.getAction() != ACTION_DOWN) {
+                throw new IllegalArgumentException(
+                        "Can only start tracking on a down event");
             }
+            mDownKeyCode = arg0.getKeyCode();
+            mDownTarget = arg1;
         }
         }
     }

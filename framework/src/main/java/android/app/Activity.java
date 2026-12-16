@@ -38,7 +38,8 @@ import tartine.fw.PermissionManager;
  * shell declares the same interface.
  */
 public class Activity extends ContextThemeWrapper
-        implements Window.Callback, ComponentCallbacks2, LayoutInflater.Factory2 {
+        implements Window.Callback, KeyEvent.Callback, ComponentCallbacks2,
+        LayoutInflater.Factory2 {
 
     private MenuInflater mMenuInflater;
 
@@ -255,27 +256,47 @@ public class Activity extends ContextThemeWrapper
      * callbacks run.
      */
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (getWindow().superDispatchKeyEvent(event)) {
+        Window win = getWindow();
+        if (win.superDispatchKeyEvent(event)) {
             return true;
         }
-        int keyCode = event.getKeyCode();
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            return onKeyDown(keyCode, event);
-        }
-        return onKeyUp(keyCode, event);
+        View decor = win.getDecorView();
+        return event.dispatch(this,
+                decor != null ? decor.getKeyDispatcherState() : null,
+                this);
     }
 
-    /** AOSP Activity.onKeyDown: consume Back until its key-up delivery. */
+    /** AOSP Activity.onKeyDown: track Back until its key-up delivery. */
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        return keyCode == KeyEvent.KEYCODE_BACK;
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (getApplicationInfo().targetSdkVersion >= 5) {
+                event.startTracking();
+            } else {
+                onBackPressed();
+            }
+            return true;
+        }
+        return false;
     }
 
-    /** AOSP Activity.onKeyUp: deliver an uncanceled Back. */
+    /** AOSP Activity.onKeyUp: deliver a tracked, uncanceled Back. */
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && !event.isCanceled()) {
+        if (keyCode == KeyEvent.KEYCODE_BACK
+                && event.isTracking()
+                && !event.isCanceled()) {
             onBackPressed();
             return true;
         }
+        return false;
+    }
+
+    /** AOSP Activity.onKeyLongPress default. */
+    public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+        return false;
+    }
+
+    /** AOSP Activity.onKeyMultiple default. */
+    public boolean onKeyMultiple(int keyCode, int repeatCount, KeyEvent event) {
         return false;
     }
 

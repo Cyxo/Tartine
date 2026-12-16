@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Looper;
 import android.view.ViewRootImpl;
@@ -71,6 +72,28 @@ class GuestActivitiesTest {
     private static ActivityEntry entry(Class<?> type, int theme) {
         return new ActivityEntry(type.getName(), type.getName(), theme,
                 List.of());
+    }
+
+    @Test
+    void attachRequestsTheManifestOrientationOfEachActivity() {
+        List<Integer> requested = new ArrayList<>();
+        FirstActivity fresh = new FirstActivity();
+        GuestActivities launched = new GuestActivities(
+                getClass().getClassLoader(), new ViewRootImpl(fresh),
+                () -> emptyCalls++, requested::add);
+        ActivityTaskManager.configure(PKG, List.of(
+                new ActivityEntry(FirstActivity.class.getName(),
+                        FirstActivity.class.getName(), 0,
+                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, List.of(),
+                        null, 0),
+                entry(SecondActivity.class, THEME)), 0, 36);
+        ActivityTaskManager.setHost(launched);
+
+        launched.launchInitial(fresh, new Intent(Intent.ACTION_MAIN));
+        fresh.startActivity(new Intent(fresh, SecondActivity.class));
+
+        assertEquals(List.of(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED), requested);
     }
 
     @Test

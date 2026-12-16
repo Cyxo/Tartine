@@ -14,6 +14,7 @@ import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntConsumer;
 import java.util.logging.Logger;
 import tartine.fw.ActivityTaskManager;
 
@@ -44,6 +45,8 @@ final class GuestActivities implements ActivityTaskManager.Host {
     private final ClassLoader loader;
     private final ViewRootImpl root;
     private final Runnable onEmpty;
+    /** Host window orientation request ({@code ActivityInfo} constants). */
+    private final IntConsumer orientationRequests;
     private final Deque<Activity> stack = new ArrayDeque<>();
     private final Deque<Runnable> pendingLifecycle = new ArrayDeque<>();
     private boolean lifecycleBusy;
@@ -56,9 +59,15 @@ final class GuestActivities implements ActivityTaskManager.Host {
     }
 
     GuestActivities(ClassLoader loader, ViewRootImpl root, Runnable onEmpty) {
+        this(loader, root, onEmpty, orientation -> { });
+    }
+
+    GuestActivities(ClassLoader loader, ViewRootImpl root, Runnable onEmpty,
+            IntConsumer orientationRequests) {
         this.loader = loader;
         this.root = root;
         this.onEmpty = onEmpty;
+        this.orientationRequests = orientationRequests;
     }
 
     /** The resumed activity, or null once the stack is empty. */
@@ -423,6 +432,11 @@ final class GuestActivities implements ActivityTaskManager.Host {
 
     /** handleResumeActivity's wm.addView(decor) on the shared root. */
     private void attach(Activity activity) {
+        // AOSP WindowManager applies the activity's requested orientation
+        // when its window becomes the top one; the desktop twin asks the
+        // host display to swap the window aspect instead of rotating pixels.
+        orientationRequests.accept(ActivityTaskManager.orientationFor(
+                activity.getClass().getName()));
         root.setView(activity.getWindow().getDecorView());
         root.windowFocusChanged(true);
     }

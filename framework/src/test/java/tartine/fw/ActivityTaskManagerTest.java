@@ -11,6 +11,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -122,6 +123,31 @@ class ActivityTaskManagerTest {
         ActivityTaskManager.configure(PKG, List.of(
                 new ActivityEntry(MAIN, MAIN, 0, List.of())), 0, targetSdk);
         return ActivityTaskManager.themeFor(MAIN);
+    }
+
+    @Test
+    void orientationFollowsTheDeclarationAndItsAliasTarget() {
+        ActivityTaskManager.configure(PKG, List.of(
+                new ActivityEntry(MAIN, MAIN, 0,
+                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                        List.of(new Filter(List.of(Intent.ACTION_MAIN),
+                                List.of(Intent.CATEGORY_LAUNCHER), List.of())),
+                        null, 0),
+                new ActivityEntry(ALIAS, MAIN, 0, List.of())),
+                APP_THEME, 36);
+
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                ActivityTaskManager.orientationFor(MAIN));
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                ActivityTaskManager.orientationFor(ALIAS),
+                "an alias inherits its target's orientation");
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                ActivityTaskManager.orientationFor(DEBUG));
+
+        ResolvedActivity resolved = ActivityTaskManager.resolve(
+                new Intent().setClassName(PKG, MAIN));
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                resolved.orientation());
     }
 
     @Test

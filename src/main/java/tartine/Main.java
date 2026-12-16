@@ -6,6 +6,7 @@ import android.content.ContentProvider;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ProviderInfo;
 import android.content.res.Configuration;
@@ -914,8 +915,16 @@ public final class Main {
                 }
                 CharSequence label = resolveLabel(source.typed("label"));
                 int icon = resourceId(source.typed("icon"));
+                BinaryXml.Element orientationSource = child;
+                if ("activity-alias".equals(child.name)
+                        && child.typed("screenOrientation") == null
+                        && target != null && declarations.containsKey(target)) {
+                    orientationSource = declarations.get(target);
+                }
                 entries.add(new ActivityTaskManager.ActivityEntry(name, target,
-                        themeFrom(child), intentFilters(child),
+                        themeFrom(child),
+                        screenOrientation(orientationSource),
+                        intentFilters(child),
                         label != null ? label : applicationLabel,
                         icon != 0 ? icon : applicationIcon));
             }
@@ -923,6 +932,17 @@ public final class Main {
         ActivityTaskManager.configure(packageName, entries, applicationTheme,
                 targetSdk);
         log.info("activities: " + entries.size() + " declared");
+    }
+
+    /**
+     * The manifest {@code android:screenOrientation} enum, or
+     * {@link ActivityInfo#SCREEN_ORIENTATION_UNSPECIFIED} when undeclared.
+     */
+    private static int screenOrientation(BinaryXml.Element element) {
+        BinaryXml.Attribute orientation = element.typed("screenOrientation");
+        return orientation == null
+                ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                : orientation.data;
     }
 
     /** Resolves a manifest label reference/literal against app resources. */
@@ -1312,7 +1332,7 @@ public final class Main {
             activities = new GuestActivities(app.loader(), root, () -> {
                 windowClosed.set(true);
                 looper.quit();
-            });
+            }, display::requestOrientation);
             ActivityTaskManager.setHost(activities);
             // ActivityThread.handleLaunchActivity parity: create, start,
             // resume, then add the decor to the window manager. The

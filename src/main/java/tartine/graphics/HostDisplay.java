@@ -183,6 +183,18 @@ public interface HostDisplay extends AutoCloseable {
     }
 
     /**
+     * Asks the window to honor an app's requested screen orientation
+     * ({@code android.content.pm.ActivityInfo.SCREEN_ORIENTATION_*}).
+     * A resizable window that is not maximized swaps its width and height
+     * when the request differs from its current aspect; the resulting
+     * framebuffer change arrives as a {@link Resized} event. Unspecified
+     * restores the base (portrait) aspect. Fake and headless displays ignore
+     * the request. Callable from the guest thread.
+     */
+    default void requestOrientation(int screenOrientation) {
+    }
+
+    /**
      * Registers the event listener and replays events that arrived before
      * registration. The listener is called on the display thread for live
      * events and on the registering thread while replaying; it must be

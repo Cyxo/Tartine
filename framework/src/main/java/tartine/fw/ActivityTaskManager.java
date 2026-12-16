@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,7 +70,8 @@ public final class ActivityTaskManager {
      * A zero theme inherits from the target declaration or the application.
      */
     public record ActivityEntry(String className, String targetClass,
-            int theme, List<Filter> filters, CharSequence label, int icon) {
+            int theme, int orientation, List<Filter> filters,
+            CharSequence label, int icon) {
         public ActivityEntry {
             if (className == null || className.isEmpty()) {
                 throw new IllegalArgumentException("activity name is empty");
@@ -80,10 +82,20 @@ public final class ActivityTaskManager {
             filters = filters == null ? List.of() : List.copyOf(filters);
         }
 
-        /** Entry without a manifest label/icon override. */
+        /** Entry without a manifest label/icon or orientation override. */
         public ActivityEntry(String className, String targetClass, int theme,
                 List<Filter> filters) {
-            this(className, targetClass, theme, filters, null, 0);
+            this(className, targetClass, theme,
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, filters,
+                    null, 0);
+        }
+
+        /** Entry without an orientation override. */
+        public ActivityEntry(String className, String targetClass, int theme,
+                List<Filter> filters, CharSequence label, int icon) {
+            this(className, targetClass, theme,
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, filters,
+                    label, icon);
         }
     }
 
@@ -115,8 +127,17 @@ public final class ActivityTaskManager {
         }
     }
 
-    /** A resolved activity class plus the theme the host applies before create. */
-    public record ResolvedActivity(String className, int theme) {
+    /**
+     * A resolved activity class plus the theme and screen orientation the
+     * host applies before create.
+     */
+    public record ResolvedActivity(String className, int theme,
+            int orientation) {
+        /** Resolved activity with no orientation override. */
+        public ResolvedActivity(String className, int theme) {
+            this(className, theme,
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
     }
 
     /** Host-side process/window owner for resolved launches. */
@@ -220,6 +241,20 @@ public final class ActivityTaskManager {
         synchronized (LOCK) {
             ActivityEntry entry = entryLocked(className);
             return entry == null ? 0 : entry.icon();
+        }
+    }
+
+    /**
+     * The manifest screen orientation for {@code className}, following an
+     * alias to its target declaration. Falls back to
+     * {@link ActivityInfo#SCREEN_ORIENTATION_UNSPECIFIED}.
+     */
+    public static int orientationFor(String className) {
+        synchronized (LOCK) {
+            ActivityEntry entry = byName.get(className);
+            return entry == null
+                    ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    : orientationForLocked(entry);
         }
     }
 
@@ -344,7 +379,8 @@ public final class ActivityTaskManager {
             ActivityEntry entry = byName.get(component.getClassName());
             return entry == null
                     ? null : new ResolvedActivity(entry.targetClass(),
-                            themeForLocked(entry));
+                            themeForLocked(entry),
+                            orientationForLocked(entry));
         }
         String requestedPackage = intent.getPackage();
         if (requestedPackage != null && !requestedPackage.isEmpty()
@@ -362,11 +398,25 @@ public final class ActivityTaskManager {
             for (Filter filter : entry.filters()) {
                 if (filter.matches(action, categories, scheme)) {
                     return new ResolvedActivity(entry.targetClass(),
-                            themeForLocked(entry));
+                            themeForLocked(entry),
+                            orientationForLocked(entry));
                 }
             }
         }
         return null;
+    }
+
+    private static int orientationForLocked(ActivityEntry entry) {
+        if (entry.orientation() != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            return entry.orientation();
+        }
+        ActivityEntry target = byName.get(entry.targetClass());
+        if (target != null
+                && target.orientation()
+                        != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            return target.orientation();
+        }
+        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     }
 
     private static int themeForLocked(ActivityEntry entry) {

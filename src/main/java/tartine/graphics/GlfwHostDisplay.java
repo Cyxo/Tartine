@@ -1,6 +1,7 @@
 package tartine.graphics;
 
 import static org.lwjgl.glfw.GLFW.GLFW_FALSE;
+import static org.lwjgl.glfw.GLFW.GLFW_MAXIMIZED;
 import static org.lwjgl.glfw.GLFW.GLFW_RESIZABLE;
 import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
 import static org.lwjgl.glfw.GLFW.GLFW_VISIBLE;
@@ -10,6 +11,7 @@ import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
 import static org.lwjgl.glfw.GLFW.glfwGetClipboardString;
 import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
 import static org.lwjgl.glfw.GLFW.glfwGetKeyName;
+import static org.lwjgl.glfw.GLFW.glfwGetWindowAttrib;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowContentScale;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwInit;
@@ -25,6 +27,7 @@ import static org.lwjgl.glfw.GLFW.glfwSetKeyCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetMouseButtonCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetScrollCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowFocusCallback;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwShowWindow;
 import static org.lwjgl.glfw.GLFW.glfwSwapBuffers;
 import static org.lwjgl.glfw.GLFW.glfwSwapInterval;
@@ -68,6 +71,7 @@ import static org.lwjgl.opengl.GL12.GL_BGRA;
 import static org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
+import android.content.pm.ActivityInfo;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -81,6 +85,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.glfw.Callbacks;
@@ -152,6 +157,11 @@ final class GlfwHostDisplay implements DisplayLoop {
     private final Deque<ClipboardRequest> clipboardRequests = new ArrayDeque<>();
     private volatile HostDisplay.WindowMetrics metrics;
     private volatile Throwable failure;
+    /** Newest app orientation request; applied by the display thread. */
+    private final AtomicInteger requestedOrientation =
+            new AtomicInteger(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    /** Last request the display thread considered; display thread only. */
+    private int appliedOrientation = Integer.MIN_VALUE;
 
     /** One marshalled clipboard read ({@code write == false}) or write. */
     private static final class ClipboardRequest {
@@ -219,6 +229,11 @@ final class GlfwHostDisplay implements DisplayLoop {
         synchronized (frameLock) {
             freeFramePixels.add(frame.argb());
         }
+    }
+
+    @Override
+    public void requestOrientation(int screenOrientation) {
+        requestedOrientation.set(screenOrientation);
     }
 
     @Override
@@ -315,6 +330,71 @@ final class GlfwHostDisplay implements DisplayLoop {
             }
             request.result.complete(result);
         }
+    }
+
+    /**
+     * Applies the newest app orientation request on the display thread. The
+     * window keeps the size the user chose; only its aspect is swapped, and
+     * only while it is resizable and not maximized (maximizing is the user's
+     * explicit choice, so the app cannot rotate the window underneath it).
+     * The swap publishes a framebuffer resize, which the guest turns into a
+     * configuration change and a new traversal.
+     */
+    private void applyRequestedOrientation(long window) {
+        int requested = requestedOrientation.get();
+        if (requested == appliedOrientation) {
+            return;
+        }
+        appliedOrientation = requested;
+        if (glfwGetWindowAttrib(window, GLFW_RESIZABLE) == GLFW_FALSE
+                || glfwGetWindowAttrib(window, GLFW_MAXIMIZED)
+                        == GLFW_TRUE) {
+            return;
+        }
+        int target = targetOrientation(requested);
+        if (target == TARGET_KEEP) {
+            return;
+        }
+        boolean landscape = target == TARGET_LANDSCAPE;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer width = stack.mallocInt(1);
+            IntBuffer height = stack.mallocInt(1);
+            glfwGetWindowSize(window, width, height);
+            int currentWidth = width.get(0);
+            int currentHeight = height.get(0);
+            if (currentWidth <= 0 || currentHeight <= 0
+                    || landscape == (currentWidth > currentHeight)) {
+                return;
+            }
+            glfwSetWindowSize(window, currentHeight, currentWidth);
+            log.info("display: orientation " + requested + " -> "
+                    + currentHeight + "x" + currentWidth);
+        }
+    }
+
+    /** Aspect targets an orientation request can produce. */
+    private static final int TARGET_KEEP = 0;
+    private static final int TARGET_LANDSCAPE = 1;
+    private static final int TARGET_PORTRAIT = -1;
+
+    /**
+     * Maps an {@code ActivityInfo} orientation request onto a window aspect.
+     * Landscape/portrait and their sensor/user variants pick an aspect;
+     * {@code LOCKED} and {@code BEHIND} keep the current one. The remaining
+     * sensor-driven values (and unspecified) fall back to the portrait base,
+     * since the desktop window has no orientation sensor.
+     */
+    private static int targetOrientation(int orientation) {
+        return switch (orientation) {
+            case ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                    ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+                    ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE ->
+                    TARGET_LANDSCAPE;
+            case ActivityInfo.SCREEN_ORIENTATION_LOCKED,
+                    ActivityInfo.SCREEN_ORIENTATION_BEHIND -> TARGET_KEEP;
+            default -> TARGET_PORTRAIT;
+        };
     }
 
     /** Releases callers waiting on the clipboard when the window goes away. */
@@ -436,6 +516,7 @@ final class GlfwHostDisplay implements DisplayLoop {
                         && !glfwWindowShouldClose(window)
                         && System.nanoTime() < deadline) {
                     glfwPollEvents();
+                    applyRequestedOrientation(window);
                     processClipboardRequests(window);
                     Frame frame = takePendingFrame();
                     if (frame != null) {

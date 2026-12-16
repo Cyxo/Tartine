@@ -66,6 +66,8 @@ import java.util.function.Consumer;
 
     public class View implements AccessibilityEventSource, Drawable.Callback, KeyEvent.Callback {
 
+    private KeyEvent.DispatcherState mKeyDispatcherState;
+
     public static final int ACCESSIBILITY_DATA_SENSITIVE_AUTO = 0;
     public static final int ACCESSIBILITY_DATA_SENSITIVE_NO = 2;
     public static final int ACCESSIBILITY_DATA_SENSITIVE_YES = 1;
@@ -1892,7 +1894,12 @@ import java.util.function.Consumer;
     }
 
     public KeyEvent.DispatcherState getKeyDispatcherState() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getKeyDispatcherState()Landroid/view/KeyEvent$DispatcherState;");
+        // AOSP returns the window's shared AttachInfo dispatcher state; the
+        // shell keeps one per view until a real AttachInfo exists.
+        if (mKeyDispatcherState == null) {
+            mKeyDispatcherState = new KeyEvent.DispatcherState();
+        }
+        return mKeyDispatcherState;
     }
 
     public int getLabelFor() {
