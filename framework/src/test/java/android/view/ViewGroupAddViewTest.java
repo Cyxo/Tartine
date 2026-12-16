@@ -142,6 +142,19 @@ class ViewGroupAddViewTest {
     }
 
     @Test
+    void findViewTraversesGoneChildren() {
+        View child = new View(context);
+        child.setId(42);
+        child.setTag("needle");
+        child.setVisibility(View.GONE);
+        ViewGroup group = new ViewGroup(context);
+        group.addView(child);
+
+        assertSame(child, group.findViewById(42));
+        assertSame(child, group.findViewWithTag("needle"));
+    }
+
+    @Test
     void bringToFrontReappendsTheChild() {
         ViewGroup group = new ViewGroup(context);
         View first = new View(context);

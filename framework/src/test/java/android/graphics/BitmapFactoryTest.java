@@ -79,6 +79,36 @@ class BitmapFactoryTest {
     }
 
     @Test
+    void pngNinePatchChunkIsRetainedForTheResourceLoader() {
+        byte[] chunk = {0, 2, 2, 0, 0, 0, 0, 32};
+        byte[] encoded = pngWithChunk("npTc", chunk);
+
+        Bitmap bitmap = BitmapFactory.decodeByteArray(encoded, 0,
+                encoded.length);
+
+        assertArrayEquals(chunk, bitmap.getNinePatchChunk());
+        assertNull(BitmapFactory.decodeByteArray(PNG, 0, PNG.length)
+                .getNinePatchChunk());
+        bitmap.recycle();
+    }
+
+    private static byte[] pngWithChunk(String type, byte[] payload) {
+        byte[] encoded = new byte[PNG.length + 12 + payload.length];
+        System.arraycopy(PNG, 0, encoded, 0, PNG.length);
+        int offset = PNG.length;
+        int length = payload.length;
+        encoded[offset] = (byte) (length >>> 24);
+        encoded[offset + 1] = (byte) (length >>> 16);
+        encoded[offset + 2] = (byte) (length >>> 8);
+        encoded[offset + 3] = (byte) length;
+        for (int i = 0; i < 4; i++) {
+            encoded[offset + 4 + i] = (byte) type.charAt(i);
+        }
+        System.arraycopy(payload, 0, encoded, offset + 8, payload.length);
+        return encoded;
+    }
+
+    @Test
     void byteArrayRangeIsIsolatedAndValidated() {
         byte[] framed = new byte[PNG.length + 4];
         System.arraycopy(PNG, 0, framed, 2, PNG.length);

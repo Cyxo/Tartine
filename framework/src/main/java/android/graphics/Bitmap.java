@@ -35,6 +35,7 @@ import tartine.gfx.GfxImage;
     private boolean mRecycled;
     private Bitmap.Config mConfig = Bitmap.Config.ARGB_8888;
     private ColorSpace mColorSpace = ColorSpace.get(ColorSpace.Named.SRGB);
+    private byte[] mNinePatchChunk;
 
     /** Wraps a decoded renderer image; BitmapFactory owns the transfer. */
     Bitmap(GfxImage image) {
@@ -688,7 +689,12 @@ import tartine.gfx.GfxImage;
     }
 
     public byte[] getNinePatchChunk() {
-        return null;
+        return mNinePatchChunk;
+    }
+
+    /** AOSP native decoder attaches the PNG npTc chunk to the bitmap. */
+    void setNinePatchChunk(byte[] chunk) {
+        mNinePatchChunk = chunk;
     }
 
     /** AOSP Bitmap.getPixel: straight-alpha packed ARGB. */

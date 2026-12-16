@@ -273,23 +273,71 @@ public class NinePatch {
         List<Segment> rows = segments(mYDivs, mBitmap.getHeight());
         layout(columns, location.width());
         layout(rows, location.height());
+        // Skia anti-aliases a scaled drawImageRect edge, so adjacent slices
+        // meeting at a fractional device coordinate each leave a partially
+        // covered pixel (a dark seam once composited). Tuck each non-final
+        // slice under its successor by one device pixel; the successor's
+        // painting then covers the underlap.
+        float[] overlap = sliceOverlap(canvas, location);
+        float overlapX = overlap[0];
+        float overlapY = overlap[1];
         Rect source = new Rect();
         RectF destination = new RectF();
-        for (Segment row : rows) {
-            for (Segment column : columns) {
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            Segment row = rows.get(rowIndex);
+            for (int columnIndex = 0; columnIndex < columns.size();
+                    columnIndex++) {
+                Segment column = columns.get(columnIndex);
                 if (column.destinationEnd <= column.destinationStart
                         || row.destinationEnd <= row.destinationStart) {
                     continue;
                 }
                 source.set(column.sourceStart, row.sourceStart,
                         column.sourceEnd, row.sourceEnd);
+                float right = column.destinationEnd
+                        + (columnIndex + 1 < columns.size() ? overlapX : 0);
+                float bottom = row.destinationEnd
+                        + (rowIndex + 1 < rows.size() ? overlapY : 0);
                 destination.set(location.left + column.destinationStart,
                         location.top + row.destinationStart,
-                        location.left + column.destinationEnd,
-                        location.top + row.destinationEnd);
+                        location.left + right,
+                        location.top + bottom);
                 canvas.drawBitmap(mBitmap, source, destination, paint);
             }
         }
+    }
+
+    /**
+     * How far a slice must extend, in local canvas units, to cover one
+     * device pixel of the next slice's antialiased edge. Axis-aligned
+     * identity transforms with integral translations already pixel-align
+     * every boundary, so no overlap is emitted.
+     */
+    private static float[] sliceOverlap(Canvas canvas, RectF location) {
+        float[] overlap = {0.0f, 0.0f};
+        Matrix matrix = canvas.getMatrix();
+        float[] values = new float[9];
+        matrix.getValues(values);
+        if (values[1] != 0.0f || values[3] != 0.0f) {
+            return overlap;
+        }
+        float scaleX = Math.abs(values[0]);
+        float scaleY = Math.abs(values[4]);
+        if (scaleX > 0.0f
+                && (scaleX != 1.0f || !isIntegral(location.left * scaleX
+                        + values[2]))) {
+            overlap[0] = 1.5f / scaleX;
+        }
+        if (scaleY > 0.0f
+                && (scaleY != 1.0f || !isIntegral(location.top * scaleY
+                        + values[5]))) {
+            overlap[1] = 1.5f / scaleY;
+        }
+        return overlap;
+    }
+
+    private static boolean isIntegral(float value) {
+        return value == (float) Math.rint(value);
     }
 
     private static List<Segment> segments(int[] divs, int size) {

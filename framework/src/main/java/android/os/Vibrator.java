@@ -4,6 +4,10 @@ import android.media.AudioAttributes;
 import android.os.vibrator.VibratorEnvelopeEffectInfo;
 import android.os.vibrator.VibratorFrequencyProfile;
 
+    /**
+     * Hosts have no Android vibration device. Calls follow the no-hardware
+     * path: they are accepted and discarded instead of breaking haptic callers.
+     */
     public class Vibrator {
 
     public static final int VIBRATION_EFFECT_SUPPORT_NO = 2;
@@ -31,7 +35,7 @@ import android.os.vibrator.VibratorFrequencyProfile;
     }
 
     public void cancel() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->cancel()V");
+        // No host vibration device.
     }
 
     public VibratorEnvelopeEffectInfo getEnvelopeEffectInfo() {
@@ -59,38 +63,38 @@ import android.os.vibrator.VibratorFrequencyProfile;
     }
 
     public boolean hasAmplitudeControl() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->hasAmplitudeControl()Z");
+        return false;
     }
 
     public boolean hasVibrator() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->hasVibrator()Z");
+        return false;
     }
 
     public void vibrate(VibrationEffect arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate(Landroid/os/VibrationEffect;)V");
+        // Accepted and discarded without vibration hardware.
     }
 
     public void vibrate(VibrationEffect arg0, AudioAttributes arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate(Landroid/os/VibrationEffect;Landroid/media/AudioAttributes;)V");
+        // Accepted and discarded without vibration hardware.
     }
 
     public void vibrate(VibrationEffect arg0, VibrationAttributes arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate(Landroid/os/VibrationEffect;Landroid/os/VibrationAttributes;)V");
+        // Accepted and discarded without vibration hardware.
     }
 
     public void vibrate(long arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate(J)V");
+        // Accepted and discarded without vibration hardware.
     }
 
     public void vibrate(long arg0, AudioAttributes arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate(JLandroid/media/AudioAttributes;)V");
+        // Accepted and discarded without vibration hardware.
     }
 
     public void vibrate(long[] arg0, int arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate([JI)V");
+        // Accepted and discarded without vibration hardware.
     }
 
     public void vibrate(long[] arg0, int arg1, AudioAttributes arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/os/Vibrator;->vibrate([JILandroid/media/AudioAttributes;)V");
+        // Accepted and discarded without vibration hardware.
     }
     }

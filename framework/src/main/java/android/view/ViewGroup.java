@@ -262,9 +262,9 @@ import java.util.function.Consumer;
     }
 
     /**
-     * AOSP ViewGroup.findViewTraversal: a depth-first walk over the visible
-     * children, answering the first view whose id matches (the container
-     * itself first, then each child subtree).
+     * AOSP ViewGroup.findViewTraversal: a depth-first walk over every child,
+     * including GONE subtrees, answering the first view whose id matches (the
+     * container itself first, then each child subtree).
      */
     @Override
     @SuppressWarnings("unchecked")
@@ -275,9 +275,6 @@ import java.util.function.Consumer;
         final List<View> children = mChildren;
         for (int i = 0; i < children.size(); i++) {
             final View child = children.get(i);
-            if (child.getVisibility() != VISIBLE) {
-                continue;
-            }
             if (child.getId() == arg0) {
                 return (T) child;
             }
@@ -300,7 +297,7 @@ import java.util.function.Consumer;
         final List<View> children = mChildren;
         for (int i = 0; i < children.size(); i++) {
             View child = children.get(i);
-            if (child == null || child.getVisibility() != VISIBLE) {
+            if (child == null) {
                 continue;
             }
             if (arg0.equals(child.getTag())) {

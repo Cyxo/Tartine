@@ -401,8 +401,18 @@ import tartine.fw.ThemeMode;
                             arg0);
                 }
                 if (ninePatch) {
-                    android.graphics.NinePatch patch = android.graphics.NinePatch
-                            .tartineFromMarkerBitmap(bitmap, value.string);
+                    // aapt2-compiled PNGs carry the stretch/padding chunk and
+                    // have no marker border; uncompiled assets keep markers.
+                    byte[] chunk = bitmap.getNinePatchChunk();
+                    android.graphics.NinePatch patch =
+                            chunk != null
+                            && android.graphics.NinePatch.isNinePatchChunk(
+                                    chunk)
+                            ? new android.graphics.NinePatch(bitmap, chunk,
+                                    value.string)
+                            : android.graphics.NinePatch
+                                    .tartineFromMarkerBitmap(bitmap,
+                                            value.string);
                     android.graphics.drawable.NinePatchDrawable drawable =
                             new android.graphics.drawable.NinePatchDrawable(
                                     this, patch);

@@ -153,7 +153,10 @@ public class NinePatchDrawable extends Drawable {
 
     private Paint paint() {
         if (mPaint == null) {
-            mPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            // AOSP NinePatchDrawable.getPaint (android-14.0.0_r1): a plain
+            // paint with no anti-aliasing, so the nine slices tile on pixel
+            // boundaries without fractional-edge seams.
+            mPaint = new Paint();
         }
         return mPaint;
     }

@@ -76,6 +76,9 @@ public class BitmapFactory {
                 bitmap.setDensity(densityScaled ? opts.inTargetDensity
                         : opts.inDensity);
             }
+            // AOSP's PNG decoder retains the compiled nine-patch chunk so
+            // Resources can build a NinePatch without marker borders.
+            bitmap.setNinePatchChunk(pngChunk(encoded, "npTc"));
             return bitmap;
         } catch (RuntimeException | Error failure) {
             image.close();
@@ -204,6 +207,45 @@ public class BitmapFactory {
             opts.outHeight = -1;
             opts.outMimeType = null;
         }
+    }
+
+    /**
+     * Returns the payload of one PNG chunk, or null when the data is not a
+     * PNG or the chunk is absent. Chunk lengths are big-endian and include
+     * the four-byte type field but not those two length/type fields or the
+     * trailing CRC.
+     */
+    private static byte[] pngChunk(byte[] data, String type) {
+        if (!startsWith(data, 0, 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A,
+                '\n')) {
+            return null;
+        }
+        int offset = 8;
+        while (offset + 8 <= data.length) {
+            int length = (data[offset] & 0xFF) << 24
+                    | (data[offset + 1] & 0xFF) << 16
+                    | (data[offset + 2] & 0xFF) << 8
+                    | (data[offset + 3] & 0xFF);
+            int end = offset + 8 + length;
+            if (length < 0 || end < offset || end + 4 > data.length) {
+                return null;
+            }
+            if (typeMatches(data, offset + 4, type)) {
+                return Arrays.copyOfRange(data, offset + 8, end);
+            }
+            if (typeMatches(data, offset + 4, "IEND")) {
+                return null;
+            }
+            offset = end + 4;
+        }
+        return null;
+    }
+
+    private static boolean typeMatches(byte[] data, int offset, String type) {
+        return (data[offset] & 0xFF) == type.charAt(0)
+                && (data[offset + 1] & 0xFF) == type.charAt(1)
+                && (data[offset + 2] & 0xFF) == type.charAt(2)
+                && (data[offset + 3] & 0xFF) == type.charAt(3);
     }
 
     /** The encoded signatures Android reports through Options.outMimeType. */

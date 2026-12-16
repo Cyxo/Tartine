@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
+import android.os.Vibrator;
 import android.util.AttributeSet;
 import android.view.Display;
 import android.view.accessibility.AccessibilityManager;
@@ -705,6 +706,12 @@ import tartine.fw.PermissionManager;
         if (POWER_SERVICE.equals(name)) {
             return new android.os.PowerManager();
         }
+        if (VIBRATOR_SERVICE.equals(name)) {
+            if (mVibrator == null) {
+                mVibrator = new Vibrator();
+            }
+            return mVibrator;
+        }
         if (INPUT_METHOD_SERVICE.equals(name)) {
             if (mInputMethodManager == null) {
                 mInputMethodManager = new android.view.inputmethod.InputMethodManager();
@@ -734,6 +741,7 @@ import tartine.fw.PermissionManager;
 
     private android.view.LayoutInflater mLayoutInflater;
     private android.view.inputmethod.InputMethodManager mInputMethodManager;
+    private Vibrator mVibrator;
 
     /**
      * AOSP frameworks-base core/java/android/content/Context.java#
@@ -783,6 +791,9 @@ import tartine.fw.PermissionManager;
         }
         if (serviceClass.getName().equals("android.net.ConnectivityManager")) {
             return CONNECTIVITY_SERVICE;
+        }
+        if (serviceClass == Vibrator.class) {
+            return VIBRATOR_SERVICE;
         }
         return null;
     }

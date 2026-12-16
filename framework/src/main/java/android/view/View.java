@@ -334,8 +334,11 @@ import java.util.function.Consumer;
                         Math.max(0, right), Math.max(0, bottom));
             }
             int visibility = a.getInt(9, VISIBLE);
-            if (visibility == INVISIBLE || visibility == GONE) {
-                setVisibility(visibility);
+            // AOSP View_visibility indexes VISIBILITY_FLAGS: compiled XML
+            // stores visible/invisible/gone as 0/1/2, while View's runtime
+            // flags are 0/4/8 (android-4.0.1_r1 View.java:2894).
+            if (visibility > 0 && visibility < VISIBILITY_FLAGS.length) {
+                setVisibility(VISIBILITY_FLAGS[visibility]);
             }
             if (!a.getBoolean(10, true)) {
                 setEnabled(false);
@@ -412,6 +415,7 @@ import java.util.function.Consumer;
         }
     }
 
+    private static final int[] VISIBILITY_FLAGS = {VISIBLE, INVISIBLE, GONE};
     private static final int ATTR_ID = 0x010100D0;
     private static final int ATTR_BACKGROUND = 0x010100D4;    private static final int ATTR_PADDING = 0x010100D5;
     private static final int ATTR_PADDING_LEFT = 0x010100D6;

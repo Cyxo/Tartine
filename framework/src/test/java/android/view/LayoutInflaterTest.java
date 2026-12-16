@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import android.app.Activity;
 import android.content.Context;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -167,6 +168,24 @@ class LayoutInflaterTest {
         assertTrue(error.getMessage().contains(
                 "Unable to inflate view: android.widget.AnalogClock"),
                 error.getMessage());
+    }
+
+    @Test
+    void xmlVisibilityEnumsMapToRuntimeViewFlags() {
+        host.putDocument(LAYOUT, visibilityNode(1));
+        View invisible = new LayoutInflater(new Context()).inflate(LAYOUT, null);
+        host.putDocument(LAYOUT, visibilityNode(2));
+        View gone = new LayoutInflater(new Context()).inflate(LAYOUT, null);
+
+        assertEquals(View.INVISIBLE, invisible.getVisibility());
+        assertEquals(View.GONE, gone.getVisibility());
+    }
+
+    private static XmlNode visibilityNode(int visibility) {
+        XmlNode.Attribute attribute = new XmlNode.Attribute(
+                "http://schemas.android.com/apk/res/android", "visibility",
+                0x010100DC, TypedValue.TYPE_INT_DEC, visibility, null);
+        return new XmlNode(null, "View", List.of(attribute), List.of());
     }
 
     private static XmlNode leaf() {
