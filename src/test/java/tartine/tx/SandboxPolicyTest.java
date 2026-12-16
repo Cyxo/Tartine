@@ -1,5 +1,6 @@
 package tartine.tx;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -75,8 +76,10 @@ class SandboxPolicyTest {
                 "dsmiSocket", "Ljava/net/DatagramSocket;", false));
         assertNotNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
                 "<init>", "(I)V", true));
-        assertNotNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
+        assertNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
                 "setBroadcast", "(Z)V", true));
+        assertNull(SandboxPolicy.memberDenial("java/net/DatagramSocket",
+                "close", "()V", true));
         assertNotNull(SandboxPolicy.classDenial("java/net/ServerSocket"));
         assertNotNull(SandboxPolicy.classDenial("java/net/http/HttpClient"));
         assertNotNull(SandboxPolicy.classDenial("java/net/URLClassLoader"));
@@ -86,8 +89,8 @@ class SandboxPolicyTest {
         assertNull(SandboxPolicy.classDenial("java/io/FileOutputStream"));
         assertNull(SandboxPolicy.classDenial("java/io/FileReader"));
         assertNull(SandboxPolicy.classDenial("java/io/FileWriter"));
+        assertNull(SandboxPolicy.classDenial("java/io/FileDescriptor"));
         assertNotNull(SandboxPolicy.classDenial("java/io/RandomAccessFile"));
-        assertNotNull(SandboxPolicy.classDenial("java/io/FileDescriptor"));
         assertNotNull(SandboxPolicy.classDenial("java/nio/file/Path"));
         assertNotNull(SandboxPolicy.classDenial("java/nio/channels/SocketChannel"));
         // Runtime is a real host type now; only its dangerous members deny.
@@ -273,6 +276,18 @@ class SandboxPolicyTest {
                 "(Ljava/net/Proxy;)V"));
         assertFalse(SandboxPolicy.networkCtorSupported("java/net/Socket",
                 "(Ljava/net/SocketImpl;)V"));
+        assertTrue(SandboxPolicy.networkCtorSupported("java/net/DatagramSocket",
+                "(I)V"));
+        assertTrue(SandboxPolicy.networkCtorSupported("java/net/DatagramSocket",
+                "(Ljava/net/SocketAddress;)V"));
+        assertFalse(SandboxPolicy.networkCtorSupported("java/net/DatagramSocket",
+                "(Ljava/net/DatagramSocketImpl;)V"));
+        assertEquals("java/net/DatagramSocket",
+                SandboxPolicy.networkFacadeReceiver("java/net/DatagramSocket",
+                        "send", "(Ljava/net/DatagramPacket;)V"));
+        assertEquals("java/net/DatagramSocket",
+                SandboxPolicy.networkFacadeReceiver("java/net/DatagramSocket",
+                        "receive", "(Ljava/net/DatagramPacket;)V"));
     }
 
     @Test
@@ -320,7 +335,9 @@ class SandboxPolicyTest {
                 "<init>", "(Ljava/io/FileDescriptor;)V", true));
         assertNull(SandboxPolicy.memberDenial("java/io/FileInputStream",
                 "read", "()I", true));
-        assertNotNull(SandboxPolicy.memberDenial("java/io/FileInputStream",
+        // A descriptor obtained from an already Vfs-mapped guest stream can
+        // be passed to framework media decoders without opening a host path.
+        assertNull(SandboxPolicy.memberDenial("java/io/FileInputStream",
                 "getFD", "()Ljava/io/FileDescriptor;", true));
     }
 

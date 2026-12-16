@@ -36,7 +36,8 @@ final class SandboxPass extends ClassVisitor {
     /** Network constructors whose super call needs an up-front permission. */
     private static final Map<String, String> NETWORK_OWNERS = Map.of(
             "java/net/Socket", "tartine/guest/GuestSocket",
-            "java/net/InetSocketAddress", "tartine/guest/GuestInetSocketAddress");
+            "java/net/InetSocketAddress", "tartine/guest/GuestInetSocketAddress",
+            "java/net/DatagramSocket", "tartine/guest/GuestDatagramSocket");
 
     private final Predicate<String> isGuest;
     /** Internal name of the class being visited, for caller injection. */

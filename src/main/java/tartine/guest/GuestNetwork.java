@@ -3,6 +3,8 @@ package tartine.guest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -51,6 +53,13 @@ public final class GuestNetwork {
 
     /** Checks a connected socket constructor before its super call runs. */
     static InetAddress permitted(InetAddress address) throws IOException {
+        requireInternet();
+        return address;
+    }
+
+    /** Checks a datagram bind address before the JDK constructor runs. */
+    static SocketAddress permittedDatagram(SocketAddress address)
+            throws SocketException {
         requireInternet();
         return address;
     }
@@ -209,6 +218,20 @@ public final class GuestNetwork {
     public static void shutdownOutput(Socket socket) throws IOException {
         requireInternet();
         socket.shutdownOutput();
+    }
+
+    /** Sends one guest datagram after checking the current grant. */
+    public static void send(DatagramSocket socket, DatagramPacket packet)
+            throws IOException {
+        requireInternet();
+        socket.send(packet);
+    }
+
+    /** Receives one guest datagram after checking the current grant. */
+    public static void receive(DatagramSocket socket, DatagramPacket packet)
+            throws IOException {
+        requireInternet();
+        socket.receive(packet);
     }
 
     // Socket factories and TLS.

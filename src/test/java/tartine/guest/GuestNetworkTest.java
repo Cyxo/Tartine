@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.Proxy;
@@ -76,6 +78,30 @@ class GuestNetworkTest {
     }
 
     @Test
+    void datagramExchangeChecksBeforeDelegate() throws Exception {
+        internet(false);
+        assertThrows(IOException.class, () -> new GuestDatagramSocket(0));
+        try (RecordingDatagramSocket socket = new RecordingDatagramSocket()) {
+            DatagramPacket packet = new DatagramPacket(new byte[1], 1);
+            assertThrows(IOException.class,
+                    () -> GuestNetwork.send(socket, packet));
+            assertThrows(IOException.class,
+                    () -> GuestNetwork.receive(socket, packet));
+            assertEquals(0, socket.sendCalls);
+            assertEquals(0, socket.receiveCalls);
+
+            internet(true);
+            GuestNetwork.send(socket, packet);
+            GuestNetwork.receive(socket, packet);
+            assertEquals(1, socket.sendCalls);
+            assertEquals(1, socket.receiveCalls);
+        }
+        try (GuestDatagramSocket socket = new GuestDatagramSocket(0)) {
+            assertTrue(socket.isBound());
+        }
+    }
+
+    @Test
     void plainAndTlsFactoriesCheckBeforeDelegate() throws Exception {
         RecordingSslSocketFactory factory = new RecordingSslSocketFactory();
         try (Socket socket = new Socket()) {
@@ -138,6 +164,25 @@ class GuestNetworkTest {
         @Override
         public void connect(SocketAddress endpoint, int timeout) {
             connectCalls++;
+        }
+    }
+
+    private static final class RecordingDatagramSocket extends DatagramSocket {
+        private int sendCalls;
+        private int receiveCalls;
+
+        RecordingDatagramSocket() throws IOException {
+            super((SocketAddress) null);
+        }
+
+        @Override
+        public void send(DatagramPacket packet) {
+            sendCalls++;
+        }
+
+        @Override
+        public void receive(DatagramPacket packet) {
+            receiveCalls++;
         }
     }
 

@@ -119,6 +119,7 @@ public final class SandboxPolicy {
             "java.io.EOFException",
             "java.io.Externalizable",
             "java.io.File",
+            "java.io.FileDescriptor",
             "java.io.FileFilter",
             "java.io.FileInputStream",
             "java.io.FileNotFoundException",
@@ -494,9 +495,7 @@ public final class SandboxPolicy {
 
     /** UDP socket types that may appear in guest signatures but never run. */
     private static boolean isMetadataOnlyNetwork(String name) {
-        return name.equals("java.net.DatagramSocket")
-                || name.equals("java/net/DatagramSocket")
-                || name.equals("java.net.MulticastSocket")
+        return name.equals("java.net.MulticastSocket")
                 || name.equals("java/net/MulticastSocket");
     }
 
@@ -512,7 +511,6 @@ public final class SandboxPolicy {
         }
         if (name.startsWith("java.net.http.")
                 || name.startsWith("java.net.spi.")
-                || name.equals("java.net.DatagramSocket")
                 || name.equals("java.net.MulticastSocket")
                 || name.equals("java.net.ServerSocket")
                 || name.equals("java.net.SocketImpl")
@@ -921,6 +919,13 @@ public final class SandboxPolicy {
                     "(Ljava/net/InetAddress;I)V",
                     "(Ljava/lang/String;I)V");
         }
+        if (owner.equals("java/net/DatagramSocket")) {
+            return oneOf(desc,
+                    "()V",
+                    "(I)V",
+                    "(ILjava/net/InetAddress;)V",
+                    "(Ljava/net/SocketAddress;)V");
+        }
         return false;
     }
 
@@ -933,6 +938,10 @@ public final class SandboxPolicy {
     static String networkFacadeReceiver(String owner, String name,
             String desc) {
         switch (owner) {
+            case "java/net/DatagramSocket":
+                return (name.equals("send") || name.equals("receive"))
+                        && desc.equals("(Ljava/net/DatagramPacket;)V")
+                        ? owner : null;
             case "java/net/InetAddress":
                 if (name.equals("getByName")
                         && desc.equals("(Ljava/lang/String;)Ljava/net/InetAddress;")
@@ -1062,6 +1071,7 @@ public final class SandboxPolicy {
             String desc) {
         if ((owner.equals("java/net/Socket")
                     || owner.equals("java/net/InetSocketAddress")
+                    || owner.equals("java/net/DatagramSocket")
                     || owner.equals("javax/net/ssl/SSLSocket"))
                 && name.equals("<init>")) {
             return NETWORK_REASON + ": unrewritten " + owner.replace('/', '.')
