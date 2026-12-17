@@ -199,7 +199,10 @@ public class TextView extends View {
     /** Reads the attributes TextView itself owns. */
     private void readAttributes(Context context, AttributeSet attrs,
             int defStyleAttr, int defStyleRes) {
-        if (attrs == null) {
+        // A null attribute set still carries defStyleAttr/defStyleRes
+        // defaults: programmatic TextViews and Buttons take text size, color
+        // and gravity from their def-style slot, mirroring View's ctor.
+        if (attrs == null && defStyleAttr == 0 && defStyleRes == 0) {
             return;
         }
         TypedArray a = context.obtainStyledAttributes(attrs, new int[] {

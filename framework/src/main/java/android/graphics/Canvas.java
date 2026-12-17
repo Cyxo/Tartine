@@ -454,15 +454,18 @@ import tartine.gfx.GfxSurface;
 
     public void drawPaint(Paint paint) {
         // AOSP Canvas.drawPaint: fill the whole clip with the paint, ignoring
-        // its style (the paint acts as the source shader). The seam's rect
-        // fill is the equivalent solid-color operation.
+        // its style (the paint acts as the source shader, if it has one).
+        // The seam needs a FILL snapshot, and the shader override must ride
+        // along or a gradient fill would fall back to the paint's solid color
+        // (a view reusing one Paint across draws would leave the old color).
         if (gfx == null) {
             return;
         }
         GfxPaint source = paintOf(paint);
         GfxPaint fill = new GfxPaint(source.color, source.antiAlias,
                 GfxPaintStyle.FILL, source.strokeWidth, source.colorFilter,
-                source.filterBitmap, source.blendMode);
+                source.filterBitmap, source.blendMode, source.shader,
+                source.strokeCap, source.strokeJoin);
         gfx.drawRect(0.0f, 0.0f, gfx.getWidth(), gfx.getHeight(), fill);
     }
 

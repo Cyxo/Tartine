@@ -1,5 +1,6 @@
 package android.graphics;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -12,6 +13,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tartine.gfx.GfxBackend;
 import tartine.gfx.GfxFontMetrics;
+import tartine.gfx.GfxLinearGradient;
+import tartine.gfx.GfxPaint;
+import tartine.gfx.GfxPaintStyle;
+import tartine.gfx.GfxTileMode;
 import tartine.gfx.testing.RecordingBackend;
 
 /**
@@ -466,6 +471,31 @@ class CanvasGfxTest {
 
         assertTrue(backend.calls.stream().anyMatch(
                 call -> call.startsWith("drawPicture(FakePicture[30.0x40.0]")));
+    }
+
+    @Test
+    void drawPaintFillsWithTheShaderIgnoringStyle() {
+        Paint paint = new Paint();
+        paint.setColor(0xFFFFFFFF);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setShader(new LinearGradient(0.0f, 0.0f, 0.0f, 100.0f,
+                new int[] {0xFF000000, 0xFF336699}, null,
+                Shader.TileMode.CLAMP));
+        Canvas canvas = canvas(100, 100);
+
+        canvas.drawPaint(paint);
+
+        RecordingBackend.FakeCanvas fake =
+                (RecordingBackend.FakeCanvas) backend.lastSurface.getCanvas();
+        GfxPaint drawn = fake.lastPaint;
+        assertEquals(GfxPaintStyle.FILL, drawn.style,
+                "drawPaint fills regardless of the paint's stroke style");
+        assertEquals(0xFFFFFFFF, drawn.color);
+        GfxLinearGradient shader = (GfxLinearGradient) drawn.shader;
+        assertEquals(0.0f, shader.x0);
+        assertEquals(100.0f, shader.y1);
+        assertArrayEquals(new int[] {0xFF000000, 0xFF336699}, shader.colors);
+        assertEquals(GfxTileMode.CLAMP, shader.tileMode);
     }
 
     @Test
