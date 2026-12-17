@@ -171,6 +171,19 @@ class LayoutInflaterTest {
     }
 
     @Test
+    void xmlTagIsExposedAsText() {
+        XmlNode.Attribute tag = new XmlNode.Attribute(
+                "http://schemas.android.com/apk/res/android", "tag",
+                0x010100D1, TypedValue.TYPE_STRING, 0, "17");
+        host.putDocument(LAYOUT,
+                new XmlNode(null, "View", List.of(tag), List.of()));
+
+        View view = new LayoutInflater(new Context()).inflate(LAYOUT, null);
+
+        assertEquals("17", view.getTag());
+    }
+
+    @Test
     void xmlVisibilityEnumsMapToRuntimeViewFlags() {
         host.putDocument(LAYOUT, visibilityNode(1));
         View invisible = new LayoutInflater(new Context()).inflate(LAYOUT, null);

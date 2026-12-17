@@ -2,8 +2,13 @@ package android.app;
 
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.res.TypedArray;
+import android.graphics.drawable.Drawable;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,17 +23,34 @@ public class AlertDialog extends Dialog {
     public static final int THEME_DEVICE_DEFAULT_DARK = 4;
     public static final int THEME_DEVICE_DEFAULT_LIGHT = 5;
 
+    /** AOSP android.R.attr.alertDialogTheme. */
+    private static final int ATTR_ALERT_DIALOG_THEME = 0x01010309;
+
     public AlertDialog(Context context) {
-        super(context);
+        this(context, 0);
     }
 
     public AlertDialog(Context context, int themeResId) {
-        super(context, themeResId);
+        super(context, resolveDialogTheme(context, themeResId));
+        // AOSP AlertController uses a custom title, never a window title.
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+    }
+
+    /** AOSP AlertDialog.resolveDialogTheme's ordinary resource-id path. */
+    private static int resolveDialogTheme(Context context, int themeResId) {
+        if (themeResId != 0) {
+            return themeResId;
+        }
+        TypedValue value = new TypedValue();
+        context.getTheme().resolveAttribute(ATTR_ALERT_DIALOG_THEME, value, true);
+        return value.resourceId != 0 ? value.resourceId : value.data;
     }
 
     protected AlertDialog(Context context, boolean cancelable,
             DialogInterface.OnCancelListener cancelListener) {
-        super(context, cancelable, cancelListener);
+        this(context);
+        setCancelable(cancelable);
+        setOnCancelListener(cancelListener);
     }
 
     public void setMessage(CharSequence message) {
@@ -196,14 +218,19 @@ public class AlertDialog extends Dialog {
             }
             LinearLayout content = new LinearLayout(mContext);
             content.setOrientation(LinearLayout.VERTICAL);
-            int padding = (int) (16.0f * mContext.getResources()
-                    .getDisplayMetrics().density);
-            content.setPadding(padding, padding, padding, padding);
             if (mTitle != null) {
                 TextView title = new TextView(mContext);
                 title.setText(mTitle);
                 title.setTextSize(20.0f);
-                content.addView(title);
+                title.setGravity(Gravity.CENTER_VERTICAL);
+                title.setMinimumHeight(dp(mContext, 54));
+                setPanelBackground(title, "topDark", "popup_top_dark",
+                        dialog.getContext());
+                title.setPadding(dp(mContext, 16), dp(mContext, 6),
+                        dp(mContext, 16), dp(mContext, 9));
+                content.addView(title, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             View body = mView;
             if (body == null && mViewResId != 0) {
@@ -211,11 +238,21 @@ public class AlertDialog extends Dialog {
                         .inflate(mViewResId, content, false);
             }
             if (body != null) {
-                content.addView(body);
+                setPanelBackground(body, "centerDark", "popup_center_dark",
+                        dialog.getContext());
+                content.addView(body, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
             } else if (mMessage != null) {
                 TextView message = new TextView(mContext);
                 message.setText(mMessage);
-                content.addView(message);
+                setPanelBackground(message, "centerDark", "popup_center_dark",
+                        dialog.getContext());
+                message.setPadding(dp(mContext, 20), dp(mContext, 12),
+                        dp(mContext, 20), dp(mContext, 16));
+                content.addView(message, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             if (mItems != null) {
                 for (int i = 0; i < mItems.length; i++) {
@@ -228,17 +265,69 @@ public class AlertDialog extends Dialog {
                         }
                         dialog.dismiss();
                     });
-                    content.addView(item);
+                    content.addView(item, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
                 }
             }
-            addButton(content, dialog, mNeutralText, mNeutralListener,
-                    DialogInterface.BUTTON_NEUTRAL);
-            addButton(content, dialog, mNegativeText, mNegativeListener,
-                    DialogInterface.BUTTON_NEGATIVE);
-            addButton(content, dialog, mPositiveText, mPositiveListener,
-                    DialogInterface.BUTTON_POSITIVE);
-            dialog.setContentView(content);
+            if (mNeutralText != null || mNegativeText != null
+                    || mPositiveText != null) {
+                // AOSP alert_dialog.xml's button panel is 54dip high and its
+                // Holo buttons have a 48dip minimum (android-14.0.0_r1
+                // core/res/res/layout/alert_dialog.xml and values/styles_holo.xml).
+                LinearLayout buttons = new LinearLayout(mContext);
+                buttons.setOrientation(LinearLayout.HORIZONTAL);
+                int buttonPanelHeight = dp(mContext, 54);
+                buttons.setMinimumHeight(buttonPanelHeight);
+                setPanelBackground(buttons, "bottomMedium", "popup_bottom_medium",
+                        dialog.getContext());
+                addButton(buttons, dialog, mNeutralText, mNeutralListener,
+                        DialogInterface.BUTTON_NEUTRAL);
+                addButton(buttons, dialog, mNegativeText, mNegativeListener,
+                        DialogInterface.BUTTON_NEGATIVE);
+                addButton(buttons, dialog, mPositiveText, mPositiveListener,
+                        DialogInterface.BUTTON_POSITIVE);
+                content.addView(buttons, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.setContentView(content, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             return dialog;
+        }
+
+        /** AOSP AlertController.setBackground's per-panel drawables. */
+        private static void setPanelBackground(View panel, String attribute,
+                String fallback, Context context) {
+            int styleAttr = context.getResources().getIdentifier(
+                    "alertDialogStyle", "attr", "android");
+            int panelAttr = context.getResources().getIdentifier(
+                    attribute, "attr", "android");
+            if (styleAttr != 0 && panelAttr != 0) {
+                TypedValue style = new TypedValue();
+                if (context.getTheme().resolveAttribute(styleAttr, style, true)) {
+                    int styleId = style.resourceId != 0 ? style.resourceId : style.data;
+                    TypedArray a = context.obtainStyledAttributes(styleId,
+                            new int[] {panelAttr});
+                    try {
+                        Drawable drawable = a.getDrawable(0);
+                        if (drawable != null) {
+                            panel.setBackground(drawable);
+                            return;
+                        }
+                    } finally {
+                        a.recycle();
+                    }
+                }
+            }
+            int fallbackId = context.getResources().getIdentifier(
+                    fallback, "drawable", "android");
+            if (fallbackId != 0) {
+                panel.setBackgroundResource(fallbackId);
+            }
         }
 
         private void addButton(LinearLayout parent, AlertDialog dialog,
@@ -249,15 +338,20 @@ public class AlertDialog extends Dialog {
             }
             Button button = new Button(mContext);
             button.setText(text);
+            button.setGravity(Gravity.CENTER);
             button.setOnClickListener(v -> {
                 if (listener != null) {
                     listener.onClick(dialog, which);
                 }
                 dialog.dismiss();
             });
-            parent.addView(button, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            parent.addView(button, new LinearLayout.LayoutParams(0,
+                    dp(mContext, 48), 1.0f));
+        }
+
+        private static int dp(Context context, int value) {
+            return Math.round(value * context.getResources()
+                    .getDisplayMetrics().density);
         }
 
         public AlertDialog show() {

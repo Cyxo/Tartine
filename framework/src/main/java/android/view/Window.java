@@ -112,10 +112,12 @@ public class Window {
         // the raster at the host's clear color. Unresolved platform
         // backgrounds retain the resource loader's logged warning.
         android.content.res.TypedArray a = context.obtainStyledAttributes(
-                new int[] {ATTR_WINDOW_BACKGROUND});
+                new int[] {ATTR_WINDOW_BACKGROUND, ATTR_WINDOW_IS_FLOATING});
         android.graphics.drawable.Drawable background;
+        boolean floating;
         try {
             background = a.getDrawable(0);
+            floating = a.getBoolean(1, false);
         } finally {
             a.recycle();
         }
@@ -123,12 +125,19 @@ public class Window {
             mBackgroundDrawable = background;
             mDecor.setBackground(background);
         }
+        // AOSP PhoneWindow.generateLayout (android-14.0.0_r1 lines
+        // 2422-2427): floating windows wrap their content by default.
+        if (floating) {
+            setLayout(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
         configureTitleBar(context);
     }
 
     /** {@code android.R.attr.windowBackground} (API 1). */
     private static final int ATTR_WINDOW_BACKGROUND = 0x01010054;
     private static final int ATTR_WINDOW_NO_TITLE = 0x01010056;
+    private static final int ATTR_WINDOW_IS_FLOATING = 0x01010057;
     private static final int ATTR_WINDOW_TITLE_SIZE = 0x0101005a;
     private static final int ATTR_WINDOW_TITLE_STYLE = 0x0101005b;
     private static final int ATTR_WINDOW_TITLE_BACKGROUND_STYLE = 0x0101005c;
@@ -642,6 +651,15 @@ public class Window {
         WindowManager.LayoutParams attrs = getAttributes();
         attrs.width = width;
         attrs.height = height;
+        if (mCallback != null) {
+            mCallback.onWindowAttributesChanged(attrs);
+        }
+    }
+
+    /** AOSP Window.setGravity: update placement and notify the callback. */
+    public void setGravity(int gravity) {
+        WindowManager.LayoutParams attrs = getAttributes();
+        attrs.gravity = gravity;
         if (mCallback != null) {
             mCallback.onWindowAttributesChanged(attrs);
         }

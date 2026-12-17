@@ -310,7 +310,7 @@ import java.util.function.Consumer;
                 ATTR_ENABLED, ATTR_CLICKABLE, ATTR_FOCUSABLE,
                 ATTR_CONTENT_DESCRIPTION, ATTR_MIN_WIDTH, ATTR_MIN_HEIGHT,
                 ATTR_ALPHA, ATTR_OVER_SCROLL_MODE, ATTR_FITS_SYSTEM_WINDOWS,
-                ATTR_BACKGROUND_TINT, ATTR_BACKGROUND_TINT_MODE},
+                ATTR_BACKGROUND_TINT, ATTR_BACKGROUND_TINT_MODE, ATTR_TAG},
                 arg2, arg3);
         try {
             mID = a.getResourceId(0, mID);
@@ -387,6 +387,9 @@ import java.util.function.Consumer;
                 mBackgroundTint.mTintMode = parseTintMode(a.getInt(20, -1), null);
                 mBackgroundTint.mHasTintMode = true;
             }
+            // AOSP View_tag (android-14.0.0_r1 View.java:5803): XML tags
+            // are text, including the common numeric-string convention.
+            mTag = a.getText(21);
         } finally {
             a.recycle();
         }
@@ -419,6 +422,7 @@ import java.util.function.Consumer;
 
     private static final int[] VISIBILITY_FLAGS = {VISIBLE, INVISIBLE, GONE};
     private static final int ATTR_ID = 0x010100D0;
+    private static final int ATTR_TAG = 0x010100D1;
     private static final int ATTR_BACKGROUND = 0x010100D4;    private static final int ATTR_PADDING = 0x010100D5;
     private static final int ATTR_PADDING_LEFT = 0x010100D6;
     private static final int ATTR_PADDING_TOP = 0x010100D7;

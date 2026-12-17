@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -84,6 +85,8 @@ public class Dialog implements DialogInterface, Window.Callback {
         // AOSP Dialog's constructor installs itself before AppCompat wraps
         // the callback to intercept panel and action-mode traffic.
         mWindow.setCallback(this);
+        // AOSP Dialog's constructor (android-14.0.0_r1 Dialog.java:218).
+        mWindow.setGravity(Gravity.CENTER);
     }
 
     /** AOSP Dialog(Context, boolean, OnCancelListener). */

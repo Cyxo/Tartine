@@ -215,17 +215,9 @@ public class DecorView extends ViewGroup {
                     child.getMeasuredHeight() + chrome
                     + mPaddingTop + mPaddingBottom);
         }
-        int width = View.MeasureSpec.getMode(widthMeasureSpec)
-                == View.MeasureSpec.MODE_EXACTLY
-                        ? View.MeasureSpec.getSize(widthMeasureSpec)
-                        : Math.max(maxWidth,
-                                View.MeasureSpec.getSize(widthMeasureSpec));
-        int height = View.MeasureSpec.getMode(heightMeasureSpec)
-                == View.MeasureSpec.MODE_EXACTLY
-                        ? View.MeasureSpec.getSize(heightMeasureSpec)
-                        : Math.max(maxHeight,
-                                View.MeasureSpec.getSize(heightMeasureSpec));
-        setMeasuredDimension(width, height);
+        setMeasuredDimension(
+                resolveSizeAndState(maxWidth, widthMeasureSpec, 0),
+                resolveSizeAndState(maxHeight, heightMeasureSpec, 0));
     }
 
     /**
