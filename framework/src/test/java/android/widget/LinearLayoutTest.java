@@ -363,6 +363,67 @@ class LinearLayoutTest {
     }
 
     @Test
+    void weightedSiblingKeepsTheFollowingTableVisible() {
+        LinearLayout layout = vertical();
+        FixedView instrument = new FixedView(480, 900);
+        addWeighted(layout, instrument, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        TableLayout table = new TableLayout(new Context());
+        for (int row = 0; row < 3; row++) {
+            TableRow tableRow = new TableRow(new Context());
+            for (int column = 0; column < 7; column++) {
+                tableRow.addView(new FixedView(60, 40),
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.MATCH_PARENT));
+            }
+            table.addView(tableRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        layout.addView(table, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        layout.measure(exactly(480), exactly(960));
+        layout.layout(0, 0, 480, 960);
+
+        assertEquals(120, table.getMeasuredHeight(),
+                "the wrap-content table keeps its three rows");
+        assertEquals(840, instrument.getMeasuredHeight());
+        assertEquals(840, table.getTop());
+        assertEquals(960, table.getBottom());
+    }
+
+    @Test
+    void tableColumnsStretchToTheTableWidth() {
+        TableLayout table = new TableLayout(new Context());
+        table.setStretchAllColumns(true);
+        TableRow row = new TableRow(new Context());
+        FixedView first = new FixedView(60, 40);
+        FixedView second = new FixedView(60, 40);
+        row.addView(first, new TableRow.LayoutParams(
+                TableRow.LayoutParams.MATCH_PARENT,
+                TableRow.LayoutParams.MATCH_PARENT));
+        row.addView(second, new TableRow.LayoutParams(
+                TableRow.LayoutParams.MATCH_PARENT,
+                TableRow.LayoutParams.MATCH_PARENT));
+        table.addView(row, new TableLayout.LayoutParams());
+
+        table.measure(exactly(400), exactly(200));
+        table.layout(0, 0, 400, 200);
+
+        assertEquals(200, first.getMeasuredWidth());
+        assertEquals(200, second.getMeasuredWidth());
+        assertEquals(200, second.getLeft());
+        assertEquals(40, row.getMeasuredHeight());
+        assertEquals(TableLayout.LayoutParams.WRAP_CONTENT,
+                new TableLayout.LayoutParams().height);
+        assertEquals(TableLayout.LayoutParams.MATCH_PARENT,
+                new TableLayout.LayoutParams().width);
+    }
+
+    @Test
     void weightedMatchParentRowChildrenShrinkInsteadOfCollapsing() {
         LinearLayout layout = horizontal();
         FixedView start = new FixedView(60, 10);

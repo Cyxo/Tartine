@@ -159,7 +159,19 @@ public class LinearLayout extends ViewGroup {
         }
     }
 
-    private void measureVertical(int widthMeasureSpec, int heightMeasureSpec) {
+    /**
+     * AOSP LinearLayout.measureChildBeforeLayout: the child-sizing hook
+     * {@link TableLayout} and {@link TableRow} override to impose column
+     * widths.
+     */
+    void measureChildBeforeLayout(View child, int childIndex,
+            int widthMeasureSpec, int totalWidth, int heightMeasureSpec,
+            int totalHeight) {
+        measureChildWithMargins(child, widthMeasureSpec, totalWidth,
+                heightMeasureSpec, totalHeight);
+    }
+
+    void measureVertical(int widthMeasureSpec, int heightMeasureSpec) {
         final int widthMode = MeasureSpec.getMode(widthMeasureSpec);
         final int heightMode = MeasureSpec.getMode(heightMeasureSpec);
         final int heightSize = MeasureSpec.getSize(heightMeasureSpec);
@@ -190,7 +202,7 @@ public class LinearLayout extends ViewGroup {
                 // the weight pass, rather than being squeezed by earlier
                 // siblings into a zero or negative size.
                 final int usedHeight = totalWeight == 0.0f ? totalLength : 0;
-                measureChildWithMargins(child, widthMeasureSpec, 0,
+                measureChildBeforeLayout(child, i, widthMeasureSpec, 0,
                         heightMeasureSpec, usedHeight);
                 lp.height = oldHeight;
                 totalLength += child.getMeasuredHeight()
@@ -243,7 +255,7 @@ public class LinearLayout extends ViewGroup {
                 measuredHeight);
     }
 
-    private void measureHorizontal(int widthMeasureSpec, int heightMeasureSpec) {
+    void measureHorizontal(int widthMeasureSpec, int heightMeasureSpec) {
         final int widthMode = MeasureSpec.getMode(widthMeasureSpec);
         final int heightMode = MeasureSpec.getMode(heightMeasureSpec);
         final int widthSize = MeasureSpec.getSize(widthMeasureSpec);
@@ -275,7 +287,7 @@ public class LinearLayout extends ViewGroup {
                 // pass: weighted and subsequent children may temporarily use
                 // the full available width before their shares are applied.
                 final int usedWidth = totalWeight == 0.0f ? totalLength : 0;
-                measureChildWithMargins(child, widthMeasureSpec, usedWidth,
+                measureChildBeforeLayout(child, i, widthMeasureSpec, usedWidth,
                         heightMeasureSpec, 0);
                 lp.width = oldWidth;
                 totalLength += child.getMeasuredWidth()
