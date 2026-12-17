@@ -13,6 +13,9 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.MenuInflater;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
 import android.window.OnBackInvokedDispatcher;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +64,43 @@ class ActivityTest {
                 new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)));
 
         assertTrue(activity.isFinishing());
+    }
+
+    @Test
+    void unhandledTouchFallsBackToOnTouchEvent() {
+        AtomicInteger calls = new AtomicInteger();
+        Activity activity = new Activity() {
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                calls.incrementAndGet();
+                return true;
+            }
+        };
+
+        assertTrue(activity.dispatchTouchEvent(MotionEvent.obtain(0L, 0L,
+                MotionEvent.ACTION_DOWN, 10f, 10f, 0)));
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void touchHandledByTheDecorDoesNotReachOnTouchEvent() {
+        AtomicInteger calls = new AtomicInteger();
+        Activity activity = new Activity() {
+            @Override
+            public boolean onTouchEvent(MotionEvent event) {
+                calls.incrementAndGet();
+                return true;
+            }
+        };
+        View child = new View(activity);
+        child.setOnTouchListener((view, event) -> true);
+        ((ViewGroup) activity.getWindow().getDecorView()).addView(child,
+                new ViewGroup.LayoutParams(100, 100));
+        child.layout(0, 0, 100, 100);
+
+        assertTrue(activity.dispatchTouchEvent(MotionEvent.obtain(0L, 0L,
+                MotionEvent.ACTION_DOWN, 10f, 10f, 0)));
+        assertEquals(0, calls.get());
     }
 
     @Test

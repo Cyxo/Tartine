@@ -323,9 +323,23 @@ public class Activity extends ContextThemeWrapper
         return false;
     }
 
-    /** AOSP Activity.dispatchTouchEvent: the window decor dispatches. */
+    /**
+     * AOSP Activity.dispatchTouchEvent: the window's decor view tree gets the
+     * first chance; an unhandled touch is delivered to {@link #onTouchEvent}.
+     */
     public boolean dispatchTouchEvent(MotionEvent event) {
-        return getWindow().superDispatchTouchEvent(event);
+        if (getWindow().superDispatchTouchEvent(event)) {
+            return true;
+        }
+        return onTouchEvent(event);
+    }
+
+    /**
+     * AOSP Activity.onTouchEvent default: the shell has no
+     * watch-outside-touch windows, so an unconsumed touch stays unhandled.
+     */
+    public boolean onTouchEvent(MotionEvent event) {
+        return false;
     }
 
     /** AOSP Activity.dispatchTrackballEvent. */

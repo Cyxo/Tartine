@@ -164,6 +164,24 @@ public class DecorView extends ViewGroup {
     }
 
     /**
+     * AOSP DecorView.dispatchTouchEvent: the window callback gets the event
+     * first (Activity.dispatchTouchEvent), which comes back through
+     * Window.superDispatchTouchEvent for the view hierarchy. An unhandled
+     * touch then reaches the callback's own onTouchEvent.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        Window.Callback callback = mWindow == null ? null : mWindow.getCallback();
+        return callback != null && callback.dispatchTouchEvent(event)
+                || superDispatchTouchEvent(event);
+    }
+
+    /** AOSP DecorView.superDispatchTouchEvent: direct view-tree dispatch. */
+    final boolean superDispatchTouchEvent(MotionEvent event) {
+        return super.dispatchTouchEvent(event);
+    }
+
+    /**
      * FrameLayout-shaped decor measure: measure every visible child against
      * the incoming specs, then resolve the decor's own size (EXACTLY wins,
      * AT_MOST clamps to the largest child, UNSPECIFIED uses the child).

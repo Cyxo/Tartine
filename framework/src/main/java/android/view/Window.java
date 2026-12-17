@@ -490,9 +490,13 @@ public class Window {
         return ((DecorView) mDecor).superDispatchKeyEvent(event);
     }
 
-    /** AOSP Window.superDispatchTouchEvent (false: inert). */
+    /**
+     * AOSP Window.superDispatchTouchEvent: bypass the decor's window-callback
+     * hand-off and dispatch directly into its view tree, avoiding recursion
+     * through Activity.dispatchTouchEvent.
+     */
     public boolean superDispatchTouchEvent(MotionEvent event) {
-        return false;
+        return ((DecorView) mDecor).superDispatchTouchEvent(event);
     }
 
     /** AOSP Window.superDispatchTrackballEvent (false: inert). */
