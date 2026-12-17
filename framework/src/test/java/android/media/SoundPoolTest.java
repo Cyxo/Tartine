@@ -7,13 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import javax.sound.midi.MidiEvent;
 import javax.sound.midi.MidiSystem;
 import javax.sound.midi.Sequence;
 import javax.sound.midi.ShortMessage;
 import javax.sound.midi.Track;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -66,6 +70,41 @@ class SoundPoolTest {
             int stream = pool.play(secondSound, 1.0f, 1.0f, 1, 0, 1.0f);
             assertTrue(stream > 0);
             pool.stop(stream);
+        } finally {
+            pool.release();
+        }
+    }
+
+    @Test
+    void oggVorbisDecodesToPcmThroughJavaSound() throws Exception {
+        try (InputStream source = getClass().getResourceAsStream(
+                "/tartine/test-tone.ogg");
+                AudioInputStream audio = AudioSystem.getAudioInputStream(
+                        source)) {
+            assertEquals(22050.0f, audio.getFormat().getSampleRate());
+            assertEquals(1, audio.getFormat().getChannels());
+            assertEquals(16, audio.getFormat().getSampleSizeInBits());
+            byte[] pcm = audio.readAllBytes();
+            assertTrue(pcm.length > 1000,
+                    "the Vorbis stream decodes to real PCM frames");
+        }
+    }
+
+    @Test
+    void oggSampleLoadsAndPlays() throws Exception {
+        Path ogg = temporaryDirectory.resolve("tone.ogg");
+        try (InputStream source = getClass().getResourceAsStream(
+                "/tartine/test-tone.ogg")) {
+            Files.copy(source, ogg, StandardCopyOption.REPLACE_EXISTING);
+        }
+        SoundPool pool = new SoundPool(4, 3, 0);
+        try {
+            int sound = pool.load(ogg.toString(), 1);
+            assertTrue(sound > 0);
+            int stream = pool.play(sound, 1.0f, 1.0f, 1, 0, 1.0f);
+            assertTrue(stream > 0, "a decoded OGG clip plays");
+            pool.stop(stream);
+            assertTrue(pool.unload(sound));
         } finally {
             pool.release();
         }

@@ -20,6 +20,10 @@ dependencies {
     // Real SQLite semantics for android.database.sqlite.*: the host driver is
     // Apache-2.0 and runs on the desktop JVM (no guest native ARM code).
     implementation 'org.xerial:sqlite-jdbc:3.25.2'
+    // OGG Vorbis decoding for SoundPool samples: J-Ogg registers a Java
+    // Sound AudioFileReader SPI, so AudioSystem decodes .ogg resources to
+    // PCM. Permissive license (THIRD-PARTY.md), no native code.
+    implementation 'com.github.stephengold:j-ogg-vorbis:1.0.6'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.14.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.4'
 }

@@ -2,6 +2,7 @@ package android.media;
 
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
+import de.jarnbjo.vorbis.VorbisAudioFileReader;
 import java.io.ByteArrayInputStream;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
@@ -131,14 +132,7 @@ public class SoundPool {
             bytes = null;
         }
         if (bytes != null) {
-            try {
-                AudioInputStream audio = AudioSystem.getAudioInputStream(
-                        new ByteArrayInputStream(bytes));
-                clip = AudioSystem.getClip();
-                clip.open(audio);
-            } catch (Exception unsupported) {
-                clip = null;
-            }
+            clip = openClip(bytes);
             if (clip == null) {
                 midi = MidiSample.parse(bytes);
             }
@@ -154,6 +148,33 @@ public class SoundPool {
                     clip == null && midi == null ? -1 : 0);
         }
         return id;
+    }
+
+    /**
+     * Decodes one sample into a clip. Java Sound covers WAV/AIFF/AU; OGG
+     * Vorbis goes through J-Ogg explicitly because its SPI registration is
+     * resolved against the caller's context classloader, which is the guest
+     * loader here and cannot see the decoder package.
+     */
+    private static Clip openClip(byte[] bytes) {
+        try {
+            AudioInputStream audio = AudioSystem.getAudioInputStream(
+                    new ByteArrayInputStream(bytes));
+            Clip clip = AudioSystem.getClip();
+            clip.open(audio);
+            return clip;
+        } catch (Exception unsupported) {
+            // Fall through to the Vorbis reader below.
+        }
+        try {
+            AudioInputStream audio = new VorbisAudioFileReader()
+                    .getAudioInputStream(new ByteArrayInputStream(bytes));
+            Clip clip = AudioSystem.getClip();
+            clip.open(audio);
+            return clip;
+        } catch (Exception unsupported) {
+            return null;
+        }
     }
 
     public int play(int soundID, float leftVolume, float rightVolume,

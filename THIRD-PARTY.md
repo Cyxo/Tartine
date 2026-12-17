@@ -21,6 +21,14 @@ only. Build/test toolchain pins live in `mise.toml` (Java, Gradle) and
 | `org.ow2.asm:asm` | 9.6 | JVM bytecode emitter for DEX → JVM translation (`tartine.tx`) and the API-coverage scan (`fw-tools`) | BSD 3-Clause |
 | `net.java.dev.jna:jna` | 5.19.1 | Windows CNG calls for TPM-protected AndroidKeyStore key wrapping | Apache-2.0 (also offered upstream under LGPL-2.1-or-later; Tartine selects Apache-2.0) |
 | `org.xerial:sqlite-jdbc` ([github.com/xerial/sqlite-jdbc](https://github.com/xerial/sqlite-jdbc)) | 3.25.2 | Host SQLite engine behind `android.database.sqlite.*` (framework module): real SQL, constraints, transactions and query results on the desktop JVM | Apache-2.0 |
+| `com.github.stephengold:j-ogg-vorbis` ([github.com/stephengold/j-ogg-all](https://github.com/stephengold/j-ogg-all)) | 1.0.6 | Pure-Java OGG Vorbis decoder; its `javax.sound.sampled.spi.AudioFileReader` SPI lets `SoundPool` decode `.ogg` samples to PCM (framework module) | J-Ogg permissive license (notice below) |
+
+J-Ogg is copyrighted by Tor-Einar Jarnbjo; its license permits use,
+modification and redistribution in free or commercial software provided the
+following attribution is preserved: "This software is based on or using the
+J-Ogg library available from http://www.j-ogg.de and copyrighted by
+Tor-Einar Jarnbjo." License text:
+[github.com/stephengold/j-ogg-all `LICENSE`](https://github.com/stephengold/j-ogg-all/blob/master/LICENSE).
 
 dexlib2 migrated 2026-10-17 from `org.smali:dexlib2` 2.5.2 (Central, `org.jf.*`
 namespace) to the Google-maintained fork `com.android.tools.smali:smali-dexlib2`
