@@ -205,6 +205,44 @@ public class Activity extends ContextThemeWrapper
         return getWindow().requestFeature(arg0);
     }
 
+    /** AOSP Activity.setProgressBarVisibility (deprecated, API 1). */
+    @Deprecated
+    public final void setProgressBarVisibility(boolean visible) {
+        getWindow().setFeatureInt(Window.FEATURE_PROGRESS,
+                visible ? Window.PROGRESS_VISIBILITY_ON
+                        : Window.PROGRESS_VISIBILITY_OFF);
+    }
+
+    /** AOSP Activity.setProgressBarIndeterminateVisibility (deprecated). */
+    @Deprecated
+    public final void setProgressBarIndeterminateVisibility(boolean visible) {
+        getWindow().setFeatureInt(Window.FEATURE_INDETERMINATE_PROGRESS,
+                visible ? Window.PROGRESS_VISIBILITY_ON
+                        : Window.PROGRESS_VISIBILITY_OFF);
+    }
+
+    /** AOSP Activity.setProgressBarIndeterminate (deprecated). */
+    @Deprecated
+    public final void setProgressBarIndeterminate(boolean indeterminate) {
+        getWindow().setFeatureInt(Window.FEATURE_PROGRESS,
+                indeterminate ? Window.PROGRESS_INDETERMINATE_ON
+                        : Window.PROGRESS_INDETERMINATE_OFF);
+    }
+
+    /** AOSP Activity.setProgress: title progress command (deprecated). */
+    @Deprecated
+    public final void setProgress(int progress) {
+        getWindow().setFeatureInt(Window.FEATURE_PROGRESS,
+                progress + Window.PROGRESS_START);
+    }
+
+    /** AOSP Activity.setSecondaryProgress (deprecated). */
+    @Deprecated
+    public final void setSecondaryProgress(int secondaryProgress) {
+        getWindow().setFeatureInt(Window.FEATURE_PROGRESS,
+                secondaryProgress + Window.PROGRESS_SECONDARY_START);
+    }
+
     /** AOSP Activity.onConfigurationChanged default: subclasses opt in. */
     public void onConfigurationChanged(Configuration configuration) {
     }

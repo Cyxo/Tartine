@@ -67,6 +67,17 @@ class ActivityTest {
     }
 
     @Test
+    void deprecatedProgressCommandsAreAccepted() {
+        Activity activity = new Activity();
+
+        activity.setProgress(5_000);
+        activity.setSecondaryProgress(2_500);
+        activity.setProgressBarVisibility(true);
+        activity.setProgressBarIndeterminate(true);
+        activity.setProgressBarIndeterminateVisibility(false);
+    }
+
+    @Test
     void unhandledTouchFallsBackToOnTouchEvent() {
         AtomicInteger calls = new AtomicInteger();
         Activity activity = new Activity() {

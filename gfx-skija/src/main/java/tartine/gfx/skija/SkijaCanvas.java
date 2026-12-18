@@ -120,6 +120,14 @@ final class SkijaCanvas implements GfxCanvas {
     @Override
     public boolean clipRect(float left, float top, float right, float bottom,
             GfxClipMode mode) {
+        // SkCanvas treats an inverted/empty rect as an empty clip; Skija's
+        // Rect.makeLTRB rejects it, so answer the Skia semantics ourselves.
+        if (isEmptyRect(left, top, right, bottom)) {
+            if (mode == GfxClipMode.DIFFERENCE) {
+                return hasDeviceClip();
+            }
+            return false;
+        }
         canvas.clipRect(SkijaMappings.rect(left, top, right, bottom),
                 SkijaMappings.clipMode(mode));
         return hasDeviceClip();
@@ -151,8 +159,17 @@ final class SkijaCanvas implements GfxCanvas {
     @Override
     public boolean quickReject(float left, float top, float right,
             float bottom) {
+        if (isEmptyRect(left, top, right, bottom)) {
+            return true;
+        }
         return canvas.quickReject(
                 SkijaMappings.rect(left, top, right, bottom));
+    }
+
+    /** Skia's empty-rect test: an inverted or zero-area rect draws nothing. */
+    private static boolean isEmptyRect(float left, float top, float right,
+            float bottom) {
+        return !(left < right) || !(top < bottom);
     }
 
     @Override
@@ -164,6 +181,9 @@ final class SkijaCanvas implements GfxCanvas {
     @Override
     public void drawRect(float left, float top, float right, float bottom,
             GfxPaint paint) {
+        if (isEmptyRect(left, top, right, bottom)) {
+            return;
+        }
         changed();
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
             canvas.drawRect(
@@ -175,6 +195,9 @@ final class SkijaCanvas implements GfxCanvas {
     @Override
     public void drawRoundRect(float left, float top, float right,
             float bottom, float rx, float ry, GfxPaint paint) {
+        if (isEmptyRect(left, top, right, bottom)) {
+            return;
+        }
         changed();
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
             canvas.drawRRect(
@@ -212,6 +235,9 @@ final class SkijaCanvas implements GfxCanvas {
     public void drawArc(float left, float top, float right, float bottom,
             float startAngle, float sweepAngle, boolean useCenter,
             GfxPaint paint) {
+        if (isEmptyRect(left, top, right, bottom)) {
+            return;
+        }
         changed();
         try (SkijaPaint skijaPaint = new SkijaPaint(paint)) {
             canvas.drawArc(left, top, right, bottom, startAngle, sweepAngle,
@@ -288,6 +314,11 @@ final class SkijaCanvas implements GfxCanvas {
         if (!(image instanceof SkijaImage)) {
             throw new IllegalArgumentException(
                     "Tartine: SkijaCanvas requires a SkijaImage");
+        }
+        if (isEmptyRect(source.left, source.top, source.right, source.bottom)
+                || isEmptyRect(destination.left, destination.top,
+                        destination.right, destination.bottom)) {
+            return;
         }
         changed();
         SamplingMode sampling = paint.filterBitmap

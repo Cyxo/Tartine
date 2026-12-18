@@ -56,6 +56,24 @@ public class Window {
     /** AOSP Window.FEATURE_ACTIVITY_TRANSITIONS (API 21). */
     public static final int FEATURE_ACTIVITY_TRANSITIONS = 13;
 
+    /** AOSP Window.PROGRESS_* feature-int command and range constants. */
+    public static final int PROGRESS_VISIBILITY_ON = -1;
+    public static final int PROGRESS_VISIBILITY_OFF = -2;
+    public static final int PROGRESS_INDETERMINATE_ON = -3;
+    public static final int PROGRESS_INDETERMINATE_OFF = -4;
+    public static final int PROGRESS_START = 0;
+    public static final int PROGRESS_END = 10000;
+    public static final int PROGRESS_SECONDARY_START = 20000;
+    public static final int PROGRESS_SECONDARY_END = 30000;
+
+    /**
+     * AOSP Window.setFeatureInt: apply a feature-specific int. The shell's
+     * flat decor has no title progress strip, so the feature commands are
+     * accepted and ignored.
+     */
+    public void setFeatureInt(int featureId, int value) {
+    }
+
     /** AOSP PhoneWindow.mFeatures: the bitmask of requested features. */
     private int mFeatures;
 

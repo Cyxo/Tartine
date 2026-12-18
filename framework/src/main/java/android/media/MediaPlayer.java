@@ -125,7 +125,8 @@ public class MediaPlayer {
         } else {
             throw new IOException("no data source");
         }
-        try (InputStream source = input) {
+        try (InputStream source = input.markSupported()
+                ? input : new java.io.BufferedInputStream(input)) {
             AudioInputStream audio = AudioSystem.getAudioInputStream(source);
             mClip = AudioSystem.getClip();
             mClip.open(audio);

@@ -1566,10 +1566,31 @@ final class TxMethodWriter implements Opcodes {
 
     private Access access(Insn in, int reg) {
         List<Integer> rs = in.registers;
-        if (rs == null || !rs.contains(reg)) {
+        if (rs == null) {
             return Access.NONE;
         }
         String op = in.opcode;
+        // Wide values occupy two registers. The verifier types both halves,
+        // so a wide store into rs[0] also destroys rs[0]+1, and a wide read
+        // of a source consumes the source's high half. Without this, a
+        // merged scratch register whose stale double is overwritten by the
+        // next wide move looked live (LearnPiano's render loop joins v21 as
+        // [D, I], then reloads the v20/v21 pair first).
+        if (!rs.isEmpty() && isWideOpcode(op)) {
+            if (readsWideValue(op)) {
+                for (int low : wideSourceLows(in, op)) {
+                    if (reg == low + 1) {
+                        return Access.READ;
+                    }
+                }
+            }
+            if (writesWideValue(op) && reg == rs.get(0) + 1) {
+                return Access.WRITE;
+            }
+        }
+        if (!rs.contains(reg)) {
+            return Access.NONE;
+        }
         if (isMoveResult(in) || op.startsWith("const")) {
             // move-result and every const form only write their destination.
             return Access.WRITE;
@@ -1623,6 +1644,93 @@ final class TxMethodWriter implements Opcodes {
             return Access.WRITE;
         }
         return Access.READ;
+    }
+
+    /** True when the opcode names a wide (long/double) value form. */
+    private static boolean isWideOpcode(String op) {
+        return writesWideValue(op) || readsWideValue(op);
+    }
+
+    /** True when the instruction's destination rs[0] is a wide value. */
+    private static boolean writesWideValue(String op) {
+        if (op.startsWith("move-wide") || op.startsWith("const-wide")
+                || op.equals("move-result-wide") || op.equals("aget-wide")
+                || op.startsWith("iget-wide") || op.startsWith("sget-wide")
+                || op.equals("neg-long") || op.equals("neg-double")
+                || op.equals("not-long") || op.equals("int-to-long")
+                || op.equals("int-to-double") || op.equals("float-to-long")
+                || op.equals("float-to-double") || op.equals("long-to-double")
+                || op.equals("double-to-long")) {
+            return true;
+        }
+        String base = op.endsWith("/2addr")
+                ? op.substring(0, op.length() - "/2addr".length()) : op;
+        return base.equals("add-long") || base.equals("sub-long")
+                || base.equals("mul-long") || base.equals("div-long")
+                || base.equals("rem-long") || base.equals("and-long")
+                || base.equals("or-long") || base.equals("xor-long")
+                || base.equals("shl-long") || base.equals("shr-long")
+                || base.equals("ushr-long") || base.equals("add-double")
+                || base.equals("sub-double") || base.equals("mul-double")
+                || base.equals("div-double") || base.equals("rem-double");
+    }
+
+    /** True when the instruction consumes at least one wide source. */
+    private static boolean readsWideValue(String op) {
+        if (op.startsWith("move-wide") || op.equals("return-wide")
+                || op.startsWith("iput-wide") || op.startsWith("sput-wide")
+                || op.equals("aput-wide") || op.equals("neg-long")
+                || op.equals("neg-double") || op.equals("not-long")
+                || op.equals("long-to-int") || op.equals("long-to-float")
+                || op.equals("long-to-double") || op.equals("double-to-int")
+                || op.equals("double-to-long") || op.equals("double-to-float")
+                || op.equals("cmp-long") || op.equals("cmpg-double")
+                || op.equals("cmpl-double")) {
+            return true;
+        }
+        return writesWideValue(op) && !op.startsWith("const-wide")
+                && !op.equals("move-result-wide") && !op.startsWith("iget-wide")
+                && !op.startsWith("sget-wide") && !op.equals("aget-wide")
+                && !op.equals("int-to-long") && !op.equals("int-to-double")
+                && !op.equals("float-to-long") && !op.equals("float-to-double");
+    }
+
+    /** Low registers of the wide sources read by a wide opcode. */
+    private static int[] wideSourceLows(Insn in, String op) {
+        List<Integer> rs = in.registers;
+        if (rs == null || rs.isEmpty()) {
+            return new int[0];
+        }
+        if (op.startsWith("move-wide")) {
+            return rs.size() > 1 ? new int[] {rs.get(1)} : new int[0];
+        }
+        if (op.startsWith("iput-wide") || op.startsWith("sput-wide")
+                || op.equals("aput-wide") || op.equals("return-wide")) {
+            return new int[] {rs.get(0)};
+        }
+        if (op.equals("cmp-long") || op.equals("cmpg-double")
+                || op.equals("cmpl-double")) {
+            return rs.size() > 2 ? new int[] {rs.get(1), rs.get(2)}
+                    : new int[0];
+        }
+        if (op.startsWith("long-to-") || op.startsWith("double-to-")
+                || op.equals("neg-long") || op.equals("neg-double")
+                || op.equals("not-long")) {
+            return rs.size() > 1 ? new int[] {rs.get(1)} : new int[0];
+        }
+        if (op.endsWith("/2addr")) {
+            return rs.size() > 1 ? new int[] {rs.get(0), rs.get(1)}
+                    : new int[] {rs.get(0)};
+        }
+        if (writesWideValue(op)) {
+            if (op.startsWith("shl-long") || op.startsWith("shr-long")
+                    || op.startsWith("ushr-long")) {
+                return rs.size() > 1 ? new int[] {rs.get(1)} : new int[0];
+            }
+            return rs.size() > 2 ? new int[] {rs.get(1), rs.get(2)}
+                    : new int[0];
+        }
+        return new int[0];
     }
 
     private void enqueueSuccessors(int i, Insn in, List<Integer> work) {
