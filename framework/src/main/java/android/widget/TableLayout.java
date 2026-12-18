@@ -193,7 +193,7 @@ public class TableLayout extends LinearLayout {
     }
 
     @Override
-    protected ViewGroup.LayoutParams generateDefaultLayoutParams() {
+    protected LayoutParams generateDefaultLayoutParams() {
         return new LayoutParams();
     }
 
@@ -203,8 +203,7 @@ public class TableLayout extends LinearLayout {
     }
 
     @Override
-    protected ViewGroup.LayoutParams generateLayoutParams(
-            ViewGroup.LayoutParams p) {
+    protected LayoutParams generateLayoutParams(ViewGroup.LayoutParams p) {
         return new LayoutParams(p);
     }
 

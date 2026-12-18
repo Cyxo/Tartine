@@ -217,9 +217,17 @@ class LinearLayoutTest {
         }
     }
 
+    /** A context with an explicit target SDK, independent of global config. */
+    private static Context targetContext(int targetSdk) {
+        Context context = new Context();
+        context.getApplicationInfo().targetSdkVersion = targetSdk;
+        return context;
+    }
+
     @Test
     void deferredWeightedWidthCollapsesWhenResizeLeavesNoSpace() {
-        LinearLayout layout = horizontal();
+        LinearLayout layout = new LinearLayout(targetContext(28));
+        layout.setOrientation(LinearLayout.HORIZONTAL);
         layout.setPadding(10, 0, 10, 0);
         FixedView child = new FixedView(40, 20);
         addWeighted(layout, child, 0, 20, 1f);
@@ -230,6 +238,22 @@ class LinearLayoutTest {
         layout.measure(exactly(20), exactly(20));
 
         assertEquals(0, child.getMeasuredWidth());
+    }
+
+    @Test
+    void targetBeforePieKeepsWeightedWidthWhenNoExcessRemains() {
+        LinearLayout layout = horizontal();
+        layout.setPadding(10, 0, 10, 0);
+        FixedView child = new FixedView(40, 20);
+        addWeighted(layout, child, 0, 20, 1f);
+        layout.measure(exactly(300), exactly(20));
+        assertEquals(280, child.getMeasuredWidth());
+
+        layout.requestLayout();
+        layout.measure(exactly(20), exactly(20));
+
+        assertEquals(40, child.getMeasuredWidth(),
+                "pre-P targets skip the weight pass when no excess remains");
     }
 
     @Test

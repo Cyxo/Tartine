@@ -186,11 +186,12 @@ public class Gravity {
     }
 
     public static boolean isVertical(int gravity) {
-        return (gravity & VERTICAL_GRAVITY_MASK) != 0;
+        return gravity > 0 && (gravity & VERTICAL_GRAVITY_MASK) != 0;
     }
 
     public static boolean isHorizontal(int gravity) {
-        return (gravity & HORIZONTAL_GRAVITY_MASK) != 0;
+        return gravity > 0
+                && (gravity & RELATIVE_HORIZONTAL_GRAVITY_MASK) != 0;
     }
 
     public static boolean isStart(int gravity) {

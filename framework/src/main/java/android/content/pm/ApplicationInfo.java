@@ -140,6 +140,14 @@ import java.util.UUID;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ApplicationInfo;->getRequestRawExternalStorageAccess()I");
     }
 
+    /**
+     * AOSP ApplicationInfo.hasRtlSupport: whether the manifest opted into
+     * right-to-left layout mirroring with {@code android:supportsRtl}.
+     */
+    public boolean hasRtlSupport() {
+        return (flags & FLAG_SUPPORTS_RTL) == FLAG_SUPPORTS_RTL;
+    }
+
     public boolean isProfileable() {
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/pm/ApplicationInfo;->isProfileable()Z");
     }

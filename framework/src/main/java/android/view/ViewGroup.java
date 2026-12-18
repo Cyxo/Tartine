@@ -1143,7 +1143,7 @@ import java.util.function.Consumer;
             resultSize = size;
             resultMode = MeasureSpec.MODE_AT_MOST;
         } else {
-            resultSize = size;
+            resultSize = View.sUseZeroUnspecifiedMeasureSpec ? 0 : size;
             resultMode = MeasureSpec.MODE_UNSPECIFIED;
         }
         return MeasureSpec.makeMeasureSpec(resultSize, resultMode);

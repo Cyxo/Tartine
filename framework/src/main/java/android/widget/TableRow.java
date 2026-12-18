@@ -3,6 +3,7 @@ package android.widget;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.util.AttributeSet;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import java.util.Arrays;
@@ -26,6 +27,16 @@ public class TableRow extends LinearLayout {
     public TableRow(Context context, AttributeSet attrs) {
         super(context, attrs);
         setOrientation(HORIZONTAL);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        measureHorizontal(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        layoutHorizontal(l, t, r, b);
     }
 
     @Override
@@ -117,7 +128,7 @@ public class TableRow extends LinearLayout {
                             LayoutParams.WRAP_CONTENT);
                     break;
                 case LayoutParams.MATCH_PARENT:
-                    spec = MeasureSpec.makeMeasureSpec(
+                    spec = MeasureSpec.makeSafeMeasureSpec(
                             MeasureSpec.getSize(heightMeasureSpec),
                             MeasureSpec.UNSPECIFIED);
                     break;
@@ -148,6 +159,11 @@ public class TableRow extends LinearLayout {
      * column; their own gravity aligns the content inside it.
      */
     @Override
+    int measureNullChild(int childIndex) {
+        return mConstrainedColumnWidths[childIndex];
+    }
+
+    @Override
     void measureChildBeforeLayout(View child, int childIndex,
             int widthMeasureSpec, int totalWidth, int heightMeasureSpec,
             int totalHeight) {
@@ -156,18 +172,69 @@ public class TableRow extends LinearLayout {
                     totalWidth, heightMeasureSpec, totalHeight);
             return;
         }
-        LayoutParams params = (LayoutParams) child.getLayoutParams();
+        final LayoutParams lp = (LayoutParams) child.getLayoutParams();
+        int measureMode = MeasureSpec.EXACTLY;
         int columnWidth = 0;
-        for (int i = 0; i < params.span; i++) {
-            columnWidth += mConstrainedColumnWidths[childIndex + i];
+        final int span = lp.span;
+        final int[] constrainedColumnWidths = mConstrainedColumnWidths;
+        for (int i = 0; i < span; i++) {
+            columnWidth += constrainedColumnWidths[childIndex + i];
+        }
+        final int gravity = lp.gravity;
+        final boolean isHorizontalGravity = Gravity.isHorizontal(gravity);
+        if (isHorizontalGravity) {
+            measureMode = MeasureSpec.AT_MOST;
         }
         int childWidthSpec = MeasureSpec.makeMeasureSpec(
-                Math.max(0, columnWidth - params.leftMargin
-                        - params.rightMargin), MeasureSpec.EXACTLY);
+                Math.max(0, columnWidth - lp.leftMargin - lp.rightMargin),
+                measureMode);
         int childHeightSpec = getChildMeasureSpec(heightMeasureSpec,
-                mPaddingTop + mPaddingBottom + params.topMargin
-                        + params.bottomMargin + totalHeight, params.height);
+                mPaddingTop + mPaddingBottom + lp.topMargin
+                        + lp.bottomMargin + totalHeight, lp.height);
         child.measure(childWidthSpec, childHeightSpec);
+
+        if (isHorizontalGravity) {
+            final int childWidth = child.getMeasuredWidth();
+            lp.mOffset[LayoutParams.LOCATION_NEXT] = columnWidth - childWidth;
+            final int layoutDirection = getLayoutDirection();
+            final int absoluteGravity = Gravity.getAbsoluteGravity(
+                    gravity, layoutDirection);
+            switch (absoluteGravity & Gravity.HORIZONTAL_GRAVITY_MASK) {
+                case Gravity.LEFT:
+                    break;
+                case Gravity.RIGHT:
+                    lp.mOffset[LayoutParams.LOCATION]
+                            = lp.mOffset[LayoutParams.LOCATION_NEXT];
+                    break;
+                case Gravity.CENTER_HORIZONTAL:
+                    lp.mOffset[LayoutParams.LOCATION]
+                            = lp.mOffset[LayoutParams.LOCATION_NEXT] / 2;
+                    break;
+                default:
+                    break;
+            }
+        } else {
+            lp.mOffset[LayoutParams.LOCATION]
+                    = lp.mOffset[LayoutParams.LOCATION_NEXT] = 0;
+        }
+    }
+
+    @Override
+    int getChildrenSkipCount(View child, int index) {
+        LayoutParams layoutParams = (LayoutParams) child.getLayoutParams();
+        return layoutParams.span - 1;
+    }
+
+    @Override
+    int getLocationOffset(View child) {
+        return ((TableRow.LayoutParams) child.getLayoutParams())
+                .mOffset[LayoutParams.LOCATION];
+    }
+
+    @Override
+    int getNextLocationOffset(View child) {
+        return ((TableRow.LayoutParams) child.getLayoutParams())
+                .mOffset[LayoutParams.LOCATION_NEXT];
     }
 
     @Override
@@ -176,7 +243,7 @@ public class TableRow extends LinearLayout {
     }
 
     @Override
-    protected ViewGroup.LayoutParams generateDefaultLayoutParams() {
+    protected LayoutParams generateDefaultLayoutParams() {
         return new LayoutParams();
     }
 
@@ -186,8 +253,7 @@ public class TableRow extends LinearLayout {
     }
 
     @Override
-    protected ViewGroup.LayoutParams generateLayoutParams(
-            ViewGroup.LayoutParams p) {
+    protected LayoutParams generateLayoutParams(ViewGroup.LayoutParams p) {
         return new LayoutParams(p);
     }
 
@@ -195,6 +261,10 @@ public class TableRow extends LinearLayout {
     public static class LayoutParams extends LinearLayout.LayoutParams {
         public int column = -1;
         public int span = 1;
+
+        private static final int LOCATION = 0;
+        private static final int LOCATION_NEXT = 1;
+        private int[] mOffset = new int[2];
 
         public LayoutParams(Context c, AttributeSet attrs) {
             super(c, attrs);

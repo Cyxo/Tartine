@@ -240,11 +240,13 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public int getMinimumHeight() {
-        return 0;
+        final int intrinsicHeight = getIntrinsicHeight();
+        return intrinsicHeight > 0 ? intrinsicHeight : 0;
     }
 
     public int getMinimumWidth() {
-        return 0;
+        final int intrinsicWidth = getIntrinsicWidth();
+        return intrinsicWidth > 0 ? intrinsicWidth : 0;
     }
 
     public int getOpacity() {
@@ -263,6 +265,7 @@ import org.xmlpull.v1.XmlPullParser;
     }
 
     public boolean getPadding(Rect arg0) {
+        arg0.set(0, 0, 0, 0);
         return false;
     }
 

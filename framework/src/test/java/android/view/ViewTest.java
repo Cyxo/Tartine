@@ -2,9 +2,14 @@ package android.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -56,6 +61,53 @@ class ViewTest {
         @Override
         protected void onRestoreInstanceState(Parcelable state) {
             value = ((Bundle) state).getInt("value");
+        }
+    }
+
+    /** A background drawable with padding and intrinsic minimum size. */
+    private static final class PaddedDrawable extends Drawable {
+        private final Rect padding;
+        private final int width;
+        private final int height;
+
+        PaddedDrawable(int left, int top, int right, int bottom,
+                int width, int height) {
+            padding = new Rect(left, top, right, bottom);
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+
+        @Override
+        public boolean getPadding(Rect outPadding) {
+            outPadding.set(padding);
+            return !padding.isEmpty();
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return width;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return height;
         }
     }
 
@@ -164,5 +216,49 @@ class ViewTest {
         view.setBackgroundDrawable(background);
 
         assertSame(background, view.getBackground());
+    }
+
+    @Test
+    void backgroundPromotesPaddingAndExplicitPaddingWins() {
+        View view = new View(null);
+        PaddedDrawable background = new PaddedDrawable(4, 6, 8, 10, 80, 20);
+
+        view.setBackgroundDrawable(background);
+
+        assertEquals(4, view.getPaddingLeft());
+        assertEquals(6, view.getPaddingTop());
+        assertEquals(8, view.getPaddingRight());
+        assertEquals(10, view.getPaddingBottom());
+
+        view.setPadding(1, 2, 3, 4);
+        assertEquals(1, view.getPaddingLeft());
+        assertEquals(2, view.getPaddingTop());
+        assertEquals(3, view.getPaddingRight());
+        assertEquals(4, view.getPaddingBottom());
+
+        view.setBackgroundDrawable(null);
+        assertNull(view.getBackground());
+        assertEquals(1, view.getPaddingLeft(),
+                "removing a background leaves the current padding untouched");
+        assertEquals(4, view.getPaddingBottom());
+    }
+
+    @Test
+    void backgroundMinimumSizeSizesAnUnconstrainedView() {
+        View view = new View(null);
+        PaddedDrawable background = new PaddedDrawable(0, 0, 0, 0, 80, 20);
+        view.setBackgroundDrawable(background);
+        int unspecified = View.MeasureSpec.makeMeasureSpec(0,
+                View.MeasureSpec.MODE_UNSPECIFIED);
+
+        view.measure(unspecified, unspecified);
+        assertEquals(80, view.getMeasuredWidth());
+        assertEquals(20, view.getMeasuredHeight());
+
+        view.setBackgroundDrawable(null);
+        view.measure(unspecified, unspecified);
+        assertEquals(0, view.getMeasuredWidth(),
+                "removing the background requests a fresh measurement");
+        assertEquals(0, view.getMeasuredHeight());
     }
 }

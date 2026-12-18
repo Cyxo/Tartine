@@ -24,6 +24,7 @@ import android.graphics.Region;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -161,6 +162,7 @@ import java.util.function.Consumer;
     public static final int LAYOUT_DIRECTION_LOCALE = 3;
     public static final int LAYOUT_DIRECTION_LTR = 0;
     public static final int LAYOUT_DIRECTION_RTL = 1;
+    public static final int LAYOUT_DIRECTION_UNDEFINED = -1;
     public static final int MEASURED_HEIGHT_STATE_SHIFT = 16;
     public static final int MEASURED_SIZE_MASK = 16777215;
     public static final int MEASURED_STATE_MASK = -16777216;
@@ -272,6 +274,14 @@ import java.util.function.Consumer;
     public View(Context arg0) {
         mContext = arg0;
         mResources = arg0 != null ? arg0.getResources() : null;
+        if (arg0 != null) {
+            // AOSP View's target-SDK compatibility sets this once per
+            // process; recomputing per construction keeps test contexts with
+            // different target levels independent.
+            sUseZeroUnspecifiedMeasureSpec
+                    = arg0.getApplicationInfo().targetSdkVersion
+                            < Build.VERSION_CODES.M;
+        }
     }
 
     /** AOSP View.View(Context, AttributeSet) (lines 5938-5939): the device
@@ -310,31 +320,98 @@ import java.util.function.Consumer;
                 ATTR_ENABLED, ATTR_CLICKABLE, ATTR_FOCUSABLE,
                 ATTR_CONTENT_DESCRIPTION, ATTR_MIN_WIDTH, ATTR_MIN_HEIGHT,
                 ATTR_ALPHA, ATTR_OVER_SCROLL_MODE, ATTR_FITS_SYSTEM_WINDOWS,
-                ATTR_BACKGROUND_TINT, ATTR_BACKGROUND_TINT_MODE, ATTR_TAG},
+                ATTR_BACKGROUND_TINT, ATTR_BACKGROUND_TINT_MODE, ATTR_TAG,
+                ATTR_PADDING_HORIZONTAL, ATTR_PADDING_VERTICAL},
                 arg2, arg3);
         try {
             mID = a.getResourceId(0, mID);
             Drawable background = a.getDrawable(1);
+            int padding = a.getDimensionPixelSize(2, -1);
+            int leftPadding = a.getDimensionPixelSize(3, -1);
+            int topPadding = a.getDimensionPixelSize(4, -1);
+            int rightPadding = a.getDimensionPixelSize(5, -1);
+            int bottomPadding = a.getDimensionPixelSize(6, -1);
+            int startPadding = a.getDimensionPixelSize(7, UNDEFINED_PADDING);
+            int endPadding = a.getDimensionPixelSize(8, UNDEFINED_PADDING);
+            int paddingHorizontal = a.getDimensionPixelSize(22, -1);
+            int paddingVertical = a.getDimensionPixelSize(23, -1);
+            boolean startPaddingDefined = startPadding != UNDEFINED_PADDING;
+            boolean endPaddingDefined = endPadding != UNDEFINED_PADDING;
+            boolean leftPaddingDefined = false;
+            boolean rightPaddingDefined = false;
+            if (padding >= 0) {
+                mUserPaddingLeftInitial = padding;
+                mUserPaddingRightInitial = padding;
+                leftPaddingDefined = true;
+                rightPaddingDefined = true;
+            } else {
+                if (paddingHorizontal >= 0) {
+                    mUserPaddingLeftInitial = paddingHorizontal;
+                    mUserPaddingRightInitial = paddingHorizontal;
+                    leftPaddingDefined = true;
+                    rightPaddingDefined = true;
+                }
+                if (leftPadding >= 0) {
+                    mUserPaddingLeftInitial = leftPadding;
+                    leftPaddingDefined = true;
+                }
+                if (rightPadding >= 0) {
+                    mUserPaddingRightInitial = rightPadding;
+                    rightPaddingDefined = true;
+                }
+            }
+            mUserPaddingStart = startPadding;
+            mUserPaddingEnd = endPadding;
             if (background != null) {
                 setBackground(background);
             }
-            int padding = a.getDimensionPixelSize(2, -1);
-            int left = a.getDimensionPixelSize(3, padding);
-            int top = a.getDimensionPixelSize(4, padding);
-            int right = a.getDimensionPixelSize(5, padding);
-            int bottom = a.getDimensionPixelSize(6, padding);
-            int start = a.getDimensionPixelSize(7, Integer.MIN_VALUE);
-            int end = a.getDimensionPixelSize(8, Integer.MIN_VALUE);
-            if (start != Integer.MIN_VALUE) {
-                left = start;
+            mLeftPaddingDefined = leftPaddingDefined;
+            mRightPaddingDefined = rightPaddingDefined;
+            if (padding >= 0) {
+                leftPadding = padding;
+                topPadding = padding;
+                rightPadding = padding;
+                bottomPadding = padding;
+                mUserPaddingLeftInitial = padding;
+                mUserPaddingRightInitial = padding;
+            } else {
+                if (paddingHorizontal >= 0) {
+                    leftPadding = paddingHorizontal;
+                    rightPadding = paddingHorizontal;
+                    mUserPaddingLeftInitial = paddingHorizontal;
+                    mUserPaddingRightInitial = paddingHorizontal;
+                }
+                if (paddingVertical >= 0) {
+                    topPadding = paddingVertical;
+                    bottomPadding = paddingVertical;
+                }
             }
-            if (end != Integer.MIN_VALUE) {
-                right = end;
+            if (isRtlCompatibilityMode()) {
+                if (!mLeftPaddingDefined && startPaddingDefined) {
+                    leftPadding = startPadding;
+                }
+                mUserPaddingLeftInitial = leftPadding >= 0
+                        ? leftPadding : mUserPaddingLeftInitial;
+                if (!mRightPaddingDefined && endPaddingDefined) {
+                    rightPadding = endPadding;
+                }
+                mUserPaddingRightInitial = rightPadding >= 0
+                        ? rightPadding : mUserPaddingRightInitial;
+            } else {
+                final boolean hasRelativePadding = startPaddingDefined
+                        || endPaddingDefined;
+                if (mLeftPaddingDefined && !hasRelativePadding) {
+                    mUserPaddingLeftInitial = leftPadding;
+                }
+                if (mRightPaddingDefined && !hasRelativePadding) {
+                    mUserPaddingRightInitial = rightPadding;
+                }
             }
-            if (left >= 0 || top >= 0 || right >= 0 || bottom >= 0) {
-                setPadding(Math.max(0, left), Math.max(0, top),
-                        Math.max(0, right), Math.max(0, bottom));
-            }
+            internalSetPadding(
+                    mUserPaddingLeftInitial,
+                    topPadding >= 0 ? topPadding : mPaddingTop,
+                    mUserPaddingRightInitial,
+                    bottomPadding >= 0 ? bottomPadding : mPaddingBottom);
             int visibility = a.getInt(9, VISIBLE);
             // AOSP View_visibility indexes VISIBILITY_FLAGS: compiled XML
             // stores visible/invisible/gone as 0/1/2, while View's runtime
@@ -430,6 +507,8 @@ import java.util.function.Consumer;
     private static final int ATTR_PADDING_BOTTOM = 0x010100D9;
     private static final int ATTR_PADDING_START = 0x010103B3;
     private static final int ATTR_PADDING_END = 0x010103B4;
+    private static final int ATTR_PADDING_HORIZONTAL = 0x0101053D;
+    private static final int ATTR_PADDING_VERTICAL = 0x0101053E;
     private static final int ATTR_VISIBILITY = 0x010100DC;
     private static final int ATTR_ENABLED = 0x0101000E;
     private static final int ATTR_CLICKABLE = 0x010100E5;
@@ -1588,13 +1667,37 @@ import java.util.function.Consumer;
     /** AOSP PFLAG3_IS_LAID_OUT surrogate: layout() has run once. */
     private boolean mLaidOut;
 
-    /** AOSP View.mPaddingLeft/Top/Right/Bottom (absolute storage; relative
-     *  setters write the same fields because the shell keeps one LTR
-     *  direction). */
+    /** AOSP View.mPaddingLeft/Top/Right/Bottom (resolved absolute storage). */
     protected int mPaddingLeft;
     protected int mPaddingTop;
     protected int mPaddingRight;
     protected int mPaddingBottom;
+
+    /** AOSP View.UNDEFINED_PADDING. */
+    private static final int UNDEFINED_PADDING = Integer.MIN_VALUE;
+
+    /**
+     * AOSP View's user padding bookkeeping: the raw left/right initial values
+     * (possibly promoted from the background drawable), relative start/end,
+     * the resolved absolute values, and whether an explicit left/right value
+     * overrides background padding.
+     */
+    protected int mUserPaddingLeft;
+    protected int mUserPaddingRight;
+    protected int mUserPaddingBottom;
+    private int mUserPaddingLeftInitial;
+    private int mUserPaddingRightInitial;
+    private int mUserPaddingStart = UNDEFINED_PADDING;
+    private int mUserPaddingEnd = UNDEFINED_PADDING;
+    private boolean mLeftPaddingDefined;
+    private boolean mRightPaddingDefined;
+    private boolean mPaddingResolved;
+
+    /** AOSP View.sUseZeroUnspecifiedMeasureSpec (target &lt; M compatibility). */
+    static boolean sUseZeroUnspecifiedMeasureSpec;
+
+    /** AOSP View.mViewFlags WILL_NOT_DRAW tracked as a plain boolean. */
+    private boolean mWillNotDraw;
 
     /** AOSP View.mMinWidth / mMinHeight (setMinimumWidth/Height). */
     private int mMinWidth;
@@ -2001,6 +2104,28 @@ import java.util.function.Consumer;
 
     private int mRawLayoutDirection = LAYOUT_DIRECTION_INHERIT;
 
+    /** AOSP View.isLayoutRtl: whether the resolved direction is RTL. */
+    public boolean isLayoutRtl() {
+        return getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+    }
+
+    /** AOSP View.hasRtlSupport: manifest android:supportsRtl flag. */
+    private boolean hasRtlSupport() {
+        return mContext != null && mContext.getApplicationInfo().hasRtlSupport();
+    }
+
+    /**
+     * AOSP View.isRtlCompatibilityMode: pre-Jelly-Bean-MR1 targets and apps
+     * without RTL support resolve relative padding as left/right without
+     * mirroring.
+     */
+    private boolean isRtlCompatibilityMode() {
+        final int targetSdkVersion = mContext == null ? 0
+                : mContext.getApplicationInfo().targetSdkVersion;
+        return targetSdkVersion < Build.VERSION_CODES.JELLY_BEAN_MR1
+                || !hasRtlSupport();
+    }
+
     /** Ported from AOSP {@code View#getLeft} field getter. */
     public final int getLeft() {
         return mLeft;
@@ -2067,7 +2192,7 @@ import java.util.function.Consumer;
     }
 
     public final int getMeasuredHeight() {
-        return mMeasuredHeight;
+        return mMeasuredHeight & MEASURED_SIZE_MASK;
     }
 
     public final int getMeasuredHeightAndState() {
@@ -2075,11 +2200,14 @@ import java.util.function.Consumer;
     }
 
     public final int getMeasuredState() {
-        return 0;
+        return (mMeasuredWidth & MEASURED_STATE_MASK)
+                | ((mMeasuredHeight >> MEASURED_HEIGHT_STATE_SHIFT)
+                        & (MEASURED_STATE_MASK
+                                >> MEASURED_HEIGHT_STATE_SHIFT));
     }
 
     public final int getMeasuredWidth() {
-        return mMeasuredWidth;
+        return mMeasuredWidth & MEASURED_SIZE_MASK;
     }
 
     public final int getMeasuredWidthAndState() {
@@ -2159,23 +2287,103 @@ import java.util.function.Consumer;
     }
 
     public int getPaddingEnd() {
-        return mPaddingRight;
+        if (!isPaddingResolved()) {
+            resolvePadding();
+        }
+        return getLayoutDirection() == LAYOUT_DIRECTION_RTL
+                ? mPaddingLeft : mPaddingRight;
     }
 
     public int getPaddingLeft() {
+        if (!isPaddingResolved()) {
+            resolvePadding();
+        }
         return mPaddingLeft;
     }
 
     public int getPaddingRight() {
+        if (!isPaddingResolved()) {
+            resolvePadding();
+        }
         return mPaddingRight;
     }
 
     public int getPaddingStart() {
-        return mPaddingLeft;
+        if (!isPaddingResolved()) {
+            resolvePadding();
+        }
+        return getLayoutDirection() == LAYOUT_DIRECTION_RTL
+                ? mPaddingRight : mPaddingLeft;
     }
 
     public int getPaddingTop() {
         return mPaddingTop;
+    }
+
+    /** AOSP View.isPaddingResolved. */
+    boolean isPaddingResolved() {
+        return mPaddingResolved;
+    }
+
+    /** AOSP View.resolvePadding: resolve relative padding for direction. */
+    public void resolvePadding() {
+        final int resolvedLayoutDirection = getLayoutDirection();
+        if (!isRtlCompatibilityMode()) {
+            if (mBackground != null
+                    && (!mLeftPaddingDefined || !mRightPaddingDefined)) {
+                Rect padding = new Rect();
+                mBackground.getPadding(padding);
+                if (!mLeftPaddingDefined) {
+                    mUserPaddingLeftInitial = padding.left;
+                }
+                if (!mRightPaddingDefined) {
+                    mUserPaddingRightInitial = padding.right;
+                }
+            }
+            switch (resolvedLayoutDirection) {
+                case LAYOUT_DIRECTION_RTL:
+                    if (mUserPaddingStart != UNDEFINED_PADDING) {
+                        mUserPaddingRight = mUserPaddingStart;
+                    } else {
+                        mUserPaddingRight = mUserPaddingRightInitial;
+                    }
+                    if (mUserPaddingEnd != UNDEFINED_PADDING) {
+                        mUserPaddingLeft = mUserPaddingEnd;
+                    } else {
+                        mUserPaddingLeft = mUserPaddingLeftInitial;
+                    }
+                    break;
+                case LAYOUT_DIRECTION_LTR:
+                default:
+                    if (mUserPaddingStart != UNDEFINED_PADDING) {
+                        mUserPaddingLeft = mUserPaddingStart;
+                    } else {
+                        mUserPaddingLeft = mUserPaddingLeftInitial;
+                    }
+                    if (mUserPaddingEnd != UNDEFINED_PADDING) {
+                        mUserPaddingRight = mUserPaddingEnd;
+                    } else {
+                        mUserPaddingRight = mUserPaddingRightInitial;
+                    }
+                    break;
+            }
+            mUserPaddingBottom = (mUserPaddingBottom >= 0)
+                    ? mUserPaddingBottom : mPaddingBottom;
+        }
+        internalSetPadding(mUserPaddingLeft, mPaddingTop, mUserPaddingRight,
+                mUserPaddingBottom);
+        onRtlPropertiesChanged(resolvedLayoutDirection);
+        mPaddingResolved = true;
+    }
+
+    /** AOSP View.resetResolvedPadding. */
+    public void resetResolvedPadding() {
+        resetResolvedPaddingInternal();
+    }
+
+    /** AOSP View.resetResolvedPaddingInternal. */
+    void resetResolvedPaddingInternal() {
+        mPaddingResolved = false;
     }
 
     /** AOSP View.getParent (View.java:18873-18875) — final in AOSP; guests
@@ -3268,7 +3476,8 @@ import java.util.function.Consumer;
     }
 
     public boolean isPaddingRelative() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->isPaddingRelative()Z");
+        return mUserPaddingStart != UNDEFINED_PADDING
+                || mUserPaddingEnd != UNDEFINED_PADDING;
     }
 
     public boolean isPivotSet() {
@@ -3455,9 +3664,11 @@ import java.util.function.Consumer;
                 mLayoutParams.resolveLayoutDirection(getLayoutDirection());
             }
             // AOSP resolveRtlPropertiesIfNeeded: resolve inherited text
-            // direction/alignment once the parent chain is resolved.
+            // direction/alignment and relative padding once the parent chain
+            // is resolved.
             resolveTextDirection();
             resolveTextAlignment();
+            resolvePadding();
             onMeasure(arg0, arg1);
             if ((mPrivateFlags & PFLAG_MEASURED_DIMENSION_SET)
                     != PFLAG_MEASURED_DIMENSION_SET) {
@@ -4458,26 +4669,74 @@ import java.util.function.Consumer;
         if (arg0 == mBackground) {
             return;
         }
+        boolean requestLayout = false;
         if (mBackground != null) {
-            mBackground.setCallback(null);
-        }
-        mBackground = arg0;
-        if (arg0 != null) {
-            // AOSP applies the pending android:backgroundTint to the
-            // incoming drawable here. MaterialButton depends on this: its
-            // helper installs a LayerDrawable/RippleDrawable background
-            // whose shape carries a style tint, and the element's framework
-            // tint must reach the shape through the layer chain.
-            if (mBackgroundTint != null) {
-                mBackgroundTint.tint(arg0);
+            if (isAttachedToWindow()) {
+                mBackground.setVisible(false, false);
             }
-            arg0.setCallback(this);
+            mBackground.setCallback(null);
+            unscheduleDrawable(mBackground);
+        }
+        if (arg0 != null) {
+            Rect padding = new Rect();
             arg0.setLayoutDirection(getLayoutDirection());
-            arg0.setState(getDrawableState());
+            if (arg0.getPadding(padding)) {
+                resetResolvedPaddingInternal();
+                switch (arg0.getLayoutDirection()) {
+                    case LAYOUT_DIRECTION_RTL:
+                        mUserPaddingLeftInitial = padding.right;
+                        mUserPaddingRightInitial = padding.left;
+                        internalSetPadding(padding.right, padding.top,
+                                padding.left, padding.bottom);
+                        break;
+                    case LAYOUT_DIRECTION_LTR:
+                    default:
+                        mUserPaddingLeftInitial = padding.left;
+                        mUserPaddingRightInitial = padding.right;
+                        internalSetPadding(padding.left, padding.top,
+                                padding.right, padding.bottom);
+                        break;
+                }
+                mLeftPaddingDefined = false;
+                mRightPaddingDefined = false;
+            }
+            if (mBackground == null
+                    || mBackground.getMinimumHeight() != arg0.getMinimumHeight()
+                    || mBackground.getMinimumWidth() != arg0.getMinimumWidth()) {
+                requestLayout = true;
+            }
+            // Set mBackground before state/visible/tint calls so a drawable
+            // invalidating during those updates sees itself as ours.
+            mBackground = arg0;
+            if (arg0.isStateful()) {
+                arg0.setState(getDrawableState());
+            }
+            if (isAttachedToWindow()) {
+                arg0.setVisible(getWindowVisibility() == VISIBLE && isShown(),
+                        false);
+            }
+            applyBackgroundTint();
+            arg0.setCallback(this);
+            if ((mPrivateFlags & PFLAG_SKIP_DRAW) != 0) {
+                mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+                requestLayout = true;
+            }
+        } else {
+            mBackground = null;
+            if (mWillNotDraw && (mForegroundInfo == null
+                    || mForegroundInfo.mDrawable == null)) {
+                mPrivateFlags |= PFLAG_SKIP_DRAW;
+            }
+            // Removing a background leaves padding in place, but the old
+            // background's minimum size may have sized the view.
+            requestLayout = true;
+        }
+        if (requestLayout) {
+            requestLayout();
         }
         mBackgroundSizeChanged = true;
-        requestLayout();
-        invalidate();
+        invalidate(true);
+        invalidateOutline();
     }
 
     public void setBackgroundResource(int arg0) {
@@ -4956,11 +5215,12 @@ import java.util.function.Consumer;
     public void setLayoutDirection(int arg0) {
         if (mRawLayoutDirection != arg0) {
             mRawLayoutDirection = arg0;
+            resetResolvedPaddingInternal();
             int resolved = getLayoutDirection();
             if (mLayoutParams != null) {
                 mLayoutParams.resolveLayoutDirection(resolved);
             }
-            onRtlPropertiesChanged(resolved);
+            resolvePadding();
             requestLayout();
             invalidate(true);
         }
@@ -5166,16 +5426,64 @@ import java.util.function.Consumer;
     }
 
     public void setPadding(int arg0, int arg1, int arg2, int arg3) {
-        mPaddingLeft = arg0;
-        mPaddingTop = arg1;
-        mPaddingRight = arg2;
-        mPaddingBottom = arg3;
-        requestLayout();
-        invalidate();
+        resetResolvedPaddingInternal();
+        mUserPaddingStart = UNDEFINED_PADDING;
+        mUserPaddingEnd = UNDEFINED_PADDING;
+        mUserPaddingLeftInitial = arg0;
+        mUserPaddingRightInitial = arg2;
+        mLeftPaddingDefined = true;
+        mRightPaddingDefined = true;
+        internalSetPadding(arg0, arg1, arg2, arg3);
     }
 
-    public void setPaddingRelative(int arg0, int arg1, int arg2, int arg3) {
-        setPadding(arg0, arg1, arg2, arg3);
+    /** AOSP View.internalSetPadding: store resolved padding and refresh. */
+    protected void internalSetPadding(int left, int top, int right,
+            int bottom) {
+        mUserPaddingLeft = left;
+        mUserPaddingRight = right;
+        mUserPaddingBottom = bottom;
+        boolean changed = false;
+        if (mPaddingLeft != left) {
+            changed = true;
+            mPaddingLeft = left;
+        }
+        if (mPaddingTop != top) {
+            changed = true;
+            mPaddingTop = top;
+        }
+        if (mPaddingRight != right) {
+            changed = true;
+            mPaddingRight = right;
+        }
+        if (mPaddingBottom != bottom) {
+            changed = true;
+            mPaddingBottom = bottom;
+        }
+        if (changed) {
+            requestLayout();
+            invalidateOutline();
+        }
+    }
+
+    public void setPaddingRelative(int start, int top, int end, int bottom) {
+        resetResolvedPaddingInternal();
+        mUserPaddingStart = start;
+        mUserPaddingEnd = end;
+        mLeftPaddingDefined = true;
+        mRightPaddingDefined = true;
+        switch (getLayoutDirection()) {
+            case LAYOUT_DIRECTION_RTL:
+                mUserPaddingLeftInitial = end;
+                mUserPaddingRightInitial = start;
+                internalSetPadding(end, top, start, bottom);
+                break;
+            case LAYOUT_DIRECTION_LTR:
+            default:
+                mUserPaddingLeftInitial = start;
+                mUserPaddingRightInitial = end;
+                internalSetPadding(start, top, end, bottom);
+                break;
+        }
     }
 
     public void setPendingCredentialRequest(GetCredentialRequest arg0, OutcomeReceiver<GetCredentialResponse, GetCredentialException> arg1) {
@@ -5589,12 +5897,18 @@ import java.util.function.Consumer;
     }
 
     public void setWillNotDraw(boolean arg0) {
+        mWillNotDraw = arg0;
         if (arg0) {
-            mPrivateFlags |= PFLAG_SKIP_DRAW;
+            if (mBackground != null || (mForegroundInfo != null
+                    && mForegroundInfo.mDrawable != null)) {
+                mPrivateFlags &= ~PFLAG_SKIP_DRAW;
+            } else {
+                mPrivateFlags |= PFLAG_SKIP_DRAW;
+            }
         } else {
             mPrivateFlags &= ~PFLAG_SKIP_DRAW;
         }
-        invalidate();
+        invalidate(true);
     }
 
     public void setWindowInsetsAnimationCallback(WindowInsetsAnimation.Callback arg0) {
@@ -5820,7 +6134,7 @@ import java.util.function.Consumer;
     }
 
     public boolean willNotDraw() {
-        return (mPrivateFlags & PFLAG_SKIP_DRAW) == PFLAG_SKIP_DRAW;
+        return mWillNotDraw;
     }
 
         /** Scratch mirror constructor (SkeletonGen). */
@@ -6008,6 +6322,18 @@ import java.util.function.Consumer;
              */
             public static int makeMeasureSpec(int size, int mode) {
                 return (size & ~MODE_MASK) | (mode & MODE_MASK);
+            }
+
+            /**
+             * AOSP MeasureSpec.makeSafeMeasureSpec: UNSPECIFIED specs for
+             * pre-M apps carry a zero size hint instead of the parent's size.
+             */
+            public static int makeSafeMeasureSpec(int size, int mode) {
+                if (sUseZeroUnspecifiedMeasureSpec
+                        && mode == MODE_UNSPECIFIED) {
+                    return 0;
+                }
+                return makeMeasureSpec(size, mode);
             }
 
             /**

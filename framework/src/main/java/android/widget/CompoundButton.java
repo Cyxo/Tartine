@@ -332,10 +332,6 @@ public class CompoundButton extends Button implements Checkable {
                 || "androidx.appcompat.widget.AppCompatRadioButton".equals(name);
     }
 
-    private boolean isLayoutRtl() {
-        return getLayoutDirection() == LAYOUT_DIRECTION_RTL;
-    }
-
     @Override
     public CharSequence getAccessibilityClassName() {
         return "android.widget.CompoundButton";

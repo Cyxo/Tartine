@@ -2,12 +2,17 @@ package android.graphics.drawable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.util.StateSet;
 import android.util.TypedValue;
+import android.view.View;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +96,50 @@ class StateListDrawableTest {
 
         assertEquals(before, backend.calls.size(),
                 "no state matches and there is no fallback item");
+    }
+
+    @Test
+    void paddingComesFromTheCurrentItemAndMirrorsWhenAutoMirrored() {
+        Drawable item = new Drawable() {
+            @Override
+            public void draw(Canvas canvas) {
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+            }
+
+            @Override
+            public void setColorFilter(ColorFilter colorFilter) {
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
+
+            @Override
+            public boolean getPadding(Rect padding) {
+                padding.set(1, 2, 3, 4);
+                return true;
+            }
+        };
+        StateListDrawable selector = new StateListDrawable();
+        selector.addState(StateSet.WILD_CARD, item);
+        selector.setAutoMirrored(true);
+        Rect padding = new Rect();
+
+        assertTrue(selector.getPadding(padding));
+        assertEquals(1, padding.left);
+        assertEquals(2, padding.top);
+        assertEquals(3, padding.right);
+        assertEquals(4, padding.bottom);
+
+        selector.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        assertTrue(selector.getPadding(padding));
+        assertEquals(3, padding.left,
+                "DrawableContainer mirrors auto-mirrored padding in RTL");
+        assertEquals(1, padding.right);
     }
 
     private int draw(StateListDrawable drawable) {

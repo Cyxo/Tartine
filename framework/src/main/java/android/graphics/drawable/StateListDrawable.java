@@ -127,6 +127,30 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
     }
 
     @Override
+    public boolean getPadding(Rect padding) {
+        if (mCurrent == null) {
+            return super.getPadding(padding);
+        }
+        final boolean pad = mCurrent.getPadding(padding);
+        if (pad && isAutoMirrored()
+                && getLayoutDirection() == android.view.View.LAYOUT_DIRECTION_RTL) {
+            final int left = padding.left;
+            padding.left = padding.right;
+            padding.right = left;
+        }
+        return pad;
+    }
+
+    @Override
+    public boolean onLayoutDirectionChanged(int layoutDirection) {
+        boolean changed = super.onLayoutDirectionChanged(layoutDirection);
+        for (StateDrawable entry : mEntries) {
+            changed |= entry.drawable.setLayoutDirection(layoutDirection);
+        }
+        return changed;
+    }
+
+    @Override
     public boolean isStateful() {
         return true;
     }

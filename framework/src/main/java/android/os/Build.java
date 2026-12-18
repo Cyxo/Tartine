@@ -65,6 +65,7 @@ public class Build {
     /** AOSP {@code Build.VERSION_CODES}: the subset apps commonly compare. */
     public static class VERSION_CODES {
         public static final int BASE = 1;
+        public static final int JELLY_BEAN_MR1 = 17;
         public static final int LOLLIPOP = 21;
         public static final int M = 23;
         public static final int N = 24;

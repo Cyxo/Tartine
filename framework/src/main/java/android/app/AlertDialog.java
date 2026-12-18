@@ -12,7 +12,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
@@ -225,6 +227,55 @@ public class AlertDialog extends Dialog {
             // buttonBarButtonStyle resolve against the dialog theme rather
             // than the calling activity's theme.
             Context context = dialog.getContext();
+            LinearLayout content = usesHoloLayout(context)
+                    ? createHoloContent(context, dialog)
+                    : createClassicContent(context, dialog);
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.setContentView(content, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            return dialog;
+        }
+
+        /**
+         * AOSP AlertController's mAlertDialogLayout: {@code AlertDialog.Holo}
+         * sets {@code android:layout=@layout/alert_dialog_holo}; the classic
+         * {@code AlertDialog} style leaves it unset, defaulting to
+         * {@code alert_dialog}.
+         */
+        private static boolean usesHoloLayout(Context context) {
+            int styleAttr = context.getResources().getIdentifier(
+                    "alertDialogStyle", "attr", "android");
+            int layoutAttr = context.getResources().getIdentifier(
+                    "layout", "attr", "android");
+            int holoLayout = context.getResources().getIdentifier(
+                    "alert_dialog_holo", "layout", "android");
+            if (styleAttr == 0 || layoutAttr == 0 || holoLayout == 0) {
+                return false;
+            }
+            TypedValue style = new TypedValue();
+            if (!context.getTheme().resolveAttribute(styleAttr, style, true)) {
+                return false;
+            }
+            int styleId = style.resourceId != 0 ? style.resourceId : style.data;
+            if (styleId == 0) {
+                return false;
+            }
+            TypedArray a = context.obtainStyledAttributes(styleId,
+                    new int[] {layoutAttr});
+            int layoutId;
+            try {
+                layoutId = a.getResourceId(0, 0);
+            } finally {
+                a.recycle();
+            }
+            return layoutId == holoLayout;
+        }
+
+        /** AOSP alert_dialog_holo.xml (android-14.0.0_r1). */
+        private LinearLayout createHoloContent(Context context,
+                AlertDialog dialog) {
             int titleStyle = resolveStyle(context, "windowTitleStyle");
             int messageStyle = resolveStyle(context, "textAppearanceMedium");
             int buttonStyle = resolveStyle(context, "buttonBarButtonStyle");
@@ -233,18 +284,15 @@ public class AlertDialog extends Dialog {
             int buttonBarHeight = resolveDimension(context,
                     "alert_dialog_button_bar_height", 48);
 
-            // AOSP alert_dialog_holo.xml: parentPanel stacks the title,
-            // content and button panels vertically with 8dip side margins.
+            // Parent panel stacks the title, content and button panels
+            // vertically with 8dip side margins.
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(context, 8), 0, dp(context, 8), 0);
 
             TextView title = null;
             if (mTitle != null) {
-                title = titleStyle != 0
-                        ? new TextView(context, null, 0, titleStyle)
-                        : new TextView(context);
-                title.setText(mTitle);
+                title = styledTextView(context, titleStyle, mTitle);
                 title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 title.setSingleLine(true);
                 title.setEllipsize(TextUtils.TruncateAt.END);
@@ -255,11 +303,7 @@ public class AlertDialog extends Dialog {
                         ViewGroup.LayoutParams.WRAP_CONTENT));
             }
 
-            View body = mView;
-            if (body == null && mViewResId != 0) {
-                body = LayoutInflater.from(context)
-                        .inflate(mViewResId, content, false);
-            }
+            View body = inflateBody(context, content);
             LinearLayout contentPanel = null;
             if (body != null || mMessage != null || mItems != null) {
                 contentPanel = new LinearLayout(context);
@@ -270,10 +314,8 @@ public class AlertDialog extends Dialog {
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
                 } else if (mMessage != null) {
-                    TextView message = messageStyle != 0
-                            ? new TextView(context, null, 0, messageStyle)
-                            : new TextView(context);
-                    message.setText(mMessage);
+                    TextView message = styledTextView(context, messageStyle,
+                            mMessage);
                     message.setPadding(dp(context, 16), dp(context, 8),
                             dp(context, 16), dp(context, 8));
                     contentPanel.addView(message,
@@ -281,43 +323,26 @@ public class AlertDialog extends Dialog {
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT));
                 }
-                if (mItems != null) {
-                    for (int i = 0; i < mItems.length; i++) {
-                        final int which = i;
-                        Button item = new Button(context);
-                        item.setText(mItems[i]);
-                        item.setOnClickListener(v -> {
-                            if (mItemsListener != null) {
-                                mItemsListener.onClick(dialog, which);
-                            }
-                            dialog.dismiss();
-                        });
-                        contentPanel.addView(item,
-                                new LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT));
-                    }
-                }
+                addItems(context, contentPanel, dialog);
                 content.addView(contentPanel, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT));
             }
 
             LinearLayout buttons = null;
-            if (mNeutralText != null || mNegativeText != null
-                    || mPositiveText != null) {
+            if (hasButtons()) {
                 // AOSP alert_dialog_holo.xml: a horizontal button bar in
                 // negative, neutral, positive order.
                 buttons = new LinearLayout(context);
                 buttons.setOrientation(LinearLayout.HORIZONTAL);
                 buttons.setMinimumHeight(buttonBarHeight);
-                addButton(buttons, dialog, context, buttonStyle,
+                addHoloButton(buttons, dialog, context, buttonStyle,
                         buttonBarHeight, mNegativeText, mNegativeListener,
                         DialogInterface.BUTTON_NEGATIVE);
-                addButton(buttons, dialog, context, buttonStyle,
+                addHoloButton(buttons, dialog, context, buttonStyle,
                         buttonBarHeight, mNeutralText, mNeutralListener,
                         DialogInterface.BUTTON_NEUTRAL);
-                addButton(buttons, dialog, context, buttonStyle,
+                addHoloButton(buttons, dialog, context, buttonStyle,
                         buttonBarHeight, mPositiveText, mPositiveListener,
                         DialogInterface.BUTTON_POSITIVE);
                 content.addView(buttons, new LinearLayout.LayoutParams(
@@ -325,12 +350,217 @@ public class AlertDialog extends Dialog {
                         ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             stylePanels(context, title, contentPanel, buttons);
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            dialog.setContentView(content, new ViewGroup.LayoutParams(
+            return content;
+        }
+
+        /** AOSP alert_dialog.xml (android-14.0.0_r1). */
+        private LinearLayout createClassicContent(Context context,
+                AlertDialog dialog) {
+            int titleStyle = resolveStyle(context, "textAppearanceLarge");
+            int messageStyle = resolveStyle(context, "textAppearanceMedium");
+            int buttonStyle = resolveStyle(context, "buttonBarButtonStyle");
+
+            // parentPanel padding: top 9dip, bottom 3dip, start 3dip,
+            // end 1dip.
+            LinearLayout parent = new LinearLayout(context);
+            parent.setOrientation(LinearLayout.VERTICAL);
+            parent.setPadding(dp(context, 3), dp(context, 9),
+                    dp(context, 1), dp(context, 3));
+
+            LinearLayout topPanel = null;
+            if (mTitle != null) {
+                // topPanel minHeight 54dip; title_template margins top 6dip,
+                // bottom 9dip and 10dip on both sides.
+                topPanel = new LinearLayout(context);
+                topPanel.setOrientation(LinearLayout.VERTICAL);
+                topPanel.setMinimumHeight(dp(context, 54));
+                LinearLayout titleTemplate = new LinearLayout(context);
+                titleTemplate.setOrientation(LinearLayout.HORIZONTAL);
+                titleTemplate.setGravity(Gravity.CENTER_VERTICAL);
+                TextView title = styledTextView(context, titleStyle, mTitle);
+                title.setSingleLine(true);
+                title.setEllipsize(TextUtils.TruncateAt.END);
+                title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                titleTemplate.addView(title, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams templateParams =
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                templateParams.setMargins(dp(context, 10), dp(context, 6),
+                        dp(context, 10), dp(context, 9));
+                topPanel.addView(titleTemplate, templateParams);
+                parent.addView(topPanel, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+
+            // customPanel holds a custom view with 5dip top and bottom
+            // padding and weight 1.
+            View body = inflateBody(context, parent);
+            if (body != null) {
+                FrameLayout customPanel = new FrameLayout(context);
+                customPanel.setPadding(0, dp(context, 5), 0, dp(context, 5));
+                customPanel.addView(body, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                parent.addView(customPanel, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+            }
+
+            // contentPanel holds a ScrollView (padding 14/2/10/12) around
+            // the message (padding 5dip), with weight 1 and no minHeight.
+            LinearLayout contentPanel = null;
+            if (mMessage != null || mItems != null) {
+                contentPanel = new LinearLayout(context);
+                contentPanel.setOrientation(LinearLayout.VERTICAL);
+                if (mMessage != null) {
+                    ScrollView scroll = new ScrollView(context);
+                    scroll.setPadding(dp(context, 14), dp(context, 2),
+                            dp(context, 10), dp(context, 12));
+                    TextView message = styledTextView(context, messageStyle,
+                            mMessage);
+                    message.setPadding(dp(context, 5), dp(context, 5),
+                            dp(context, 5), dp(context, 5));
+                    scroll.addView(message, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                    contentPanel.addView(scroll,
+                            new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                addItems(context, contentPanel, dialog);
+                parent.addView(contentPanel, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+            }
+
+            LinearLayout buttons = null;
+            if (hasButtons()) {
+                buttons = createClassicButtons(context, dialog, buttonStyle);
+                parent.addView(buttons, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            stylePanels(context, topPanel, contentPanel, buttons);
+            return parent;
+        }
+
+        /** AOSP alert_dialog.xml buttonPanel and buttonBar. */
+        private LinearLayout createClassicButtons(Context context,
+                AlertDialog dialog, int buttonStyle) {
+            LinearLayout buttonPanel = new LinearLayout(context);
+            buttonPanel.setOrientation(LinearLayout.VERTICAL);
+            buttonPanel.setMinimumHeight(dp(context, 54));
+
+            LinearLayout buttonBar = new LinearLayout(context);
+            buttonBar.setOrientation(LinearLayout.HORIZONTAL);
+            buttonBar.setMeasureWithLargestChildEnabled(true);
+            // ButtonBar's 1dip bottom padding, overridden top 4dip and
+            // start/end 2dip by the layout element.
+            buttonBar.setPadding(dp(context, 2), dp(context, 4),
+                    dp(context, 2), dp(context, 1));
+            Drawable barBackground = styleBackground(context,
+                    resolveStyle(context, "buttonBarStyle"));
+            if (barBackground != null) {
+                buttonBar.setBackground(barBackground);
+            }
+
+            // AOSP alert_dialog.xml spacer1/spacer2 are empty horizontal
+            // LinearLayouts, not plain Views: ButtonBar's
+            // measureWithLargestChild measures weighted children through
+            // those layout nodes.
+            LinearLayout leftSpacer = new LinearLayout(context);
+            leftSpacer.setOrientation(LinearLayout.HORIZONTAL);
+            leftSpacer.setVisibility(View.GONE);
+            buttonBar.addView(leftSpacer, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.25f));
+
+            Button positive = addClassicButton(buttonBar, dialog, context,
+                    buttonStyle, mPositiveText, mPositiveListener,
+                    DialogInterface.BUTTON_POSITIVE);
+            Button neutral = addClassicButton(buttonBar, dialog, context,
+                    buttonStyle, mNeutralText, mNeutralListener,
+                    DialogInterface.BUTTON_NEUTRAL);
+            Button negative = addClassicButton(buttonBar, dialog, context,
+                    buttonStyle, mNegativeText, mNegativeListener,
+                    DialogInterface.BUTTON_NEGATIVE);
+
+            LinearLayout rightSpacer = new LinearLayout(context);
+            rightSpacer.setOrientation(LinearLayout.HORIZONTAL);
+            rightSpacer.setVisibility(View.GONE);
+            buttonBar.addView(rightSpacer, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.25f));
+
+            int count = (mPositiveText != null ? 1 : 0)
+                    + (mNeutralText != null ? 1 : 0)
+                    + (mNegativeText != null ? 1 : 0);
+            if (count == 1) {
+                // AOSP AlertController.centerButton: a single classic
+                // button expands to 50% of the bar with the spacers visible.
+                Button only = positive != null ? positive
+                        : (neutral != null ? neutral : negative);
+                LinearLayout.LayoutParams params =
+                        (LinearLayout.LayoutParams) only.getLayoutParams();
+                params.gravity = Gravity.CENTER_HORIZONTAL;
+                params.weight = 0.5f;
+                only.setLayoutParams(params);
+                leftSpacer.setVisibility(View.VISIBLE);
+                rightSpacer.setVisibility(View.VISIBLE);
+            }
+            buttonPanel.addView(buttonBar, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT));
-            return dialog;
+            return buttonPanel;
+        }
+
+        private boolean hasButtons() {
+            return mNeutralText != null || mNegativeText != null
+                    || mPositiveText != null;
+        }
+
+        private View inflateBody(Context context, ViewGroup parent) {
+            if (mView != null) {
+                return mView;
+            }
+            if (mViewResId != 0) {
+                return LayoutInflater.from(context)
+                        .inflate(mViewResId, parent, false);
+            }
+            return null;
+        }
+
+        private void addItems(Context context, LinearLayout panel,
+                AlertDialog dialog) {
+            if (mItems == null) {
+                return;
+            }
+            for (int i = 0; i < mItems.length; i++) {
+                final int which = i;
+                Button item = new Button(context);
+                item.setText(mItems[i]);
+                item.setOnClickListener(v -> {
+                    if (mItemsListener != null) {
+                        mItemsListener.onClick(dialog, which);
+                    }
+                    dialog.dismiss();
+                });
+                panel.addView(item, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
+
+        private static TextView styledTextView(Context context, int style,
+                CharSequence text) {
+            TextView view = style != 0
+                    ? new TextView(context, null, 0, style)
+                    : new TextView(context);
+            view.setText(text);
+            return view;
         }
 
         /** Resolves a theme attribute to the style resource it names. */
@@ -444,31 +674,76 @@ public class AlertDialog extends Dialog {
             }
         }
 
-        private void addButton(LinearLayout parent, AlertDialog dialog,
+        private static Drawable styleBackground(Context context, int styleId) {
+            if (styleId == 0) {
+                return null;
+            }
+            TypedArray a = context.obtainStyledAttributes(styleId,
+                    new int[] {0x010100D4});
+            try {
+                return a.getDrawable(0);
+            } finally {
+                a.recycle();
+            }
+        }
+
+        private void addHoloButton(LinearLayout parent, AlertDialog dialog,
                 Context context, int buttonStyle, int minHeight,
                 CharSequence text, DialogInterface.OnClickListener listener,
                 int which) {
-            if (text == null) {
-                return;
-            }
             // AOSP AlertController.setupButtons inflates button1/2/3 with the
-            // dialog theme's buttonBarButtonStyle (Holo: borderless, 14sp).
+            // dialog theme's buttonBarButtonStyle (Holo: borderless, 14sp)
+            // and Holo's layout imposes the 48dip minimum height.
+            Button button = createButton(dialog, context, buttonStyle,
+                    minHeight, 14.0f, text, listener, which);
+            if (button != null) {
+                parent.addView(button, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+            }
+        }
+
+        private Button addClassicButton(LinearLayout parent,
+                AlertDialog dialog, Context context, int buttonStyle,
+                CharSequence text, DialogInterface.OnClickListener listener,
+                int which) {
+            // Classic button1/button3/button2 use
+            // ?buttonBarButtonStyle -> ?buttonStyle -> Widget.Button, with
+            // no textSize or minHeight set by the layout.
+            Button button = createButton(dialog, context, buttonStyle,
+                    0, 0.0f, text, listener, which);
+            if (button != null) {
+                parent.addView(button, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+            }
+            return button;
+        }
+
+        private Button createButton(AlertDialog dialog, Context context,
+                int buttonStyle, int minHeight, float textSizeSp,
+                CharSequence text, DialogInterface.OnClickListener listener,
+                int which) {
+            if (text == null) {
+                return null;
+            }
             Button button = buttonStyle != 0
                     ? new Button(context, null, 0, buttonStyle)
                     : new Button(context);
             button.setText(text);
             button.setGravity(Gravity.CENTER);
-            button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.0f);
+            if (textSizeSp > 0.0f) {
+                button.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp);
+            }
             button.setMaxLines(2);
-            button.setMinimumHeight(minHeight);
+            if (minHeight > 0) {
+                button.setMinimumHeight(minHeight);
+            }
             button.setOnClickListener(v -> {
                 if (listener != null) {
                     listener.onClick(dialog, which);
                 }
                 dialog.dismiss();
             });
-            parent.addView(button, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+            return button;
         }
 
         private static int dp(Context context, int value) {
