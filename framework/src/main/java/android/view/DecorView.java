@@ -344,6 +344,24 @@ public class DecorView extends ViewGroup {
         }
     }
 
+    @Override
+    protected boolean checkLayoutParams(ViewGroup.LayoutParams params) {
+        // Application panels (dialogs, popups) carry their window gravity,
+        // offsets, dim and size in WindowManager.LayoutParams; the decor
+        // keeps that family instead of converting it to FrameLayout params.
+        return params instanceof WindowManager.LayoutParams
+                || super.checkLayoutParams(params);
+    }
+
+    @Override
+    protected ViewGroup.LayoutParams generateLayoutParams(
+            ViewGroup.LayoutParams params) {
+        if (params instanceof WindowManager.LayoutParams) {
+            return params;
+        }
+        return super.generateLayoutParams(params);
+    }
+
     /** Draws the classic title strip: themed background, icon and title. */
     private void drawTitleBar(Canvas canvas) {
         if (!isTitleBarVisible()) {

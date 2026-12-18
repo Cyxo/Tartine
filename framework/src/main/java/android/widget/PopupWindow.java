@@ -1,14 +1,18 @@
 package android.widget;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 
 /**
- * Tartine: application popup surface. The desktop shell presents popup content
- * as a small dialog overlay inside the owner's window; width, height and
- * drop-down anchors are recorded for layout callers that read them back.
+ * AOSP {@code PopupWindow} (android-14.0.0_r1
+ * core/java/android/widget/PopupWindow.java): a positioned overlay owned by
+ * the activity window. The desktop shell presents it as an application panel
+ * child of the owner decor, so the popup shares the window surface, input
+ * routing and z-order while keeping its own width/height and x/y gravity.
  */
 public class PopupWindow {
 
@@ -18,7 +22,7 @@ public class PopupWindow {
 
     private final Context mContext;
     private View mContentView;
-    private Dialog mDialog;
+    private WindowManager mWindowManager;
     private boolean mShowing;
     private boolean mFocusable;
     private boolean mOutsideTouchable;
@@ -155,27 +159,54 @@ public class PopupWindow {
     }
 
     public void showAsDropDown(View anchor) {
-        showAtLocation(anchor, 0, 0, 0);
+        showAsDropDown(anchor, 0, 0);
     }
 
     public void showAsDropDown(View anchor, int xoff, int yoff) {
-        showAtLocation(anchor, 0, xoff, yoff);
+        showAsDropDown(anchor, xoff, yoff, Gravity.NO_GRAVITY);
     }
 
     public void showAsDropDown(View anchor, int xoff, int yoff, int gravity) {
-        showAtLocation(anchor, gravity, xoff, yoff);
+        if (anchor == null) {
+            return;
+        }
+        int[] location = new int[2];
+        anchor.getLocationOnScreen(location);
+        showAtLocation(anchor, gravity, location[0] + xoff,
+                location[1] + anchor.getHeight() + yoff);
     }
 
     public void showAtLocation(View parent, int gravity, int x, int y) {
-        if (mContentView == null || mContext == null) {
+        if (mShowing || mContentView == null) {
             return;
         }
-        if (mDialog == null) {
-            mDialog = new Dialog(mContext);
-            mDialog.setContentView(mContentView);
+        Context context = mContext != null ? mContext
+                : parent == null ? null : parent.getContext();
+        if (context == null) {
+            return;
+        }
+        Object service = context.getSystemService(Context.WINDOW_SERVICE);
+        if (!(service instanceof WindowManager windowManager)) {
+            return;
+        }
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams();
+        params.width = mWidth;
+        params.height = mHeight;
+        params.gravity = gravity;
+        params.x = x;
+        params.y = y;
+        params.type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
+        if (!mFocusable) {
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        }
+        mWindowManager = windowManager;
+        try {
+            windowManager.addView(mContentView, params);
+        } catch (RuntimeException unavailable) {
+            mWindowManager = null;
+            return;
         }
         mShowing = true;
-        mDialog.show();
     }
 
     public boolean isShowing() {
@@ -187,9 +218,11 @@ public class PopupWindow {
             return;
         }
         mShowing = false;
-        if (mDialog != null) {
-            mDialog.dismiss();
+        if (mContentView != null && mContentView.getParent() != null
+                && mWindowManager != null) {
+            mWindowManager.removeViewImmediate(mContentView);
         }
+        mWindowManager = null;
         if (mOnDismissListener != null) {
             mOnDismissListener.onDismiss();
         }
@@ -201,9 +234,24 @@ public class PopupWindow {
     public void update(int width, int height) {
         setWidth(width);
         setHeight(height);
+        update(mContentView == null ? 0 : mContentView.getLeft(),
+                mContentView == null ? 0 : mContentView.getTop(),
+                width, height);
     }
 
     public void update(int x, int y, int width, int height) {
-        update(width, height);
+        setWidth(width);
+        setHeight(height);
+        if (!mShowing || mContentView == null || mWindowManager == null) {
+            return;
+        }
+        ViewGroup.LayoutParams layout = mContentView.getLayoutParams();
+        if (layout instanceof WindowManager.LayoutParams params) {
+            params.x = x;
+            params.y = y;
+            params.width = width;
+            params.height = height;
+            mWindowManager.updateViewLayout(mContentView, params);
+        }
     }
 }

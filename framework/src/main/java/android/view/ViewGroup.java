@@ -244,6 +244,11 @@ import java.util.function.Consumer;
             requestChildFocus(arg0, arg0.findFocus());
         }
         notifyViewAdded(arg0);
+        // AOSP ViewGroup.addViewInner: a new child always schedules a
+        // traversal unless the caller is already inside a layout pass.
+        if (!arg3) {
+            requestLayout();
+        }
         return true;
     }
 

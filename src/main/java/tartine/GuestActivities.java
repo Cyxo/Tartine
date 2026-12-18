@@ -6,7 +6,13 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewRootImpl;
+import android.view.Window;
+import android.view.WindowManager;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -53,6 +59,12 @@ final class GuestActivities implements ActivityTaskManager.Host {
     /** Pending result requests, keyed by the launched activity. */
     private final Map<Activity, ResultRequest> results =
             new IdentityHashMap<>();
+    /**
+     * Floating-window activities (Theme.Dialog) presented as centered
+     * application panels over the underlying activity's decor instead of
+     * replacing it on the shared root.
+     */
+    private final Map<Activity, View> panels = new IdentityHashMap<>();
 
     /** Who to notify, and with what request code, when a child finishes. */
     private record ResultRequest(Activity caller, int requestCode) {
@@ -148,7 +160,11 @@ final class GuestActivities implements ActivityTaskManager.Host {
             resumeTop();
             return;
         }
-        stop(previous);
+        if (!activity.getWindow().isFloating()) {
+            // A dialog-themed activity keeps the activity below visible and
+            // started; it only loses focus until the dialog finishes.
+            stop(previous);
+        }
         if (isCurrent(activity)) {
             attach(activity);
             log.info("activities: started " + resolved.className()
@@ -174,17 +190,44 @@ final class GuestActivities implements ActivityTaskManager.Host {
             return;
         }
         boolean top = activity.equals(stack.peek());
+        final boolean floating = activity.getWindow().isFloating();
         if (top) {
             pause(activity);
         }
         stack.remove(activity);
+        detach(activity);
         stop(activity);
         destroy(activity);
         log.info("activities: finished " + activity.getClass().getName()
                 + " (depth " + stack.size() + ")");
         if (top) {
             deliverResult(activity);
-            resumeTop();
+            if (floating) {
+                // The underlying activity was never stopped, so only
+                // resume it; its decor stayed attached the whole time.
+                resumeWithoutStart();
+            } else {
+                resumeTop();
+            }
+        }
+    }
+
+    /** Resume the next activity without a fresh start (floating dismissal). */
+    private void resumeWithoutStart() {
+        Activity next = stack.peek();
+        if (next == null) {
+            log.info("activities: task empty");
+            onEmpty.run();
+            return;
+        }
+        try {
+            next.performResume();
+        } catch (RuntimeException | Error e) {
+            log.info("activities: resume of " + next.getClass().getName()
+                    + " failed: " + e);
+        }
+        if (isCurrent(next)) {
+            root.windowFocusChanged(true);
         }
     }
 
@@ -247,6 +290,7 @@ final class GuestActivities implements ActivityTaskManager.Host {
         if (top) {
             stop(activity);
         }
+        detach(activity);
         destroy(activity);
         try {
             attachBaseContext(replacement);
@@ -305,6 +349,7 @@ final class GuestActivities implements ActivityTaskManager.Host {
             stop(activity);
             destroy(activity);
         }
+        panels.clear();
         root.die(false);
     }
 
@@ -432,13 +477,57 @@ final class GuestActivities implements ActivityTaskManager.Host {
 
     /** handleResumeActivity's wm.addView(decor) on the shared root. */
     private void attach(Activity activity) {
+        Window window = activity.getWindow();
+        View decor = window.getDecorView();
+        if (window.isFloating()) {
+            Activity base = baseActivity(activity);
+            if (base != null) {
+                Object service = base.getSystemService(Context.WINDOW_SERVICE);
+                if (service instanceof WindowManager windowManager) {
+                    WindowManager.LayoutParams params = window.getAttributes();
+                    if (params.gravity == Gravity.NO_GRAVITY) {
+                        params.gravity = Gravity.CENTER;
+                    }
+                    panels.put(activity, decor);
+                    windowManager.addView(decor, params);
+                    return;
+                }
+            }
+        }
         // AOSP WindowManager applies the activity's requested orientation
         // when its window becomes the top one; the desktop twin asks the
         // host display to swap the window aspect instead of rotating pixels.
         orientationRequests.accept(ActivityTaskManager.orientationFor(
                 activity.getClass().getName()));
-        root.setView(activity.getWindow().getDecorView());
+        root.setView(decor);
         root.windowFocusChanged(true);
+    }
+
+    /** The nearest non-floating activity below {@code activity} in the task. */
+    private Activity baseActivity(Activity activity) {
+        boolean seen = false;
+        for (Activity candidate : stack) {
+            if (!seen) {
+                if (candidate.equals(activity)) {
+                    seen = true;
+                }
+                continue;
+            }
+            if (!candidate.getWindow().isFloating()) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /** Drops a floating activity's panel decor (root decors swap on attach). */
+    private void detach(Activity activity) {
+        panels.remove(activity);
+        View decor = activity.getWindow().getDecorView();
+        ViewParent parent = decor.getParent();
+        if (parent instanceof ViewGroup group) {
+            group.removeView(decor);
+        }
     }
 
     private Activity instantiate(String className) {

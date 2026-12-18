@@ -144,13 +144,28 @@ public class Window {
             mDecor.setBackground(background);
         }
         // AOSP PhoneWindow.generateLayout (android-14.0.0_r1 lines
-        // 2422-2427): floating windows wrap their content by default.
+        // 2422-2427): floating windows wrap their content by default, dim
+        // the windows behind them (backgroundDimEnabled defaults to
+        // mIsFloating) and sit centered in the display.
+        mIsFloating = floating;
         if (floating) {
-            setLayout(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            WindowManager.LayoutParams attrs = getAttributes();
+            attrs.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            attrs.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            attrs.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+            attrs.dimAmount = 0.5f;
+            attrs.gravity = Gravity.CENTER;
         }
         configureTitleBar(context);
     }
+
+    /** AOSP PhoneWindow.isFloating. */
+    public boolean isFloating() {
+        return mIsFloating;
+    }
+
+    /** Whether the theme declared android:windowIsFloating. */
+    private boolean mIsFloating;
 
     /** {@code android.R.attr.windowBackground} (API 1). */
     private static final int ATTR_WINDOW_BACKGROUND = 0x01010054;
