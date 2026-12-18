@@ -3198,6 +3198,14 @@ import java.util.function.Consumer;
     /** AOSP View.mFocused flag (single-focused-view model). */
     private boolean mFocused;
 
+    /** AOSP PFLAG_HAS_BOUNDS: set once a layout assigns a nonzero frame. */
+    private boolean mHasBounds;
+
+    /** AOSP PFLAG_HAS_BOUNDS test used by ViewGroup key dispatch. */
+    boolean hasBounds() {
+        return mHasBounds;
+    }
+
     /** AOSP PFLAG_HOVERED, staged as a plain boolean. */
     private boolean mHovered;
 
@@ -3636,6 +3644,9 @@ import java.util.function.Consumer;
             mRight = arg2;
             mBottom = arg3;
             mRenderNode.setLeftTopRightBottom(mLeft, mTop, mRight, mBottom);
+            // AOSP View.setFrame sets PFLAG_HAS_BOUNDS on a real assignment;
+            // key dispatch only visits focused branches that were laid out.
+            mHasBounds = true;
 
             if (sizeChanged) {
                 sizeChange(newWidth, newHeight, oldWidth, oldHeight);

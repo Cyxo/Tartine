@@ -738,15 +738,28 @@ import java.util.function.Consumer;
     }
 
     public boolean dispatchKeyEvent(KeyEvent arg0) {
-        View focused = getFocusedChild();
-        if (focused != null && focused.dispatchKeyEvent(arg0)) {
-            return true;
+        // AOSP ViewGroup.dispatchKeyEvent: only a focused (and laid-out)
+        // branch receives key events; a group never handles its own keys
+        // unless it owns focus.
+        if (isFocused() && hasBounds()) {
+            if (super.dispatchKeyEvent(arg0)) {
+                return true;
+            }
+        } else if (mFocused != null && mFocused.hasBounds()) {
+            if (mFocused.dispatchKeyEvent(arg0)) {
+                return true;
+            }
         }
-        return super.dispatchKeyEvent(arg0);
+        return false;
     }
 
     public boolean dispatchKeyEventPreIme(KeyEvent arg0) {
-        return super.dispatchKeyEventPreIme(arg0);
+        if (isFocused() && hasBounds()) {
+            return super.dispatchKeyEventPreIme(arg0);
+        } else if (mFocused != null && mFocused.hasBounds()) {
+            return mFocused.dispatchKeyEventPreIme(arg0);
+        }
+        return false;
     }
 
     public boolean dispatchKeyShortcutEvent(KeyEvent arg0) {

@@ -305,6 +305,39 @@ class ViewRootImplTest {
     }
 
     @Test
+    void focusedChildWithoutBoundsDoesNotConsumeKeys() {
+        ViewRootImpl root = new ViewRootImpl(null);
+        DecorView decor = new DecorView(null);
+        RecordingView child = new RecordingView();
+        child.setFocusable(true);
+        decor.addView(child);
+        root.setView(decor);
+
+        // A view that requests focus before layout (as MediaController's
+        // pause button does while its controller is GONE) has no bounds, so
+        // AOSP's ViewGroup.dispatchKeyEvent skips the branch: Back must reach
+        // the activity instead of a hidden controller.
+        assertTrue(child.requestFocus());
+        assertSame(child, decor.getFocusedChild());
+        long now = 1_000L;
+        assertFalse(root.dispatchKeyEvent(new KeyEvent(now, now,
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0, 0, 0, 1, 0,
+                InputDevice.SOURCE_KEYBOARD)));
+        assertEquals(0, child.keys);
+
+        decor.measure(View.MeasureSpec.makeMeasureSpec(100,
+                View.MeasureSpec.MODE_EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(100,
+                        View.MeasureSpec.MODE_EXACTLY));
+        decor.layout(0, 0, 100, 100);
+
+        assertTrue(root.dispatchKeyEvent(new KeyEvent(now, now,
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 0, 0, 0, 30, 0,
+                InputDevice.SOURCE_KEYBOARD)));
+        assertEquals(1, child.keys);
+    }
+
+    @Test
     void hoverEntersThroughTheWindowRoot() {
         ViewRootImpl root = new ViewRootImpl(null);
         DecorView decor = new DecorView(null);
