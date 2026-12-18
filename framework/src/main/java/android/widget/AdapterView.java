@@ -82,6 +82,34 @@ public abstract class AdapterView<T extends Adapter> extends ViewGroup {
 
     public void setEmptyView(View emptyView) {
         mEmptyView = emptyView;
+        final T adapter = mAdapter;
+        final boolean empty = adapter == null || adapter.isEmpty();
+        updateEmptyStatus(empty);
+    }
+
+    /** AOSP AdapterView.updateEmptyStatus: swap the list for its empty view. */
+    void updateEmptyStatus(boolean empty) {
+        if (isInFilterMode()) {
+            empty = false;
+        }
+        if (empty) {
+            if (mEmptyView != null) {
+                mEmptyView.setVisibility(View.VISIBLE);
+                setVisibility(View.GONE);
+            } else {
+                setVisibility(View.VISIBLE);
+            }
+        } else {
+            if (mEmptyView != null) {
+                mEmptyView.setVisibility(View.GONE);
+            }
+            setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** AOSP AdapterView.isInFilterMode: the shell has no filter UI. */
+    boolean isInFilterMode() {
+        return false;
     }
 
     public View getEmptyView() {

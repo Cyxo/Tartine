@@ -24,6 +24,9 @@ public class TabHost extends FrameLayout {
     private static final int TABS_ID = 0x01020013;
     /** android.R.id.tabcontent. */
     private static final int TAB_CONTENT_ID = 0x01020011;
+    /** android.R.id.title / android.R.id.icon (tab indicator children). */
+    private static final int TITLE_ID = 0x01020016;
+    private static final int ICON_ID = 0x01020006;
 
     private final List<TabSpec> mTabs = new ArrayList<>();
     private final List<View> mContents = new ArrayList<>();
@@ -81,29 +84,31 @@ public class TabHost extends FrameLayout {
 
     public void addTab(TabSpec tabSpec) {
         setup();
+        if (tabSpec.indicatorView == null && tabSpec.indicator == null
+                && tabSpec.indicatorDrawable == null) {
+            throw new IllegalArgumentException(
+                    "you must specify a way to create the tab indicator.");
+        }
+        View tabIndicator = tabSpec.createIndicatorView(mTabWidget);
+        if (tabSpec.indicatorView != null) {
+            // AOSP TabHost.addTab: custom indicator views suppress the
+            // classic bottom strips.
+            mTabWidget.setStripEnabled(false);
+        }
+        mTabWidget.addView(tabIndicator);
         mTabs.add(tabSpec);
-        TextView indicator = new TextView(getContext());
-        indicator.setText(tabSpec.indicator == null ? tabSpec.tag
-                : tabSpec.indicator);
-        final int index = mTabs.size() - 1;
-        indicator.setOnClickListener(v -> setCurrentTab(index));
-        mTabWidget.addView(indicator);
 
         View content = tabSpec.createContentView(this);
         mContents.add(content);
         if (content != null) {
             mContent.addView(content, new LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            content.setVisibility(tabSpec == firstTab() && mCurrentTab < 0
+            content.setVisibility(mCurrentTab < 0
                     ? View.VISIBLE : View.GONE);
         }
         if (mCurrentTab < 0) {
             setCurrentTab(0);
         }
-    }
-
-    private TabSpec firstTab() {
-        return mTabs.isEmpty() ? null : mTabs.get(0);
     }
 
     public void setCurrentTab(int index) {
@@ -183,6 +188,7 @@ public class TabHost extends FrameLayout {
         private final String tag;
         private CharSequence indicator;
         private Drawable indicatorDrawable;
+        private View indicatorView;
         private int contentResource;
         private View contentView;
         private TabContentFactory contentFactory;
@@ -198,17 +204,22 @@ public class TabHost extends FrameLayout {
 
         public TabSpec setIndicator(CharSequence label) {
             indicator = label;
+            indicatorDrawable = null;
+            indicatorView = null;
             return this;
         }
 
         public TabSpec setIndicator(CharSequence label, Drawable icon) {
             indicator = label;
             indicatorDrawable = icon;
+            indicatorView = null;
             return this;
         }
 
         public TabSpec setIndicator(View view) {
-            contentView = view;
+            indicator = null;
+            indicatorDrawable = null;
+            indicatorView = view;
             return this;
         }
 
@@ -225,6 +236,33 @@ public class TabHost extends FrameLayout {
         public TabSpec setContent(TabContentFactory factory) {
             contentFactory = factory;
             return this;
+        }
+
+        /**
+         * AOSP TabSpec.createIndicatorView: inflate the TabWidget's
+         * indicator layout (tab_indicator_holo by default) and fill its
+         * title/icon children.
+         */
+        private View createIndicatorView(TabWidget tabWidget) {
+            if (indicatorView != null) {
+                return indicatorView;
+            }
+            final Context context = tabWidget.getContext();
+            LayoutInflater inflater = LayoutInflater.from(context);
+            View tabIndicator = inflater.inflate(tabWidget.getTabLayoutId(),
+                    tabWidget, false);
+            TextView tv = tabIndicator.findViewById(TITLE_ID);
+            if (tv != null && indicator != null) {
+                tv.setText(indicator);
+            }
+            if (indicatorDrawable != null) {
+                ImageView iconView = tabIndicator.findViewById(ICON_ID);
+                if (iconView != null) {
+                    iconView.setImageDrawable(indicatorDrawable);
+                    iconView.setVisibility(View.VISIBLE);
+                }
+            }
+            return tabIndicator;
         }
 
         private View createContentView(TabHost host) {

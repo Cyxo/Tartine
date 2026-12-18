@@ -66,6 +66,22 @@ class ListViewDecorationTest {
         assertEquals(List.of("[16842920]", "[]"), indicator.states);
     }
 
+    @Test
+    void emptyViewReplacesTheListWhenTheAdapterIsEmpty() {
+        ListView list = new ListView(context);
+        View empty = new FixedView(context);
+        list.setEmptyView(empty);
+        empty.setVisibility(View.GONE);
+
+        list.setAdapter(new EmptyAdapter());
+        assertEquals(View.GONE, list.getVisibility());
+        assertEquals(View.VISIBLE, empty.getVisibility());
+
+        list.setAdapter(new FixedAdapter());
+        assertEquals(View.VISIBLE, list.getVisibility());
+        assertEquals(View.GONE, empty.getVisibility());
+    }
+
     private void measureAndLayout(View list) {
         int spec = View.MeasureSpec.makeMeasureSpec(200,
                 View.MeasureSpec.EXACTLY);
@@ -95,6 +111,29 @@ class ListViewDecorationTest {
 
         @Override
         public View getView(int position, View convertView, android.view.ViewGroup parent) {
+            return row(parent.getContext());
+        }
+    }
+
+    private static final class EmptyAdapter extends BaseAdapter {
+        @Override
+        public int getCount() {
+            return 0;
+        }
+
+        @Override
+        public Object getItem(int position) {
+            return null;
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(int position, View convertView,
+                android.view.ViewGroup parent) {
             return row(parent.getContext());
         }
     }

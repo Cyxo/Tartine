@@ -102,8 +102,7 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
             addView(getRowView(i));
         }
         if (getEmptyView() != null) {
-            getEmptyView().setVisibility(count == 0
-                    ? View.VISIBLE : View.GONE);
+            updateEmptyStatus(count == 0);
         }
         mScrollY = 0;
         requestLayout();
