@@ -896,7 +896,7 @@ public class Activity extends ContextThemeWrapper
      * window content flow.
      */
     public void setContentView(int arg0) {
-        setContentView(LayoutInflater.from(this).inflate(arg0, null));
+        getWindow().setContentView(arg0);
     }
 
     public void setContentView(View arg0) {

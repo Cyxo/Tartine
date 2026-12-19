@@ -374,7 +374,7 @@ public class Dialog implements DialogInterface, Window.Callback {
     }
 
     public void setContentView(int layoutResID) {
-        setContentView(LayoutInflater.from(mContext).inflate(layoutResID, null));
+        mWindow.setContentView(layoutResID);
     }
 
     public void setContentView(View view) {

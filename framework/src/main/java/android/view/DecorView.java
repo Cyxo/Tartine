@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.util.AttributeSet;
 import android.util.StateSet;
 
 /**
@@ -351,6 +352,15 @@ public class DecorView extends ViewGroup {
         // keeps that family instead of converting it to FrameLayout params.
         return params instanceof WindowManager.LayoutParams
                 || super.checkLayoutParams(params);
+    }
+
+    @Override
+    public ViewGroup.LayoutParams generateLayoutParams(AttributeSet attrs) {
+        // AOSP DecorView is a FrameLayout: inflating with the decor as root
+        // turns the root element's android:layout_width/height into layout
+        // params. A dialog layout's fixed 150dp root must size its
+        // wrap_content window rather than collapse to wrap_content.
+        return new ViewGroup.LayoutParams(getContext(), attrs);
     }
 
     @Override

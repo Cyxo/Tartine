@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,6 +121,61 @@ class NinePatchTest {
         assertTrue(images.get(2).startsWith(
                 "drawImage(GfxRect[2.0, 0.0, 3.0, 1.0]->"
                         + "GfxRect[6.0, 0.0, 7.0, 1.0]"));
+    }
+
+    @Test
+    void scaledCanvasSnapsSliceEdgesToDevicePixels() {
+        // 3x3 bitmap stretched to 7x5 (fixed edges 1px, stretch takes the
+        // rest) on a 0.8x scaled, translated canvas like a window with a
+        // content scale below 1.
+        byte[] chunk = chunk(new int[] {1, 2}, new int[] {1, 2}, new Rect());
+        NinePatch patch = new NinePatch(solid(3, 3, 0xffffffff), chunk);
+        Canvas canvas = canvas(40, 40);
+        Matrix matrix = new Matrix();
+        matrix.setValues(new float[] {0.8f, 0f, 10f, 0f, 0.8f, 5f,
+                0f, 0f, 1f});
+        canvas.setMatrix(matrix);
+
+        patch.draw(canvas, new Rect(0, 0, 7, 5));
+
+        List<float[]> rects = new ArrayList<>();
+        Matcher matcher = Pattern.compile(
+                "drawImage\\(GfxRect\\[[^\\]]*\\]->GfxRect\\[([^,]+), "
+                        + "([^,]+), ([^,]+), ([^\\]]+)\\]")
+                .matcher(String.join("\n", backend.calls));
+        while (matcher.find()) {
+            rects.add(new float[] {
+                    Float.parseFloat(matcher.group(1)),
+                    Float.parseFloat(matcher.group(2)),
+                    Float.parseFloat(matcher.group(3)),
+                    Float.parseFloat(matcher.group(4))});
+        }
+        assertEquals(9, rects.size());
+        for (float[] rect : rects) {
+            for (int i = 0; i < 4; i++) {
+                float translate = i == 0 || i == 2 ? 10f : 5f;
+                float device = rect[i] * 0.8f + translate;
+                assertEquals(Math.round(device), device, 1e-4f,
+                        "slice edge lands on a whole device pixel");
+            }
+        }
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                float[] rect = rects.get(row * 3 + col);
+                if (col > 0) {
+                    assertEquals(rects.get(row * 3 + col - 1)[2], rect[0],
+                            1e-5f, "adjacent columns touch without overlap");
+                }
+                if (row > 0) {
+                    assertEquals(rects.get((row - 1) * 3 + col)[3], rect[1],
+                            1e-5f, "adjacent rows touch without overlap");
+                }
+            }
+        }
+        assertEquals(10f, rects.get(0)[0] * 0.8f + 10f, 1e-4f);
+        assertEquals(16f, rects.get(2)[2] * 0.8f + 10f, 1e-4f);
+        assertEquals(5f, rects.get(0)[1] * 0.8f + 5f, 1e-4f);
+        assertEquals(9f, rects.get(6)[3] * 0.8f + 5f, 1e-4f);
     }
 
     /** Serialized Res_png_9patch, in the layout aapt2 emits in npTc. */

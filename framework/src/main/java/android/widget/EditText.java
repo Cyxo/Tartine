@@ -39,6 +39,13 @@ public class EditText extends TextView {
     public EditText(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
+        // TextView's constructor already absorbed android:text (and any style
+        // text) into its CharSequence; AOSP backs an EditText with an Editable
+        // from the start, so adopt that initial text into the editor buffer
+        // instead of starting empty.
+        mEditable = new SpannableStringBuilder(super.getText());
+        super.setText(mEditable, BufferType.EDITABLE);
+        setSelection(mEditable.length());
         if (attrs != null) {
             android.content.res.TypedArray a = context.obtainStyledAttributes(
                     attrs, new int[] {ATTR_INPUT_TYPE, ATTR_IME_OPTIONS},

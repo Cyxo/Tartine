@@ -273,18 +273,28 @@ public class NinePatch {
         List<Segment> rows = segments(mYDivs, mBitmap.getHeight());
         layout(columns, location.width());
         layout(rows, location.height());
-        // Skia anti-aliases a scaled drawImageRect edge, so adjacent slices
-        // meeting at a fractional device coordinate each leave a partially
-        // covered pixel (a dark seam once composited). Tuck each non-final
-        // slice under its successor by one device pixel; the successor's
-        // painting then covers the underlap.
-        float[] overlap = sliceOverlap(canvas, location);
+        // Keep the slice destination edges on device pixel boundaries so
+        // adjacent slices meet exactly: antialiased fractional edges would
+        // leave a dark seam, and the overlap workaround double-blends
+        // translucent artwork into brighter seams. Non-axis-aligned canvases
+        // keep the overlap fallback.
+        float[] matrix = axisAlignedScale(canvas);
+        float[] overlap = matrix == null
+                ? sliceOverlap(canvas, location)
+                : new float[] {0.0f, 0.0f};
         float overlapX = overlap[0];
         float overlapY = overlap[1];
         Rect source = new Rect();
         RectF destination = new RectF();
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
             Segment row = rows.get(rowIndex);
+            float top = location.top + row.destinationStart;
+            float bottom = location.top + row.destinationEnd
+                    + (rowIndex + 1 < rows.size() ? overlapY : 0);
+            if (matrix != null) {
+                top = snapToDevice(top, matrix[2], matrix[3]);
+                bottom = snapToDevice(bottom, matrix[2], matrix[3]);
+            }
             for (int columnIndex = 0; columnIndex < columns.size();
                     columnIndex++) {
                 Segment column = columns.get(columnIndex);
@@ -292,19 +302,44 @@ public class NinePatch {
                         || row.destinationEnd <= row.destinationStart) {
                     continue;
                 }
+                float left = location.left + column.destinationStart;
+                float right = location.left + column.destinationEnd
+                        + (columnIndex + 1 < columns.size() ? overlapX : 0);
+                if (matrix != null) {
+                    left = snapToDevice(left, matrix[0], matrix[1]);
+                    right = snapToDevice(right, matrix[0], matrix[1]);
+                }
+                if (right <= left || bottom <= top) {
+                    continue;
+                }
                 source.set(column.sourceStart, row.sourceStart,
                         column.sourceEnd, row.sourceEnd);
-                float right = column.destinationEnd
-                        + (columnIndex + 1 < columns.size() ? overlapX : 0);
-                float bottom = row.destinationEnd
-                        + (rowIndex + 1 < rows.size() ? overlapY : 0);
-                destination.set(location.left + column.destinationStart,
-                        location.top + row.destinationStart,
-                        location.left + right,
-                        location.top + bottom);
+                destination.set(left, top, right, bottom);
                 canvas.drawBitmap(mBitmap, source, destination, paint);
             }
         }
+    }
+
+    /**
+     * The canvas' axis-aligned scale and translation as
+     * {@code {scaleX, translateX, scaleY, translateY}}, or null when the
+     * matrix rotates/skews or mirrors an axis.
+     */
+    private static float[] axisAlignedScale(Canvas canvas) {
+        Matrix matrix = canvas.getMatrix();
+        float[] values = new float[9];
+        matrix.getValues(values);
+        if (values[1] != 0.0f || values[3] != 0.0f
+                || values[0] <= 0.0f || values[4] <= 0.0f) {
+            return null;
+        }
+        return new float[] {values[0], values[2], values[4], values[5]};
+    }
+
+    /** Snaps a local canvas coordinate to the nearest whole device pixel. */
+    private static float snapToDevice(float local, float scale,
+            float translate) {
+        return (Math.round(local * scale + translate) - translate) / scale;
     }
 
     /**

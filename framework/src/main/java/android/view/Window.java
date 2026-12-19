@@ -581,6 +581,24 @@ public class Window {
     }
 
     /**
+     * AOSP PhoneWindow.setContentView(int): inflates the layout directly into
+     * the window's content parent (attachToRoot), so the root element's
+     * android:layout_width and android:layout_height become its
+     * LayoutParams. A floating dialog layout with a fixed 150dp root sizes
+     * its wrap_content window; replacing the params with MATCH_PARENT would
+     * make the window wrap the text instead.
+     */
+    public void setContentView(int layoutResID) {
+        if (mDecor.getChildCount() > 0) {
+            mDecor.removeAllViews();
+        }
+        getLayoutInflater().inflate(layoutResID, mDecor, true);
+        if (mCallback != null) {
+            mCallback.onContentChanged();
+        }
+    }
+
+    /**
      * AOSP Window.setContentView(View) is abstract (line 1782;
      * PhoneWindow.setContentView(View) at line 553-555 wraps it into
      * setContentView(view, new LayoutParams(MATCH_PARENT, MATCH_PARENT))).
