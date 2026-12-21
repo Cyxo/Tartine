@@ -1,5 +1,6 @@
 package android.view;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -42,6 +43,7 @@ public class DecorView extends ViewGroup {
     private Drawable mTitleBarBackground;
     private Paint mTitlePaint;
     private ActionBarConfig mActionBar;
+    private boolean mOverflowPressed;
 
     /** AOSP ActionBar.DISPLAY_* bits used by the shell chrome. */
     private static final int DISPLAY_SHOW_HOME = 0x2;
@@ -180,6 +182,49 @@ public class DecorView extends ViewGroup {
     /** AOSP DecorView.superDispatchTouchEvent: direct view-tree dispatch. */
     final boolean superDispatchTouchEvent(MotionEvent event) {
         return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (mActionBar != null && isActionBarVisible()
+                && isInOverflowSlot(event)) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    mOverflowPressed = true;
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (mOverflowPressed) {
+                        mOverflowPressed = false;
+                        Window.Callback callback = mWindow == null ? null
+                                : mWindow.getCallback();
+                        if (callback instanceof Activity) {
+                            ((Activity) callback).openOptionsMenu();
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    mOverflowPressed = false;
+                    return true;
+                default:
+                    return mOverflowPressed;
+            }
+        }
+        return super.onTouchEvent(event);
+    }
+
+    private boolean isInOverflowSlot(MotionEvent event) {
+        if (mActionBar == null || mActionBar.overflowIcon == null
+                || mActionBar.overflowWidth <= 0) {
+            return false;
+        }
+        int height = Math.min(mActionBar.height, getHeight());
+        if (event.getY() < 0 || event.getY() > height) {
+            return false;
+        }
+        int left = getWidth() - mActionBar.paddingEnd
+                - mActionBar.overflowWidth;
+        return event.getX() >= left
+                && event.getX() <= left + mActionBar.overflowWidth;
     }
 
     /**

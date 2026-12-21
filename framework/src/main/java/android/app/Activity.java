@@ -20,9 +20,12 @@ import android.view.MotionEvent;
 import android.view.SearchEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MenuBuilder;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import java.util.ArrayList;
 import java.util.concurrent.Executor;
 import tartine.fw.PermissionManager;
@@ -265,20 +268,91 @@ public class Activity extends ContextThemeWrapper
 
     /**
      * AOSP Activity.invalidateOptionsMenu: the activity's options menu needs
-     * rebuilding. androidx calls this through ComponentActivity's menu host;
-     * the desktop shell has no options-menu presenter yet, so the body is
-     * inert until a menu wall needs the dispatch.
+     * rebuilding on the next open.
      */
     public void invalidateOptionsMenu() {
+        mOptionsMenuDirty = true;
+        closeOptionsMenu();
     }
 
-    /** AOSP Activity.openOptionsMenu: no options-menu presenter yet. */
+    /** AOSP Activity.openOptionsMenu: build and present the options menu. */
     public void openOptionsMenu() {
+        MenuBuilder menu = ensureOptionsMenu();
+        if (!onPrepareOptionsMenu(menu) || !menu.hasVisibleItems()) {
+            return;
+        }
+        showOptionsMenu(menu);
     }
 
-    /** AOSP Activity.closeOptionsMenu: no options-menu presenter yet. */
+    /** AOSP Activity.closeOptionsMenu: dismiss the presented options menu. */
     public void closeOptionsMenu() {
+        if (mOptionsMenuDialog != null) {
+            Dialog dialog = mOptionsMenuDialog;
+            mOptionsMenuDialog = null;
+            dialog.dismiss();
+        }
     }
+
+    /** AOSP Activity.onPrepareOptionsMenu default. */
+    public boolean onPrepareOptionsMenu(Menu arg0) {
+        return true;
+    }
+
+    /** AOSP Activity.onOptionsItemSelected default. */
+    public boolean onOptionsItemSelected(MenuItem arg0) {
+        return false;
+    }
+
+    private MenuBuilder ensureOptionsMenu() {
+        if (mOptionsMenu == null) {
+            mOptionsMenu = new MenuBuilder(this);
+        }
+        if (mOptionsMenuDirty) {
+            mOptionsMenu.clear();
+            onCreateOptionsMenu(mOptionsMenu);
+            mOptionsMenuDirty = false;
+        }
+        return mOptionsMenu;
+    }
+
+    private void showOptionsMenu(MenuBuilder menu) {
+        closeOptionsMenu();
+        Dialog dialog = new Dialog(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (8.0f * getResources().getDisplayMetrics()
+                .density);
+        content.setPadding(padding, padding, padding, padding);
+        for (int i = 0; i < menu.size(); i++) {
+            MenuItem item = menu.getItem(i);
+            if (item == null || !item.isVisible()) {
+                continue;
+            }
+            Button button = new Button(this);
+            button.setText(item.getTitle());
+            button.setEnabled(item.isEnabled());
+            final MenuItem selected = item;
+            button.setOnClickListener(v -> {
+                closeOptionsMenu();
+                onMenuItemSelected(Window.FEATURE_OPTIONS_PANEL, selected);
+            });
+            content.addView(button, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        dialog.setContentView(content);
+        dialog.setOnDismissListener(d -> {
+            if (mOptionsMenuDialog == dialog) {
+                mOptionsMenuDialog = null;
+            }
+        });
+        mOptionsMenuDialog = dialog;
+        dialog.show();
+    }
+
+    private MenuBuilder mOptionsMenu;
+    private boolean mOptionsMenuDirty = true;
+    private Dialog mOptionsMenuDialog;
 
     /** AOSP Activity.onAttachedToWindow default. */
     public void onAttachedToWindow() {
@@ -400,24 +474,33 @@ public class Activity extends ContextThemeWrapper
         return null;
     }
 
-    /** AOSP Activity.onCreatePanelMenu default: no menu created. */
+    /** AOSP Activity.onCreatePanelMenu: the options panel creates the menu. */
     public boolean onCreatePanelMenu(int featureId, Menu menu) {
-        return false;
+        return featureId == Window.FEATURE_OPTIONS_PANEL
+                && onCreateOptionsMenu(menu);
     }
 
-    /** AOSP Activity.onPreparePanel default: nothing to prepare. */
+    /** AOSP Activity.onPreparePanel: the options panel prepares the menu. */
     public boolean onPreparePanel(int featureId, View view, Menu menu) {
-        return false;
+        return featureId == Window.FEATURE_OPTIONS_PANEL
+                && onPrepareOptionsMenu(menu);
     }
 
-    /** AOSP Activity.onMenuOpened default: the menu is accepted. */
+    /** AOSP Activity.onMenuOpened: the options panel is accepted. */
     public boolean onMenuOpened(int featureId, Menu menu) {
-        return false;
+        return featureId == Window.FEATURE_OPTIONS_PANEL;
     }
 
-    /** AOSP Activity.onMenuItemSelected default: nothing selected. */
+    /** AOSP Activity.onMenuItemSelected: dispatch options/context items. */
     public boolean onMenuItemSelected(int featureId, MenuItem item) {
-        return false;
+        if (featureId == Window.FEATURE_OPTIONS_PANEL) {
+            if (onOptionsItemSelected(item)) {
+                return true;
+            }
+            return item instanceof android.view.MenuItemImpl
+                    && ((android.view.MenuItemImpl) item).invoke();
+        }
+        return onContextItemSelected(item);
     }
 
     /** AOSP Activity.onWindowAttributesChanged default. */
