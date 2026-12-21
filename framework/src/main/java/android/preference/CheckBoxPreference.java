@@ -31,7 +31,7 @@ public class CheckBoxPreference extends Preference {
     @Override
     public View getView(View convertView, ViewGroup parent) {
         LinearLayout row = new LinearLayout(mContext);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(LinearLayout.VERTICAL);
         int padding = (int) (12.0f * mContext.getResources()
                 .getDisplayMetrics().density);
         row.setPadding(padding, padding, padding, padding);
@@ -39,12 +39,17 @@ public class CheckBoxPreference extends Preference {
         box.setText(getTitle());
         box.setChecked(mChecked);
         box.setOnCheckedChangeListener((button, checked) -> setChecked(checked));
-        row.addView(box, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        row.addView(box, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         if (getSummary() != null) {
             TextView summary = new TextView(mContext);
             summary.setText(getSummary());
-            row.addView(summary);
+            summary.setPadding((int) (36.0f * mContext.getResources()
+                    .getDisplayMetrics().density), 0, 0, 0);
+            row.addView(summary, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         return row;
     }
