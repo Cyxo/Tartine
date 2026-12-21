@@ -33,6 +33,17 @@ class MenuBuilderTest {
     }
 
     @Test
+    void contextMenuItemsCarryTheirRowInfo() {
+        ContextMenuBuilder menu = new ContextMenuBuilder(new Context());
+        ContextMenu.ContextMenuInfo info = new ContextMenu.ContextMenuInfo() {
+        };
+        menu.setMenuInfo(info);
+        MenuItem item = menu.add(1, 9, 0, "Delete");
+
+        assertEquals(info, item.getMenuInfo());
+    }
+
+    @Test
     void subMenuCarriesItsItem() {
         MenuBuilder menu = new MenuBuilder(new Context());
         SubMenu subMenu = menu.addSubMenu(0, 7, 0, "More");

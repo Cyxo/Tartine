@@ -4,9 +4,12 @@ import android.content.Context;
 import android.database.DataSetObserver;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
 /**
@@ -27,6 +30,18 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
     private float mLastY;
     private boolean mDragging;
     private boolean mClickCandidate;
+    private int mDownPosition = -1;
+    private boolean mLongPressFired;
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mLongPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (mDownPosition >= 0 && !mDragging) {
+                mLongPressFired = true;
+                onRowLongClick(mDownPosition);
+            }
+        }
+    };
 
     public AbsListView(Context context) {
         this(context, null);
@@ -45,6 +60,16 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
     protected abstract View getRowView(int position);
 
     protected abstract void onRowClick(int position, View row);
+
+    protected void onRowLongClick(int position) {
+        View row = getChildAt(position);
+        if (row == null) {
+            return;
+        }
+        setContextMenuInfo(new AdapterView.AdapterContextMenuInfo(row,
+                position, getItemIdAtPosition(position)));
+        showContextMenu();
+    }
 
     public void setAdapter(T adapter) {
         if (mObserver != null && mAdapter != null) {
@@ -203,12 +228,20 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
                 mLastY = mDownY;
                 mDragging = false;
                 mClickCandidate = true;
+                mLongPressFired = false;
+                mDownPosition = positionForY((int) mDownY);
+                mHandler.removeCallbacks(mLongPressRunnable);
+                if (mDownPosition >= 0) {
+                    mHandler.postDelayed(mLongPressRunnable,
+                            ViewConfiguration.getLongPressTimeout());
+                }
                 return true;
             case MotionEvent.ACTION_MOVE:
                 float delta = mLastY - event.getY();
                 if (Math.abs(event.getY() - mDownY) > TOUCH_SLOP) {
                     mDragging = true;
                     mClickCandidate = false;
+                    mHandler.removeCallbacks(mLongPressRunnable);
                 }
                 mLastY = event.getY();
                 if (mDragging) {
@@ -216,6 +249,13 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
+                mHandler.removeCallbacks(mLongPressRunnable);
+                if (mLongPressFired) {
+                    mLongPressFired = false;
+                    mDragging = false;
+                    mClickCandidate = false;
+                    return true;
+                }
                 if (mClickCandidate) {
                     int position = positionForY((int) event.getY());
                     if (position >= 0 && position < getChildCount()) {
@@ -224,10 +264,13 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
                 }
                 mDragging = false;
                 mClickCandidate = false;
+                mDownPosition = -1;
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                mHandler.removeCallbacks(mLongPressRunnable);
                 mDragging = false;
                 mClickCandidate = false;
+                mDownPosition = -1;
                 return true;
             default:
                 return super.onTouchEvent(event);

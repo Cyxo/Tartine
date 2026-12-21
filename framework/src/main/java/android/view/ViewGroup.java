@@ -1867,11 +1867,18 @@ import java.util.function.Consumer;
     }
 
     public boolean showContextMenuForChild(View arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->showContextMenuForChild(Landroid/view/View;)Z");
+        return showContextMenuForChild(arg0, 0.0f, 0.0f);
     }
 
     public boolean showContextMenuForChild(View arg0, float arg1, float arg2) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->showContextMenuForChild(Landroid/view/View;FF)Z");
+        if (getContext() instanceof android.app.Activity) {
+            return ((android.app.Activity) getContext())
+                    .showContextMenuForView(arg0);
+        }
+        if (mParent != null) {
+            return mParent.showContextMenuForChild(arg0, arg1, arg2);
+        }
+        return false;
     }
 
     public ActionMode startActionModeForChild(View arg0, ActionMode.Callback arg1) {

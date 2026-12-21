@@ -20,6 +20,7 @@ import android.view.MotionEvent;
 import android.view.SearchEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ContextMenuBuilder;
 import android.view.MenuBuilder;
 import android.view.Window;
 import android.view.WindowManager;
@@ -42,7 +43,7 @@ import tartine.fw.PermissionManager;
  */
 public class Activity extends ContextThemeWrapper
         implements Window.Callback, KeyEvent.Callback, ComponentCallbacks2,
-        LayoutInflater.Factory2 {
+        LayoutInflater.Factory2, View.OnCreateContextMenuListener {
 
     private MenuInflater mMenuInflater;
 
@@ -195,9 +196,79 @@ public class Activity extends ContextThemeWrapper
         return false;
     }
 
-    /** AOSP Activity.registerForContextMenu: the shell has no context menus. */
+    /** AOSP Activity.registerForContextMenu: attach this activity listener. */
     public void registerForContextMenu(View arg0) {
+        if (arg0 != null) {
+            arg0.setOnCreateContextMenuListener(this);
+        }
     }
+
+    /** AOSP Activity.unregisterForContextMenu. */
+    public void unregisterForContextMenu(View arg0) {
+        if (arg0 != null) {
+            arg0.setOnCreateContextMenuListener(null);
+        }
+    }
+
+    /**
+     * Builds and presents the context menu for {@code view}; the view's
+     * registered listener (normally this activity) fills the menu.
+     */
+    public boolean showContextMenuForView(View view) {
+        if (view == null) {
+            return false;
+        }
+        ContextMenuBuilder menu = new ContextMenuBuilder(this);
+        menu.setMenuInfo(view.getContextMenuInfo());
+        view.createContextMenu(menu);
+        if (!menu.hasVisibleItems()) {
+            return false;
+        }
+        showContextMenuPopup(menu);
+        return true;
+    }
+
+    private void showContextMenuPopup(ContextMenuBuilder menu) {
+        if (mContextMenuDialog != null) {
+            mContextMenuDialog.dismiss();
+        }
+        Dialog dialog = new Dialog(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (8.0f * getResources().getDisplayMetrics()
+                .density);
+        content.setPadding(padding, padding, padding, padding);
+        for (int i = 0; i < menu.size(); i++) {
+            MenuItem item = menu.getItem(i);
+            if (item == null || !item.isVisible()) {
+                continue;
+            }
+            Button button = new Button(this);
+            button.setText(item.getTitle());
+            button.setEnabled(item.isEnabled());
+            final MenuItem selected = item;
+            button.setOnClickListener(v -> {
+                if (mContextMenuDialog == dialog) {
+                    mContextMenuDialog.dismiss();
+                    mContextMenuDialog = null;
+                }
+                onMenuItemSelected(Window.FEATURE_CONTEXT_MENU, selected);
+            });
+            content.addView(button, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        dialog.setContentView(content);
+        dialog.setOnDismissListener(d -> {
+            if (mContextMenuDialog == dialog) {
+                mContextMenuDialog = null;
+            }
+        });
+        mContextMenuDialog = dialog;
+        dialog.show();
+    }
+
+    private Dialog mContextMenuDialog;
 
     /** AOSP Activity.setVolumeControlStream: no host volume routing yet. */
     public void setVolumeControlStream(int arg0) {

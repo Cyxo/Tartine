@@ -98,6 +98,10 @@ public class MenuItemImpl implements MenuItem {
         return mMenuInfo;
     }
 
+    void setMenuInfo(ContextMenu.ContextMenuInfo menuInfo) {
+        mMenuInfo = menuInfo;
+    }
+
     @Override
     public char getNumericShortcut() {
         return mNumericShortcut;

@@ -797,8 +797,17 @@ import java.util.function.Consumer;
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->createAccessibilityNodeInfo()Landroid/view/accessibility/AccessibilityNodeInfo;");
     }
 
+    /**
+     * AOSP View.createContextMenu: ask the registered listener (or this
+     * view's onCreateContextMenu hook) to populate the menu.
+     */
     public void createContextMenu(ContextMenu arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->createContextMenu(Landroid/view/ContextMenu;)V");
+        if (mOnCreateContextMenuListener != null) {
+            mOnCreateContextMenuListener.onCreateContextMenu(arg0, this,
+                    getContextMenuInfo());
+        } else {
+            onCreateContextMenu(arg0);
+        }
     }
 
     public void destroyDrawingCache() {
@@ -1783,8 +1792,14 @@ import java.util.function.Consumer;
         return mContext;
     }
 
-    protected ContextMenu.ContextMenuInfo getContextMenuInfo() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->getContextMenuInfo()Landroid/view/ContextMenu$ContextMenuInfo;");
+    private ContextMenu.ContextMenuInfo mContextMenuInfo;
+
+    public ContextMenu.ContextMenuInfo getContextMenuInfo() {
+        return mContextMenuInfo;
+    }
+
+    protected void setContextMenuInfo(ContextMenu.ContextMenuInfo info) {
+        mContextMenuInfo = info;
     }
 
     public final boolean getDefaultFocusHighlightEnabled() {
@@ -3268,6 +3283,7 @@ import java.util.function.Consumer;
     private OnApplyWindowInsetsListener mOnApplyWindowInsetsListener;
     private WindowInsetsAnimation.Callback mWindowInsetsAnimationCallback;
     private OnLongClickListener mOnLongClickListener;
+    private OnCreateContextMenuListener mOnCreateContextMenuListener;
     private OnTouchListener mOnTouchListener;
     private OnKeyListener mOnKeyListener;
     private OnFocusChangeListener mOnFocusChangeListener;
@@ -3807,7 +3823,6 @@ import java.util.function.Consumer;
     }
 
     protected void onCreateContextMenu(ContextMenu arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onCreateContextMenu(Landroid/view/ContextMenu;)V");
     }
 
     /**
@@ -4235,7 +4250,7 @@ import java.util.function.Consumer;
         if (mOnLongClickListener != null) {
             return mOnLongClickListener.onLongClick(this);
         }
-        return false;
+        return showContextMenu(arg0, arg1);
     }
 
     public ContentInfo performReceiveContent(ContentInfo arg0) {
@@ -5390,7 +5405,10 @@ import java.util.function.Consumer;
     }
 
     public void setOnCreateContextMenuListener(View.OnCreateContextMenuListener arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->setOnCreateContextMenuListener(Landroid/view/View$OnCreateContextMenuListener;)V");
+        mOnCreateContextMenuListener = arg0;
+        if (arg0 != null) {
+            setLongClickable(true);
+        }
     }
 
     public void setOnDragListener(View.OnDragListener listener) {
@@ -5971,11 +5989,18 @@ import java.util.function.Consumer;
     }
 
     public boolean showContextMenu() {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->showContextMenu()Z");
+        return showContextMenu(0.0f, 0.0f);
     }
 
     public boolean showContextMenu(float arg0, float arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->showContextMenu(FF)Z");
+        if (mParent != null) {
+            return mParent.showContextMenuForChild(this, arg0, arg1);
+        }
+        if (mContext instanceof android.app.Activity) {
+            return ((android.app.Activity) mContext)
+                    .showContextMenuForView(this);
+        }
+        return false;
     }
 
     public ActionMode startActionMode(ActionMode.Callback arg0) {
