@@ -2,6 +2,7 @@ package android.graphics.drawable;
 
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
+import android.content.res.TypedArray;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
@@ -11,6 +12,8 @@ import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.util.AttributeSet;
+import org.xmlpull.v1.XmlPullParser;
 
 /**
  * AOSP {@code DrawableWrapper}: a drawable that delegates every drawing
@@ -23,10 +26,49 @@ import android.graphics.Region;
  */
 public class DrawableWrapper extends Drawable implements Drawable.Callback {
 
+    private static final int[] ATTRS = { 0x01010199 };
+
     private Drawable mDrawable;
 
     public DrawableWrapper(Drawable dr) {
         setDrawable(dr);
+    }
+
+    @Override
+    public void inflate(Resources resources, XmlPullParser parser,
+            AttributeSet attrs, Resources.Theme theme) {
+        if (attrs != null) {
+            TypedArray a = theme != null
+                    ? theme.obtainStyledAttributes(attrs, ATTRS, 0, 0)
+                    : resources.obtainAttributes(attrs, ATTRS);
+            try {
+                if (a.hasValueOrEmpty(0)) {
+                    setDrawable(a.getDrawable(0));
+                }
+            } finally {
+                a.recycle();
+            }
+        }
+
+        Drawable dr = null;
+        int type;
+        final int outerDepth = parser.getDepth();
+        final AttributeSet innerAttrs = parser instanceof AttributeSet
+                ? (AttributeSet) parser : attrs;
+        while ((type = parser.next()) != XmlPullParser.END_DOCUMENT
+                && (type != XmlPullParser.END_TAG
+                        || parser.getDepth() > outerDepth)) {
+            if (type == XmlPullParser.START_TAG) {
+                Drawable child = Drawable.createFromXmlInner(resources,
+                        parser, innerAttrs, theme);
+                if (child != null) {
+                    dr = child;
+                }
+            }
+        }
+        if (dr != null) {
+            setDrawable(dr);
+        }
     }
 
     public void setDrawable(Drawable dr) {
@@ -150,7 +192,7 @@ public class DrawableWrapper extends Drawable implements Drawable.Callback {
 
     @Override
     public int getOpacity() {
-        return mDrawable != null ? mDrawable.getOpacity() : PixelFormat.TRANSLUCENT;
+        return mDrawable != null ? mDrawable.getOpacity() : PixelFormat.TRANSPARENT;
     }
 
     @Override
@@ -220,8 +262,20 @@ public class DrawableWrapper extends Drawable implements Drawable.Callback {
     }
 
     @Override
+    public boolean hasFocusStateSpecified() {
+        return mDrawable != null && mDrawable.hasFocusStateSpecified();
+    }
+
+    @Override
     protected boolean onStateChange(int[] state) {
-        return mDrawable != null && mDrawable.setState(state);
+        if (mDrawable != null && mDrawable.isStateful()) {
+            final boolean changed = mDrawable.setState(state);
+            if (changed) {
+                onBoundsChange(getBounds());
+            }
+            return changed;
+        }
+        return false;
     }
 
     @Override

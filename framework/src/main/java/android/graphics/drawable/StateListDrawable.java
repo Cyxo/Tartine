@@ -2,6 +2,8 @@ package android.graphics.drawable;
 
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
+import android.content.res.TypedArray;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
@@ -92,15 +94,6 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
     }
 
     @Override
-    public void setColorFilter(ColorFilter colorFilter) {
-        mColorFilter = colorFilter;
-        if (mCurrent != null) {
-            mCurrent.setColorFilter(colorFilter);
-        }
-        invalidateSelf();
-    }
-
-    @Override
     public int getOpacity() {
         return mCurrent == null ? PixelFormat.TRANSLUCENT
                 : mCurrent.getOpacity();
@@ -161,6 +154,31 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
         for (StateDrawable entry : mEntries) {
             entry.drawable.setTintList(tint);
         }
+    }
+
+    @Override
+    public void setTintBlendMode(BlendMode blendMode) {
+        super.setTintBlendMode(blendMode);
+        for (StateDrawable entry : mEntries) {
+            entry.drawable.setTintBlendMode(blendMode);
+        }
+    }
+
+    @Override
+    public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
+        super.setTintMode(tintMode);
+        for (StateDrawable entry : mEntries) {
+            entry.drawable.setTintMode(tintMode);
+        }
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter colorFilter) {
+        mColorFilter = colorFilter;
+        for (StateDrawable entry : mEntries) {
+            entry.drawable.setColorFilter(colorFilter);
+        }
+        invalidateSelf();
     }
 
     @Override
@@ -249,9 +267,23 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
                 }
             }
             Drawable drawable = null;
-            if (drawableId != 0) {
-                drawable = resources.getDrawable(drawableId, theme);
-            } else {
+            TypedArray a = theme != null
+                    ? theme.obtainStyledAttributes(itemAttrs,
+                            new int[] {ATTR_DRAWABLE}, 0, 0)
+                    : resources.obtainAttributes(itemAttrs,
+                            new int[] {ATTR_DRAWABLE});
+            try {
+                drawable = a.getDrawable(0);
+                if (drawable == null) {
+                    int resolvedId = a.getResourceId(0, drawableId);
+                    if (resolvedId != 0) {
+                        drawable = resources.getDrawable(resolvedId, theme);
+                    }
+                }
+            } finally {
+                a.recycle();
+            }
+            if (drawable == null) {
                 // AOSP: an <item> without android:drawable may inline the
                 // drawable as its child element, which is how the platform's
                 // shape selectors (e.g. state_checked rings) are written.
@@ -316,6 +348,9 @@ public class StateListDrawable extends Drawable implements Drawable.Callback {
         if (mCurrent != null) {
             mCurrent.setVisible(isVisible(), true);
             mCurrent.setBounds(getBounds());
+            mCurrent.setLayoutDirection(getLayoutDirection());
+            mCurrent.setState(getState());
+            mCurrent.setLevel(getLevel());
             mCurrent.setAlpha(mAlpha);
             if (mColorFilter != null) {
                 mCurrent.setColorFilter(mColorFilter);

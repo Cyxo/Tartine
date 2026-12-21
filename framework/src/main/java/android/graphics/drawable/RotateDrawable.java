@@ -1,6 +1,7 @@
 package android.graphics.drawable;
 
 import android.content.res.Resources;
+import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.util.AttributeSet;
 import org.xmlpull.v1.XmlPullParser;
@@ -92,25 +93,25 @@ public class RotateDrawable extends DrawableWrapper {
         invalidateSelf();
     }
 
+    private static final int[] ATTRS = {
+            ATTR_DRAWABLE, ATTR_FROM_DEGREES, ATTR_TO_DEGREES,
+            ATTR_PIVOT_X, ATTR_PIVOT_Y };
+
     @Override
     public void inflate(Resources resources, XmlPullParser parser,
             AttributeSet attrs, Resources.Theme theme) {
-        super.inflate(resources, parser, attrs, theme);
-        android.content.res.TypedArray a = resources.obtainAttributes(attrs,
-                new int[] {ATTR_DRAWABLE, ATTR_FROM_DEGREES, ATTR_TO_DEGREES,
-                        ATTR_PIVOT_X, ATTR_PIVOT_Y});
+        TypedArray a = theme != null
+                ? theme.obtainStyledAttributes(attrs, ATTRS, 0, 0)
+                : resources.obtainAttributes(attrs, ATTRS);
         try {
             mFromDegrees = a.getFloat(1, mFromDegrees);
             mToDegrees = a.getFloat(2, mToDegrees);
             mPivotX = a.getFloat(3, mPivotX);
             mPivotY = a.getFloat(4, mPivotY);
-            int drawableId = a.getResourceId(0, 0);
-            if (drawableId != 0) {
-                setDrawable(resources.getDrawable(drawableId, theme));
-            }
         } finally {
             a.recycle();
         }
+        super.inflate(resources, parser, attrs, theme);
         mCurrentDegrees = degreesForLevel(getLevel());
     }
 }

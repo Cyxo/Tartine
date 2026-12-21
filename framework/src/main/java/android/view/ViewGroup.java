@@ -615,8 +615,14 @@ import java.util.function.Consumer;
         // Canvas enableZ/disableZ are no-ops, see those ports).
     }
 
+    @Override
     public void dispatchDrawableHotspotChanged(float arg0, float arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/ViewGroup;->dispatchDrawableHotspotChanged(FF)V");
+        final List<View> children = mChildren;
+        final int count = children.size();
+        for (int i = 0; i < count; i++) {
+            children.get(i).dispatchDrawableHotspotChanged(arg0, arg1);
+        }
+        super.dispatchDrawableHotspotChanged(arg0, arg1);
     }
 
     public void dispatchFinishTemporaryDetach() {

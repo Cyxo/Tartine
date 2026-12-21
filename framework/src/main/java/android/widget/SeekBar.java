@@ -2,14 +2,12 @@ package android.widget;
 
 import android.content.Context;
 import android.util.AttributeSet;
-import android.view.MotionEvent;
 
 /**
- * Tartine: draggable progress bar, mirroring AOSP
- * {@code android.widget.SeekBar}. The horizontal position maps linearly onto
- * the bar's min/max range; tracking callbacks bracket the drag.
+ * AOSP {@code android.widget.SeekBar}: an {@link AbsSeekBar} that notifies an
+ * {@link OnSeekBarChangeListener} about progress and touch-tracking changes.
  */
-public class SeekBar extends ProgressBar {
+public class SeekBar extends AbsSeekBar {
 
     public interface OnSeekBarChangeListener {
         void onProgressChanged(SeekBar seekBar, int progress,
@@ -21,14 +19,13 @@ public class SeekBar extends ProgressBar {
     }
 
     private OnSeekBarChangeListener mOnSeekBarChangeListener;
-    private boolean mTracking;
 
     public SeekBar(Context context) {
         this(context, null);
     }
 
     public SeekBar(Context context, AttributeSet attrs) {
-        this(context, attrs, 0);
+        this(context, attrs, 0x0101007B);
     }
 
     public SeekBar(Context context, AttributeSet attrs, int defStyleAttr) {
@@ -38,77 +35,39 @@ public class SeekBar extends ProgressBar {
     public SeekBar(Context context, AttributeSet attrs, int defStyleAttr,
             int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
-        setClickable(true);
-    }
-
-    public void setOnSeekBarChangeListener(
-            OnSeekBarChangeListener listener) {
-        mOnSeekBarChangeListener = listener;
-    }
-
-    public void setThumb(android.graphics.drawable.Drawable thumb) {
-    }
-
-    public void setThumbOffset(int thumbOffset) {
-    }
-
-    public void setKeyProgressIncrement(int increment) {
-    }
-
-    public void setProgress(int progress, boolean animate) {
-        super.setProgress(progress, animate);
-        if (mOnSeekBarChangeListener != null) {
-            mOnSeekBarChangeListener.onProgressChanged(this, getProgress(),
-                    false);
-        }
-    }
-
-    public void setProgress(int progress) {
-        setProgress(progress, false);
     }
 
     @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                mTracking = true;
-                updateFromTouch(event.getX());
-                if (mOnSeekBarChangeListener != null) {
-                    mOnSeekBarChangeListener.onStartTrackingTouch(this);
-                }
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (mTracking) {
-                    updateFromTouch(event.getX());
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (mTracking) {
-                    mTracking = false;
-                    if (mOnSeekBarChangeListener != null) {
-                        mOnSeekBarChangeListener.onStopTrackingTouch(this);
-                    }
-                }
-                return true;
-            default:
-                return super.onTouchEvent(event);
+    void onProgressRefresh(float scale, boolean fromUser, int progress) {
+        super.onProgressRefresh(scale, fromUser, progress);
+        if (mOnSeekBarChangeListener != null) {
+            mOnSeekBarChangeListener.onProgressChanged(this, progress,
+                    fromUser);
         }
     }
 
-    private void updateFromTouch(float x) {
-        int width = Math.max(1, getWidth() - getPaddingLeft()
-                - getPaddingRight());
-        float fraction = Math.max(0.0f, Math.min(1.0f,
-                (x - getPaddingLeft()) / width));
-        int progress = getMin() + Math.round(fraction
-                * (getMax() - getMin()));
-        if (progress != getProgress()) {
-            super.setProgress(progress);
-            if (mOnSeekBarChangeListener != null) {
-                mOnSeekBarChangeListener.onProgressChanged(this, getProgress(),
-                        true);
-            }
+    public void setOnSeekBarChangeListener(OnSeekBarChangeListener l) {
+        mOnSeekBarChangeListener = l;
+    }
+
+    @Override
+    void onStartTrackingTouch() {
+        super.onStartTrackingTouch();
+        if (mOnSeekBarChangeListener != null) {
+            mOnSeekBarChangeListener.onStartTrackingTouch(this);
         }
+    }
+
+    @Override
+    void onStopTrackingTouch() {
+        super.onStopTrackingTouch();
+        if (mOnSeekBarChangeListener != null) {
+            mOnSeekBarChangeListener.onStopTrackingTouch(this);
+        }
+    }
+
+    @Override
+    public CharSequence getAccessibilityClassName() {
+        return SeekBar.class.getName();
     }
 }

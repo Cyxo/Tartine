@@ -189,6 +189,22 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
+    <!-- Recording drawables: the captured tint list is the assertion payload
+         (ProgressBar/LayerDrawable/SeekBar must forward the exact instance the
+         caller supplied). -->
+    <Match>
+        <Class name="android.graphics.drawable.LayerDrawableTest$ProbeDrawable"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="android.widget.ProgressBarTest$ProbeDrawable"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="android.widget.SeekBarTest$ProbeDrawable"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
     <!-- Test fixture: night() deliberately hands the test its separate mutable
          night-qualified resource table so it can declare day/night pairs. -->
     <Match>

@@ -166,11 +166,13 @@ import org.xmlpull.v1.XmlPullParser;
             drawable = new TransitionDrawable();
         } else if ("rotate".equals(name)) {
             drawable = new RotateDrawable();
+        } else if ("scale".equals(name)) {
+            drawable = new ScaleDrawable();
+        } else if ("clip".equals(name)) {
+            drawable = new ClipDrawable();
         } else if ("adaptive-icon".equals(name)) {
             drawable = new AdaptiveIconDrawable();
-        } else if ("level-list".equals(name)
-                || "scale".equals(name)
-                || "clip".equals(name)) {
+        } else if ("level-list".equals(name)) {
             throw new UnsupportedOperationException(
                     "Tartine: not implemented: drawable XML <" + name + ">");
         } else {

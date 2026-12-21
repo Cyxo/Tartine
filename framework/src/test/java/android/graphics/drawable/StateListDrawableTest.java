@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import android.content.Context;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.graphics.Canvas;
@@ -140,6 +141,42 @@ class StateListDrawableTest {
         assertEquals(3, padding.left,
                 "DrawableContainer mirrors auto-mirrored padding in RTL");
         assertEquals(1, padding.right);
+    }
+
+    @Test
+    void itemDrawableAttributeResolvesThroughTheCallersTheme() {
+        final int shapeId = 0x7F070220;
+        final int themeStyle = 0x7F020030;
+        final int themeAttr = 0x7F010030;
+        final int attrDrawable = 0x01010199;
+        FakeAppResourceHost host = new FakeAppResourceHost();
+        host.putValue(shapeId, FakeAppResourceHost.text(
+                "res/drawable/ring.xml"));
+        host.putDocument(shapeId, solidShape(0xFF00AA00));
+        host.putStyleAttribute(themeStyle, themeAttr,
+                FakeAppResourceHost.reference(shapeId));
+        host.putDocument(SELECTOR_ID, selector(new XmlNode(null, "item",
+                List.of(state("state_checked", StateSet.STATE_CHECKED, true),
+                        new XmlNode.Attribute(ANDROID_NS, "drawable",
+                                attrDrawable, TypedValue.TYPE_ATTRIBUTE,
+                                themeAttr, null)),
+                List.of())));
+        AppResources.install(host);
+        Context context = new Context();
+        context.getTheme().applyStyle(themeStyle, true);
+        Resources resources = context.getResources();
+        StateListDrawable drawable;
+        try (XmlResourceParser parser = resources.getXml(SELECTOR_ID)) {
+            drawable = assertInstanceOf(StateListDrawable.class,
+                    Drawable.createFromXml(resources, parser,
+                            context.getTheme()));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+
+        assertInstanceOf(GradientDrawable.class, drawable.getStateDrawable(0));
+        drawable.setState(new int[] {StateSet.STATE_CHECKED});
+        assertEquals(0xFF00AA00, draw(drawable));
     }
 
     private int draw(StateListDrawable drawable) {

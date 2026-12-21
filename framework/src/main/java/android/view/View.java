@@ -835,7 +835,7 @@ import java.util.function.Consumer;
     }
 
     public void dispatchDrawableHotspotChanged(float arg0, float arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->dispatchDrawableHotspotChanged(FF)V");
+        drawableHotspotChanged(arg0, arg1);
     }
 
     public void dispatchFinishTemporaryDetach() {
@@ -1309,7 +1309,27 @@ import java.util.function.Consumer;
     }
 
     public void drawableHotspotChanged(float arg0, float arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->drawableHotspotChanged(FF)V");
+        if (mBackground != null) {
+            mBackground.setHotspot(arg0, arg1);
+        }
+        if (mForegroundInfo != null && mForegroundInfo.mDrawable != null) {
+            mForegroundInfo.mDrawable.setHotspot(arg0, arg1);
+        }
+    }
+
+    /**
+     * AOSP View.isInScrollingContainer: true when any ancestor container delays
+     * child pressed state so a scroll can cancel it.
+     */
+    public boolean isInScrollingContainer() {
+        ViewParent p = getParent();
+        while (p != null && p instanceof ViewGroup) {
+            if (((ViewGroup) p).shouldDelayChildPressedState()) {
+                return true;
+            }
+            p = p.getParent();
+        }
+        return false;
     }
 
     protected void drawableStateChanged() {
@@ -2373,7 +2393,15 @@ import java.util.function.Consumer;
         internalSetPadding(mUserPaddingLeft, mPaddingTop, mUserPaddingRight,
                 mUserPaddingBottom);
         onRtlPropertiesChanged(resolvedLayoutDirection);
+        onResolveDrawables(resolvedLayoutDirection);
         mPaddingResolved = true;
+    }
+
+    /**
+     * AOSP View.onResolveDrawables: hook for drawable-backed views to push the
+     * resolved layout direction to their drawables.
+     */
+    public void onResolveDrawables(int layoutDirection) {
     }
 
     /** AOSP View.resetResolvedPadding. */
@@ -4145,7 +4173,8 @@ import java.util.function.Consumer;
     }
 
     public void onVisibilityAggregated(boolean arg0) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/view/View;->onVisibilityAggregated(Z)V");
+        // AOSP View.onVisibilityAggregated: base view has no aggregated
+        // visibility work; subclasses override.
     }
 
     protected void onVisibilityChanged(View arg0, int arg1) {

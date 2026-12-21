@@ -1,6 +1,7 @@
 package android.graphics.drawable;
 
 import android.content.res.Resources;
+import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.util.AttributeSet;
@@ -114,25 +115,25 @@ public class InsetDrawable extends DrawableWrapper {
         return pad || !padding.isEmpty();
     }
 
+    private static final int[] ATTRS = {
+            ATTR_DRAWABLE, ATTR_INSET_LEFT, ATTR_INSET_RIGHT,
+            ATTR_INSET_TOP, ATTR_INSET_BOTTOM, ATTR_INSET };
+
     @Override
     public void inflate(Resources resources, XmlPullParser parser,
             AttributeSet attrs, Resources.Theme theme) {
-        super.inflate(resources, parser, attrs, theme);
-        android.content.res.TypedArray a = resources.obtainAttributes(attrs,
-                new int[] {ATTR_DRAWABLE, ATTR_INSET_LEFT, ATTR_INSET_RIGHT,
-                        ATTR_INSET_TOP, ATTR_INSET_BOTTOM, ATTR_INSET});
+        TypedArray a = theme != null
+                ? theme.obtainStyledAttributes(attrs, ATTRS, 0, 0)
+                : resources.obtainAttributes(attrs, ATTRS);
         try {
-            int drawableId = a.getResourceId(0, 0);
             int inset = a.getDimensionPixelSize(5, 0);
             mInsetLeft = a.getDimensionPixelSize(1, inset);
             mInsetRight = a.getDimensionPixelSize(2, inset);
             mInsetTop = a.getDimensionPixelSize(3, inset);
             mInsetBottom = a.getDimensionPixelSize(4, inset);
-            if (drawableId != 0) {
-                setDrawable(resources.getDrawable(drawableId, theme));
-            }
         } finally {
             a.recycle();
         }
+        super.inflate(resources, parser, attrs, theme);
     }
 }
