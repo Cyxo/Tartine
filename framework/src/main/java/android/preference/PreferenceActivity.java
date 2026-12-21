@@ -10,7 +10,9 @@ import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 
 import java.lang.reflect.Constructor;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import org.xmlpull.v1.XmlPullParser;
 
@@ -23,6 +25,7 @@ public class PreferenceActivity extends ListActivity {
 
     private final List<Preference> mPreferences = new ArrayList<>();
     private PreferenceManager mPreferenceManager;
+    private PreferenceScreen mPreferenceScreen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,14 +43,51 @@ public class PreferenceActivity extends ListActivity {
     public void addPreferencesFromResource(int preferencesResId) {
         mPreferences.clear();
         XmlResourceParser parser = getResources().getXml(preferencesResId);
+        Deque<PreferenceGroup> groups = new ArrayDeque<>();
+        Deque<String> groupTags = new ArrayDeque<>();
         try {
             int event = parser.getEventType();
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG) {
+                    String name = parser.getName();
                     Preference preference = createPreference(parser);
+                    if ("PreferenceScreen".equals(name)) {
+                        if (mPreferenceScreen == null) {
+                            mPreferenceScreen = (PreferenceScreen) preference;
+                        }
+                    }
+                    if (preference instanceof PreferenceGroup) {
+                        PreferenceGroup group = (PreferenceGroup) preference;
+                        if (groups.isEmpty()) {
+                            mPreferenceScreen = group instanceof PreferenceScreen
+                                    ? (PreferenceScreen) group : null;
+                        } else {
+                            groups.peek().addPreference(group);
+                            if (group.getTitle() != null) {
+                                mPreferences.add(group);
+                            }
+                            if (group.getPreferenceManager() == null) {
+                                group.setPreferenceManager(
+                                        getPreferenceManager());
+                            }
+                        }
+                        groups.push(group);
+                        groupTags.push(name);
+                    } else if (preference != null) {
+                        if (!groups.isEmpty()) {
+                            groups.peek().addPreference(preference);
+                        }
+                        mPreferences.add(preference);
+                    }
                     if (preference != null) {
                         getPreferenceManager().addPreference(preference);
-                        mPreferences.add(preference);
+                    }
+                } else if (event == XmlPullParser.END_TAG) {
+                    String name = parser.getName();
+                    if (!groupTags.isEmpty()
+                            && name.equals(groupTags.peek())) {
+                        groupTags.pop();
+                        groups.pop();
                     }
                 }
                 event = parser.next();
@@ -58,6 +98,15 @@ public class PreferenceActivity extends ListActivity {
             parser.close();
         }
         setListAdapter(new PreferenceAdapter());
+    }
+
+    public PreferenceScreen getPreferenceScreen() {
+        return mPreferenceScreen;
+    }
+
+    public Preference findPreference(CharSequence key) {
+        return mPreferenceScreen == null ? null
+                : mPreferenceScreen.findPreference(key);
     }
 
     private Preference createPreference(AttributeSet attrs) {
@@ -74,11 +123,12 @@ public class PreferenceActivity extends ListActivity {
                 return new DialogPreference(this, attrs);
             }
             if ("PreferenceScreen".equals(name)) {
-                Preference screen = new PreferenceCategory(this, attrs);
-                return screen.getTitle() == null ? null : screen;
+                return new PreferenceScreen(this, attrs);
             }
+            ClassLoader loader = Thread.currentThread()
+                    .getContextClassLoader();
             Class<?> type = Class.forName(name, true,
-                    getClassLoader());
+                    loader == null ? getClassLoader() : loader);
             if (!Preference.class.isAssignableFrom(type)) {
                 return null;
             }
