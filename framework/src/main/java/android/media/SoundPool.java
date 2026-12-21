@@ -25,6 +25,7 @@ import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
+import tartine.fw.AppFiles;
 
 /**
  * Tartine: short-sound effects through Java Sound. Sampled audio is decoded
@@ -67,7 +68,9 @@ public class SoundPool {
 
     public int load(String path, int priority) {
         try {
-            return load(new FileInputStream(path), priority);
+            java.nio.file.Path mapped = AppFiles.resolveGuestPath(path);
+            return load(new FileInputStream(mapped != null
+                    ? mapped.toFile() : new java.io.File(path)), priority);
         } catch (Exception e) {
             return 0;
         }

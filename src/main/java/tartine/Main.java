@@ -1173,6 +1173,9 @@ public final class Main {
         // framework so SharedPreferences persists shared_prefs/*.xml there.
         AppFiles.configure(Vfs.root().resolve("data")
                 .resolve(sanitizePackage(packageName)));
+        AppFiles.configureSharedStorage(guestPath ->
+                PermissionManager.storageAllowed(guestPath, false)
+                        ? Vfs.policy().secureTarget(guestPath, false) : null);
     }
 
     /** The manifest android:versionCode as a long (0 when undeclared). */

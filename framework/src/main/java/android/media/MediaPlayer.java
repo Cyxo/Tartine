@@ -7,11 +7,13 @@ import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
+import tartine.fw.AppFiles;
 
 /**
  * Tartine: audio-file playback through Java Sound. WAV data plays through a
@@ -116,7 +118,9 @@ public class MediaPlayer {
         release();
         InputStream input;
         if (mPath != null) {
-            input = new FileInputStream(new File(mPath));
+            Path mapped = AppFiles.resolveGuestPath(mPath);
+            input = new FileInputStream(mapped != null
+                    ? mapped.toFile() : new File(mPath));
         } else if (mFd != null) {
             input = new FileInputStream(mFd);
             if (mFdOffset > 0) {

@@ -1,6 +1,7 @@
 package tartine.fw;
 
 import java.nio.file.Path;
+import java.util.function.Function;
 
 /**
  * Per-package app-data directory seam. The host knows the guest
@@ -17,6 +18,7 @@ import java.nio.file.Path;
 public final class AppFiles {
 
     private static volatile Path dataDir;
+    private static volatile Function<String, Path> sharedStorage;
 
     private AppFiles() {
     }
@@ -26,9 +28,16 @@ public final class AppFiles {
         dataDir = packageDataDir;
     }
 
+    /** Publishes the host mapper for shared-storage guest paths. */
+    public static void configureSharedStorage(
+            Function<String, Path> resolver) {
+        sharedStorage = resolver;
+    }
+
     /** Test seam: return to the unconfigured (in-memory) default. */
     public static void reset() {
         dataDir = null;
+        sharedStorage = null;
     }
 
     /** Host directory backing {@code /data/data/<pkg>}, or null. */
@@ -44,16 +53,17 @@ public final class AppFiles {
      */
     public static Path resolveGuestPath(String guestPath) {
         Path dir = dataDir;
-        if (dir == null || guestPath == null) {
+        if (guestPath == null) {
             return null;
         }
         String normalized = guestPath.replace('\\', '/');
         String prefix = "/data/data/";
-        if (!normalized.startsWith(prefix)) {
-            return null;
+        if (dir != null && normalized.startsWith(prefix)) {
+            String rest = normalized.substring(prefix.length());
+            int slash = rest.indexOf('/');
+            return slash < 0 ? dir : dir.resolve(rest.substring(slash + 1));
         }
-        String rest = normalized.substring(prefix.length());
-        int slash = rest.indexOf('/');
-        return slash < 0 ? dir : dir.resolve(rest.substring(slash + 1));
+        Function<String, Path> resolver = sharedStorage;
+        return resolver == null ? null : resolver.apply(guestPath);
     }
 }
