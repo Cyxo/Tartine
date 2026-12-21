@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.content.Context;
+import android.view.View;
 import org.junit.jupiter.api.Test;
 
 class PreferenceTest {
@@ -42,6 +43,19 @@ class PreferenceTest {
         preference.setDialogTitle("White Keys per Screen");
 
         preference.showDialog(null);
+
+        assertTrue(preference.getDialog() != null);
+        preference.getDialog().dismiss();
+    }
+
+    @Test
+    void dialogPreferenceRowClickOpensItsDialog() {
+        DialogPreference preference = new DialogPreference(new Context(), null);
+        preference.setKey("row-dialog-" + System.nanoTime());
+        preference.setDialogTitle("White Keys per Screen");
+        View row = preference.getView(null, null);
+
+        row.performClick();
 
         assertTrue(preference.getDialog() != null);
         preference.getDialog().dismiss();

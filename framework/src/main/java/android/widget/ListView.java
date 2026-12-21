@@ -61,6 +61,9 @@ public class ListView extends AbsListView<ListAdapter> {
         long id = mAdapter.getItemId(position);
         performItemSelected(row, position, id);
         performItemClick(row, position, id);
+        if (row != null && row.isClickable()) {
+            row.performClick();
+        }
     }
 
     public void smoothScrollToPosition(int position) {
