@@ -9,6 +9,7 @@ import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.provider.MediaStore;
 import android.os.ParcelFileDescriptor;
 import android.util.Size;
 import java.io.InputStream;
@@ -127,10 +128,15 @@ import java.util.List;
     }
 
     public final int delete(Uri arg0, Bundle arg1) {
-        throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentResolver;->delete(Landroid/net/Uri;Landroid/os/Bundle;)I");
+        return delete(arg0, null, null);
     }
 
     public final int delete(Uri arg0, String arg1, String[] arg2) {
+        if (arg0 != null && MediaStore.AUTHORITY.equals(
+                arg0.getAuthority())) {
+            // No media database: the caller's file delete is authoritative.
+            return 0;
+        }
         throw new UnsupportedOperationException("Tartine: not implemented: Landroid/content/ContentResolver;->delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I");
     }
 
