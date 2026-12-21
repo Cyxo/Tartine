@@ -12,17 +12,12 @@ import android.util.Printer;
  *       reports the same {@code "Can't create handler inside thread ..."}
  *       failure when no Looper was prepared (Handler.java:228-236,
  *       :287-291, :305-312).</li>
- *   <li>Handler's own post chain still runs inline at the post site — the
- *       delivery contract is "runs inline". The desktop Looper pump
- *       ({@code Looper.loop} plus {@code MessageQueue.post}) exists for
- *       host-dispatched window events, not SDK {@code Message} delivery
- *       yet. AOSP's {@code post} -> {@code sendMessageDelayed} ->
- *       {@code enqueueMessage} chain (Handler.java:438-440, :646-648,
- *       :680-690) lands unchanged once {@code Message} delivery is ported;
- *       until then delays cannot be observed and asynchronous ordering has
- *       no effect.</li>
- *   <li>{@code removeCallbacks}/{@code removeMessages}/{@code hasMessages}
- *       therefore find nothing to remove/report.</li>
+ *   <li>{@code postDelayed} and {@code sendMessageDelayed} enqueue on the
+ *       looper's {@link MessageQueue} with their due time, so long-press,
+ *       debounce and timeout callbacks run after the requested delay on the
+ *       looper thread. Immediate posts keep the desktop's inline fallback
+ *       when the looper is not being pumped; a pumped looper queues them.
+ *       {@code removeCallbacks} removes pending delayed work.</li>
  * </ul>
  */
 public class Handler {
@@ -182,18 +177,19 @@ public class Handler {
         return true;
     }
 
-    /** Handler.java:540-543; desktop inline mapping (see class javadoc). */
+    /** Handler.java:540-543. */
     public final boolean postDelayed(Runnable arg0, Object arg1, long arg2) {
-        postDelayed(arg0, 0);
-        return true;
+        return postDelayed(arg0, arg2);
     }
 
-    /** Handler.java:510-512; inline on the main looper, queued on others. */
+    /** Handler.java:510-512. */
     public final boolean postDelayed(Runnable arg0, long arg1) {
         if (arg0 == null) {
             throw new NullPointerException("runnable must not be null");
         }
-        if (shouldQueue()) {
+        if (arg1 > 0) {
+            mQueue.postDelayed(arg0, arg1);
+        } else if (shouldQueue()) {
             mQueue.post(arg0);
         } else {
             arg0.run();
@@ -201,14 +197,16 @@ public class Handler {
         return true;
     }
 
-    /** Handler.java:624-626; inline delivery leaves nothing to remove. */
+    /** Handler.java:624-626. */
     public final void removeCallbacks(Runnable arg0) {
-        // Nothing stays queued (see class javadoc).
+        if (arg0 != null) {
+            mQueue.remove(arg0);
+        }
     }
 
-    /** Handler.java:633-635; inline delivery leaves nothing to remove. */
+    /** Handler.java:633-635. */
     public final void removeCallbacks(Runnable arg0, Object arg1) {
-        // Nothing stays queued (see class javadoc).
+        mQueue.remove(arg0);
     }
 
     /** Handler.java:647-649; inline delivery leaves nothing to remove. */
@@ -235,7 +233,7 @@ public class Handler {
     }
 
     public final boolean sendEmptyMessageDelayed(int arg0, long arg1) {
-        return sendMessage(obtainMessage(arg0));
+        return sendMessageDelayed(obtainMessage(arg0), arg1);
     }
 
     /**
@@ -280,6 +278,10 @@ public class Handler {
     }
 
     public final boolean sendMessageDelayed(Message arg0, long arg1) {
+        if (arg1 > 0) {
+            mQueue.postDelayed(() -> dispatchMessage(arg0), arg1);
+            return true;
+        }
         return sendMessage(arg0);
     }
 

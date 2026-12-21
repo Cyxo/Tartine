@@ -257,7 +257,7 @@ public abstract class AbsListView<T extends Adapter> extends AdapterView<T> {
                     return true;
                 }
                 if (mClickCandidate) {
-                    int position = positionForY((int) event.getY());
+                    int position = mDownPosition;
                     if (position >= 0 && position < getChildCount()) {
                         onRowClick(position, getChildAt(position));
                     }

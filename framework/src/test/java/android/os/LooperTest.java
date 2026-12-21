@@ -70,6 +70,31 @@ class LooperTest {
     }
 
     @Test
+    void delayedActionStaysQueuedUntilDueAndCanBeRemoved() throws Exception {
+        MessageQueue queue = new MessageQueue();
+        AtomicBoolean ran = new AtomicBoolean();
+        Runnable action = () -> ran.set(true);
+        queue.postDelayed(action, 40);
+
+        assertNull(queue.poll());
+        assertFalse(queue.isIdle());
+
+        Thread.sleep(60);
+        Runnable due = queue.poll();
+        assertTrue(due != null);
+        due.run();
+        assertTrue(ran.get());
+
+        AtomicBoolean cancelled = new AtomicBoolean();
+        Runnable pending = () -> cancelled.set(true);
+        queue.postDelayed(pending, 40);
+        queue.remove(pending);
+        Thread.sleep(60);
+        assertNull(queue.poll());
+        assertFalse(cancelled.get());
+    }
+
+    @Test
     void pollDrainsQueuedActionsWithoutBlocking() {
         MessageQueue queue = new MessageQueue();
         AtomicBoolean first = new AtomicBoolean();
