@@ -227,6 +227,20 @@ public final class PermissionManager {
                         "android.permission.MANAGE_EXTERNAL_STORAGE")
                         == PackageManager.PERMISSION_GRANTED;
             }
+            if (targetSdk < 33) {
+                // WRITE_EXTERNAL_STORAGE implies READ_EXTERNAL_STORAGE in
+                // the platform manifest. API 33 split media reads into the
+                // READ_MEDIA_* permissions, so the implication only covers
+                // pre-33 targets.
+                return ensureAnyLocked(
+                        "android.permission.READ_EXTERNAL_STORAGE",
+                        "android.permission.WRITE_EXTERNAL_STORAGE",
+                        "android.permission.READ_MEDIA_IMAGES",
+                        "android.permission.READ_MEDIA_VIDEO",
+                        "android.permission.READ_MEDIA_AUDIO",
+                        "android.permission.MANAGE_EXTERNAL_STORAGE")
+                        == PackageManager.PERMISSION_GRANTED;
+            }
             return ensureAnyLocked("android.permission.READ_EXTERNAL_STORAGE",
                     "android.permission.READ_MEDIA_IMAGES",
                     "android.permission.READ_MEDIA_VIDEO",

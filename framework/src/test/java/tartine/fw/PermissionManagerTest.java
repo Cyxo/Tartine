@@ -171,6 +171,27 @@ class PermissionManagerTest {
     }
 
     @Test
+    void writeStorageImpliesReadForPre33Targets() {
+        PermissionManager.configure(PKG, List.of(WRITE_STORAGE), 11, null);
+        PermissionManager.setPrompt((packageName, permission, label) -> {
+            throw new AssertionError("legacy install grant must not prompt");
+        });
+
+        assertTrue(PermissionManager.storageAllowed("/sdcard/Download/a", false));
+        assertTrue(PermissionManager.storageAllowed("/sdcard/Download/a", true));
+    }
+
+    @Test
+    void writeStorageDoesNotImplyGranularMediaReadOnModernTargets() {
+        PermissionManager.configure(PKG, List.of(WRITE_STORAGE), 36, null);
+        PermissionManager.setPrompt((packageName, permission, label) -> {
+            throw new AssertionError("write-only must not authorize reads");
+        });
+
+        assertFalse(PermissionManager.storageAllowed("/sdcard/Download/a", false));
+    }
+
+    @Test
     void sharedStorageNeedsTheDeclaredStorageGrant() {
         PermissionManager.configure(PKG, List.of(READ_STORAGE), 36, null);
         AtomicInteger calls = new AtomicInteger();
