@@ -1,0 +1,5 @@
+# Smoke macro for the layout XML reference APK.
+# Launch MainActivity and capture its initial frame.
+waitlog 120 activities: launched com.example.helloworld.MainActivity
+wait 5
+shot main

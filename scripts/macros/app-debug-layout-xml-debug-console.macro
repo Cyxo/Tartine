@@ -1,0 +1,8 @@
+# Open the debug console through the floating action button.
+# The FAB is 16dp + 28dp from the top-right corner at density 1.25.
+waitlog 120 activities: launched com.example.helloworld.MainActivity
+wait 5
+click 425 55
+waitlog 30 activities: started com.example.helloworld.debug.DebugConsoleActivity
+wait 2
+shot debug-console

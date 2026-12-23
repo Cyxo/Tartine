@@ -7,8 +7,9 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 .DS_Store
 apks/*
-# THE one committed fixture APK (probe target for fresh clones) — never ignored:
+# Committed fixture APKs (probe targets for fresh clones) — never ignored:
 !apks/app-debug.apk
+!apks/app-debug-layout-xml.apk
 
 # Dev-time CLI oracles fetched by mise run fetch-tools
 tools/
