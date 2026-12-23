@@ -8,13 +8,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
@@ -24,6 +28,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import tartine.dex.Dex;
+import tartine.dex.DexClass;
 import tartine.dex.DexSet;
 import tartine.dex.FixtureDex;
 
@@ -66,6 +71,86 @@ final class InstallerTest {
             Class<?> sub = loader.loadClass("test.Sub");
             Object instance = sub.getDeclaredConstructor().newInstance();
             assertEquals("base", sub.getMethod("who").invoke(instance));
+        }
+    }
+
+    @Test
+    void installedJarCarriesClassIndexAndLoadsWithoutDex() throws Exception {
+        DexSet dex = fixture();
+        Path jar = temp.resolve("indexed.jar");
+        Installer.install("test.app", dex, jar,
+                getClass().getClassLoader(), 1, InstallProgress.NONE);
+
+        Set<String> expected = new HashSet<>();
+        for (Dex d : dex.dexes()) {
+            for (DexClass cls : d.classes()) {
+                expected.add(cls.type);
+            }
+        }
+        try (JarFile jarFile = new JarFile(jar.toFile())) {
+            JarEntry index = jarFile.getJarEntry(TranslatedLoader.CLASS_INDEX);
+            assertNotNull(index);
+            Set<String> indexed = new HashSet<>();
+            try (InputStream in = jarFile.getInputStream(index)) {
+                for (String line : new String(in.readAllBytes(),
+                        StandardCharsets.UTF_8).split("\\R")) {
+                    if (!line.isBlank()) {
+                        indexed.add(line.trim());
+                    }
+                }
+            }
+            assertEquals(expected, indexed);
+        }
+
+        AtomicBoolean dexLoaded = new AtomicBoolean();
+        try (TranslatedLoader loader = TranslatedLoader.fromInstalledJar(
+                getClass().getClassLoader(), jar, () -> {
+                    dexLoaded.set(true);
+                    return dex;
+                })) {
+            Class<?> hello = loader.loadClass("test.Hello");
+            Method sum = hello.getDeclaredMethod("sum");
+            assertEquals(24, sum.invoke(null));
+            Class<?> sub = loader.loadClass("test.Sub");
+            Object instance = sub.getDeclaredConstructor().newInstance();
+            assertEquals("base", sub.getMethod("who").invoke(instance));
+            assertFalse(dexLoaded.get());
+        }
+    }
+
+    @Test
+    void indexedMissingClassFallsBackToLazyDexTranslation() throws Exception {
+        DexSet dex = fixture();
+        Path full = temp.resolve("full.jar");
+        Installer.install("test.app", dex, full,
+                getClass().getClassLoader(), 1, InstallProgress.NONE);
+        Path partial = temp.resolve("partial.jar");
+        try (JarFile source = new JarFile(full.toFile());
+                JarOutputStream out = new JarOutputStream(
+                        Files.newOutputStream(partial))) {
+            Enumeration<JarEntry> entries = source.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                if (entry.getName().equals("test/Counter.class")) {
+                    continue;
+                }
+                out.putNextEntry(new JarEntry(entry.getName()));
+                try (InputStream in = source.getInputStream(entry)) {
+                    in.transferTo(out);
+                }
+                out.closeEntry();
+            }
+        }
+
+        AtomicBoolean dexLoaded = new AtomicBoolean();
+        try (TranslatedLoader loader = TranslatedLoader.fromInstalledJar(
+                getClass().getClassLoader(), partial, () -> {
+                    dexLoaded.set(true);
+                    return dex;
+                })) {
+            assertEquals("test.Counter",
+                    loader.loadClass("test.Counter").getName());
+            assertTrue(dexLoaded.get());
         }
     }
 

@@ -641,11 +641,39 @@ public final class Main {
         }
         activity = qualify(packageName, activity);
         log.info("launcher: " + activity);
-        DexSet dexes = reader.dexSet();
-        log.info("dex classes: " + dexes.classCount());
-        Path installedJar = ensureInstallation(apk, packageName, dexes,
-                progress);
-        TranslatedLoader loader = openLoader(dexes, installedJar);
+        String apkHash = InstallationManager.sha256(apk.toPath());
+        String translator = TranslatorVersion.version();
+        InstallationManager.Installed installed =
+                InstallationManager.find(packageName);
+        TranslatedLoader loader = null;
+        if (installed != null
+                && installed.current(apkHash, translator)
+                && Files.isRegularFile(installed.jar())) {
+            try {
+                loader = TranslatedLoader.fromInstalledJar(
+                        Main.class.getClassLoader(), installed.jar(),
+                        reader::dexSet);
+                log.info("dex classes: "
+                        + (installed.installedClasses()
+                                + installed.skippedClasses())
+                        + " (cached)");
+                log.info("installation: current " + packageName
+                        + " (" + shortHash(apkHash) + ", translator "
+                        + translator + ")");
+            } catch (IOException e) {
+                log.log(Level.WARNING,
+                        "installation: class index unavailable for "
+                                + installed.jar() + "; using lazy DEX path",
+                        e);
+            }
+        }
+        if (loader == null) {
+            DexSet dexes = reader.dexSet();
+            log.info("dex classes: " + dexes.classCount());
+            Path installedJar = ensureInstallation(apk, packageName,
+                    apkHash, dexes, progress);
+            loader = openLoader(dexes, installedJar);
+        }
         Thread.currentThread().setContextClassLoader(loader);
         // Bundle.getClassLoader() and typed parcel reads hand the guest its
         // own sandboxed loader, never the host framework's.
@@ -762,10 +790,9 @@ public final class Main {
      * translation.
      */
     private static Path ensureInstallation(File apk, String packageName,
-            DexSet dexes, InstallProgress progress)
+            String hash, DexSet dexes, InstallProgress progress)
             throws ApkSignature.VerificationException {
         try {
-            String hash = InstallationManager.sha256(apk.toPath());
             String translator = TranslatorVersion.version();
             InstallationManager.Installed installed =
                     InstallationManager.find(packageName);

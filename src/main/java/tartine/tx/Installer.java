@@ -2,6 +2,7 @@ package tartine.tx;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -136,6 +137,12 @@ public final class Installer {
                         written++;
                     }
                 }
+                out.putNextEntry(new JarEntry(TranslatedLoader.CLASS_INDEX));
+                for (DexClass cls : all) {
+                    out.write((cls.type + "\n").getBytes(
+                            StandardCharsets.UTF_8));
+                }
+                out.closeEntry();
             }
             move(temp, target);
             success = true;
