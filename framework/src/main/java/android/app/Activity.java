@@ -270,6 +270,13 @@ public class Activity extends ContextThemeWrapper
 
     private Dialog mContextMenuDialog;
 
+    /** AOSP Activity.setTaskDescription: retain the task metadata record. */
+    public void setTaskDescription(ActivityManager.TaskDescription description) {
+        mTaskDescription = description;
+    }
+
+    private ActivityManager.TaskDescription mTaskDescription;
+
     /** AOSP Activity.setVolumeControlStream: no host volume routing yet. */
     public void setVolumeControlStream(int arg0) {
     }

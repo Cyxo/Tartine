@@ -1,8 +1,12 @@
 package android.app;
 
+import android.graphics.Bitmap;
+import android.os.Parcel;
+import android.os.Parcelable;
 import android.os.Process;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import tartine.fw.PackageConfig;
 
 /**
@@ -90,6 +94,156 @@ public class ActivityManager {
         public long totalMem;
         public long threshold;
         public boolean lowMemory;
+    }
+
+    /**
+     * AOSP TaskDescription: metadata for the task switcher. The desktop
+     * shell keeps the record for callers that set and inspect it; there is no
+     * host recents surface to apply the colors or label to.
+     */
+    public static class TaskDescription implements Parcelable {
+        public static final Parcelable.Creator<TaskDescription> CREATOR =
+                new Parcelable.Creator<TaskDescription>() {
+                    @Override
+                    public TaskDescription createFromParcel(Parcel source) {
+                        TaskDescription description = new TaskDescription();
+                        description.readFromParcel(source);
+                        return description;
+                    }
+
+                    @Override
+                    public TaskDescription[] newArray(int size) {
+                        return new TaskDescription[size];
+                    }
+                };
+
+        private String mLabel;
+        private Bitmap mIcon;
+        private int mPrimaryColor;
+        private int mBackgroundColor;
+        private int mStatusBarColor;
+        private int mNavigationBarColor;
+
+        public TaskDescription() {
+        }
+
+        public TaskDescription(TaskDescription other) {
+            if (other != null) {
+                mLabel = other.mLabel;
+                mIcon = other.mIcon;
+                mPrimaryColor = other.mPrimaryColor;
+                mBackgroundColor = other.mBackgroundColor;
+                mStatusBarColor = other.mStatusBarColor;
+                mNavigationBarColor = other.mNavigationBarColor;
+            }
+        }
+
+        public TaskDescription(String label) {
+            mLabel = label;
+        }
+
+        public TaskDescription(String label, Bitmap icon) {
+            mLabel = label;
+            mIcon = icon;
+        }
+
+        public TaskDescription(String label, Bitmap icon, int color) {
+            this(label, icon);
+            mPrimaryColor = color;
+        }
+
+        public TaskDescription(String label, int color) {
+            this(label);
+            mPrimaryColor = color;
+        }
+
+        public TaskDescription(String label, int primaryColor,
+                int secondaryColor) {
+            this(label);
+            mPrimaryColor = primaryColor;
+            mBackgroundColor = secondaryColor;
+        }
+
+        public String getLabel() {
+            return mLabel;
+        }
+
+        public Bitmap getIcon() {
+            return mIcon;
+        }
+
+        public int getPrimaryColor() {
+            return mPrimaryColor;
+        }
+
+        public int getBackgroundColor() {
+            return mBackgroundColor;
+        }
+
+        public int getStatusBarColor() {
+            return mStatusBarColor;
+        }
+
+        public int getNavigationBarColor() {
+            return mNavigationBarColor;
+        }
+
+        @Override
+        public int describeContents() {
+            return 0;
+        }
+
+        @Override
+        public void writeToParcel(Parcel dest, int flags) {
+            dest.writeString(mLabel);
+            dest.writeInt(mPrimaryColor);
+            dest.writeInt(mBackgroundColor);
+            dest.writeInt(mStatusBarColor);
+            dest.writeInt(mNavigationBarColor);
+        }
+
+        public void readFromParcel(Parcel source) {
+            mLabel = source.readString();
+            mPrimaryColor = source.readInt();
+            mBackgroundColor = source.readInt();
+            mStatusBarColor = source.readInt();
+            mNavigationBarColor = source.readInt();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof TaskDescription that)) {
+                return false;
+            }
+            return Objects.equals(mLabel, that.mLabel)
+                    && mIcon == that.mIcon
+                    && mPrimaryColor == that.mPrimaryColor
+                    && mBackgroundColor == that.mBackgroundColor
+                    && mStatusBarColor == that.mStatusBarColor
+                    && mNavigationBarColor == that.mNavigationBarColor;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(mLabel, System.identityHashCode(mIcon),
+                    mPrimaryColor, mBackgroundColor, mStatusBarColor,
+                    mNavigationBarColor);
+        }
+
+        @Override
+        public String toString() {
+            return "TaskDescription{label=" + mLabel
+                    + ", primaryColor=#" + Integer.toHexString(mPrimaryColor)
+                    + ", backgroundColor=#"
+                    + Integer.toHexString(mBackgroundColor)
+                    + ", statusBarColor=#"
+                    + Integer.toHexString(mStatusBarColor)
+                    + ", navigationBarColor=#"
+                    + Integer.toHexString(mNavigationBarColor) + "}";
+        }
     }
 
     /** AOSP RunningAppProcessInfo: process name, pid and uid are the keys. */
